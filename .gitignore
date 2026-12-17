@@ -1,0 +1,22 @@
+# secrets: never commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+sonarqube-ci.json
+
+# dependencies and build output
+node_modules/
+dist/
+coverage/
+.scannerwork/
+*.tsbuildinfo
+
+# local agent state. runs/ is NOT ignored: the rules ask for the run log.
+.omega/
+.tirion/
+.claude/settings.local.json
+
+.DS_Store
+*.tmp

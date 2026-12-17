@@ -1,0 +1,48 @@
+# Night Shift
+
+Our entry for the [WeMakeDevs Night Shift hackathon](https://www.wemakedevs.org/hackathons/nightshift), 17 to 23 December 2026: a small team of AI agents that does a developer chore overnight.
+
+**Status:** set up on 17 December 2026. Nothing is built yet.
+
+## Set up your machine
+
+You need Git and [nvm](https://github.com/nvm-sh/nvm), on macOS, Linux or WSL.
+
+```sh
+git clone https://github.com/ayushks1ngh/nightshift.git
+cd nightshift
+nvm install            # Node 22, from .nvmrc. Omega needs 22.18 or later.
+
+# Tirion, the coding agent we build with
+curl -fsSL https://raw.githubusercontent.com/tirioncode/tirion/main/install.sh | sh
+
+# Omega, the framework our agents run on
+npm i -g @future-agi/omega
+```
+
+Then connect a model to each:
+
+```sh
+tirion                 # first run asks for a provider
+omega login            # stores a key outside this repo
+```
+
+## Working rules
+
+- Tirion is the main build tool. If you use another AI tool, add it under "Tools used".
+- Never commit keys or tokens. Keep them in `.env`, which Git ignores.
+- Do not use an employer's code, data or secrets.
+- Open a pull request into `main`. SonarQube Cloud Free only checks `main` and pull requests that target it.
+- Install Omega packages only from `@future-agi`, never from `@omega`.
+- Keep run logs in `runs/` and never edit them by hand.
+
+## Tools used
+
+- **Tirion:** main build tool
+- **Omega:** agent runtime
+- **SonarQube Cloud:** quality gate
+- **Claude Code:** research, planning and repository setup
+
+## License
+
+[MIT](LICENSE)
