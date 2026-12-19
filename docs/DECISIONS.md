@@ -90,6 +90,54 @@ Format: **Decision**, then why, then what we gave up.
 
 **Gave up:** Using whichever coding assistant each person prefers for the crew's code.
 
+## D11. Read bugs from the real project, propose fixes on our fork (19 Dec 2026)
+
+**Decision:** The Dispatcher reads open issues from the upstream project, read-only. Fixes go as PRs into our fork's default branch, which is synced with upstream and frozen at the start of each night.
+
+**Why:** Forks have issues turned off, so the bugs only exist upstream. Freezing the base keeps a night's results consistent and resumable.
+
+**Gave up:** Picking up bugs reported during the night.
+
+## D12. Two lanes: work and gate (19 Dec 2026)
+
+**Decision:** One lane runs bugs through Tirion one at a time; a second lane polls CI and the SonarQube gate for all open PRs. A failed gate sends the bug back to the work lane.
+
+**Why:** CI plus SonarQube takes minutes per PR. Waiting in line would leave Tirion idle for much of the night.
+
+**Gave up:** The simplicity of one bug start to finish at a time.
+
+## D13. Bug reports are untrusted input (19 Dec 2026)
+
+**Decision:** Report text goes to models as marked data. Tirion runs in its sandbox with no GitHub token; only plain code pushes and opens PRs.
+
+**Why:** Anyone can write a bug report, and Tirion can run shell commands. A report must not be able to steer the agent or reach our secrets.
+
+**Gave up:** Letting Tirion open PRs itself with `tirion pr`.
+
+## D14. The reproduction test is frozen once verified (19 Dec 2026)
+
+**Decision:** After the Verifier accepts a reproduction test, its hash is recorded, and any later change to it stops the bug.
+
+**Why:** Otherwise the Fixer could make the bug "go away" by weakening the test.
+
+**Gave up:** Letting the Fixer improve a clumsy test.
+
+## D15. Host environment first, Docker only if needed (19 Dec 2026)
+
+**Decision:** The target's tests run in a per-target environment on the host (a venv or `node_modules`), through one `./hs-test` wrapper that Tirion and the checks share.
+
+**Why:** It is quicker to build, and running Docker from inside Tirion's sandbox is unproven.
+
+**Gave up:** Full isolation, until a target needs it.
+
+## D16. Bisect skips commits that cannot run the test (19 Dec 2026)
+
+**Decision:** The bisect wrapper says "good" only when the test passes, "bad" only when it fails with the reported symptom, and "skip" otherwise.
+
+**Why:** A test written for today's code often cannot run on old commits. Counting that as "bad" would blame the wrong commit.
+
+**Gave up:** Nothing; some bugs will end without a culprit, which is reported honestly.
+
 ---
 
 ## Open decisions

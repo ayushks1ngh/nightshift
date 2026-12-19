@@ -31,14 +31,17 @@ All crew code is written with Tirion. If you use another AI tool, add it to the 
 
 - [ ] Shortlist 3–4 candidate projects: active, Python or TypeScript, tests under about 3 minutes, many open bug reports with steps to reproduce, fixes that come with tests.
 - [ ] For each, try to reproduce 5 open bugs by hand or with Tirion. Record how many reproduce.
-- [ ] Pick the target, fork it, import the fork into SonarQube, add CI with coverage. Record the choice in `DECISIONS.md`.
-- [ ] Build a pinned Docker image in which the target's test suite runs.
+- [ ] Pick the target, fork it, import the fork into SonarQube, add our CI workflow with coverage. Record the choice in `DECISIONS.md`.
+- [ ] On the fork: turn on GitHub Actions, turn off upstream's own workflows, note the default branch name.
+- [ ] Build the host test environment and the `./hs-test` wrapper (pass, fail with message, cannot run).
 
 ### Crew skeleton (A and B, with Tirion)
 
 - [ ] Scaffold the TypeScript project: `npm run night`, `npm test`, lint, coverage.
 - [ ] Omega workflow with the bug states from `ARCHITECTURE.md`, checkpoints in SQLite.
-- [ ] Tirion runner: session id per bug, output schema, `fail-on-ask`, timeout, retry on exit 75.
+- [ ] Tirion runner: session id per bug, output schema, `fail-on-ask`, `--in-process`, timeout, retry on exit 75, PID recorded.
+- [ ] Verify: kill the crew while Tirion runs; does a Tirion process survive, and does `--resume-existing` work after cleanup?
+- [ ] Verify: Tirion's sandbox can run `./hs-test` and has no GitHub token in its environment.
 - [ ] Reproducer + Verifier working on one real bug.
 - [ ] Timestamped log to `runs/<night-id>/night-shift.log`.
 
@@ -52,9 +55,11 @@ All crew code is written with Tirion. If you use another AI tool, add it to the 
 
 ## Sat 20 Dec: the full loop, then official run 1
 
-- [ ] Locator: `git bisect run` with the reproduction test, culprit recorded.
-- [ ] Fixer: fix in the same Tirion session; full suite green; test count not lower; protected paths untouched.
-- [ ] Gatekeeper: push, open PR into the fork's `main` (journaled, no duplicates), poll the gate with a time limit, send findings back to Tirion up to 3 times.
+- [ ] Locator: `git bisect run` with a good / bad / skip wrapper, culprit recorded.
+- [ ] Fixer: fix in the same Tirion session; full suite green; test count not lower; frozen test unchanged; protected paths untouched.
+- [ ] Publisher: push and open a PR into the fork's default branch (journaled, existing PR looked up first, no duplicates).
+- [ ] Gate lane: poll CI and the gate for all open PRs with a time limit; a failed gate sends findings back to the Fixer, up to 3 rounds.
+- [ ] Prompt-injection test: a planted bug report that tries to give orders is stopped at Triage.
 - [ ] Morning report v1, numbers from saved records.
 - [ ] Scripted pull-the-plug test: kill during a step and during "open PR"; restart; no duplicate PR, no repeated finished step.
 - [ ] 1-hour daytime dry run.

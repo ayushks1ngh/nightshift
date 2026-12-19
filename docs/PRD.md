@@ -16,11 +16,11 @@ npm run night -- --target <owner>/<repo-fork>
 
 **Overnight, with no one touching it, Hindsight:**
 
-1. Reads the target's open bug reports and picks the ones worth trying.
+1. Syncs our fork with the real project, freezes that commit for the night, then reads the real project's open bug reports (read-only) and picks the ones worth trying.
 2. For each one, has Tirion write a test that reproduces the bug, then checks that the test fails for the reason the report describes.
 3. When the bug is a regression, runs `git bisect` with that test to find the exact commit that introduced it.
 4. Has Tirion write a fix, using the report, the failing test and the culprit commit.
-5. Opens a pull request into the fork's `main`. SonarQube Cloud analyses it. If the quality gate fails, Tirion fixes what SonarQube found and pushes again, up to 3 times.
+5. Opens a pull request on our fork. SonarQube Cloud analyses it while the crew moves on to the next bug. If the quality gate fails, Tirion fixes what SonarQube found and pushes again, up to 3 times.
 6. Leaves every passing fix waiting for a person to approve. Nothing merges without SonarQube passing it, and nothing merges without a person.
 7. Saves its progress after every step. If the machine dies at 03:12, running the same command again carries on from the last finished step: no duplicate pull requests, no repeated paid model calls for finished work.
 8. Writes a timestamped log of every step to `runs/<night-id>/`.
@@ -64,7 +64,7 @@ The report also says what went wrong during the night, what it cost, and what ne
 
 ### Must have (for the official 6-hour run)
 
-- **M1.** Live mode on one target: an active open-source project, forked to our account. The crew never posts to the real project.
+- **M1.** Live mode on one target: an active open-source project. Bug reports are read from the real project; fixes go to our fork. The crew never posts to the real project.
 - **M2.** Per-bug pipeline: triage → reproduce → verify the test fails for the right reason → bisect (regressions only) → fix → pull request → SonarQube gate → Tirion fixes gate findings (up to 3 rounds) → ready for approval.
 - **M3.** Every code change is written by Tirion, running headless.
 - **M4.** Nothing is marked ready unless the reproduction test now passes, the full test suite passes, the number of tests did not go down, and the SonarQube quality gate passes.
@@ -72,7 +72,8 @@ The report also says what went wrong during the night, what it cost, and what ne
 - **M6.** A timestamped run log in `runs/<night-id>/`.
 - **M7.** A morning report in Markdown, with counts taken from the saved records, not from a model's summary.
 - **M8.** A scripted pull-the-plug test that kills the crew mid-step and shows it resuming.
-- **M9.** Backtest mode on past bugs of the same target, with a hidden scorer the agents never see.
+- **M9.** Backtest mode on past bugs of the same target, with a hidden scorer the agents never see. It measures accuracy only: no PRs, no gate.
+- **M10.** Bug report text is treated as untrusted input: it cannot give the agents orders, and Tirion never holds our GitHub token.
 
 ### Should have (only once the must-haves are green)
 
@@ -106,5 +107,6 @@ The report also says what went wrong during the night, what it cost, and what ne
 | Too few bugs reproduce on the chosen target | Pick the target by measuring reproducibility first; switch target or idea by the pivot deadline in `TASKS.md` |
 | A test fails for the wrong reason, such as an import error | Check the failure message against the report's symptom before accepting the test |
 | The model has seen the real fix during training | Backtest only on recently fixed bugs, and say so in the scorecard |
-| The agent games the checks, for example by deleting tests | Test count may never fall; test config and CI files are protected paths |
+| The agent games the checks, for example by deleting tests or editing the reproduction test | Test count may never fall; the reproduction test is frozen once verified; test config and CI files are protected paths |
+| A bug report contains instructions aimed at the agent | Report text is passed as data; Tirion's sandbox stays on and holds no GitHub token |
 | The run stops in the night (sleep, expired login, usage limit) | Pre-flight checklist in `TASKS.md` before every official run |
