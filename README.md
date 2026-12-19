@@ -1,8 +1,18 @@
 # Night Shift
 
-Our entry for the [WeMakeDevs Night Shift hackathon](https://www.wemakedevs.org/hackathons/nightshift), 17 to 23 December 2026: a small team of AI agents that does a developer chore overnight.
+Our entry for the [WeMakeDevs Night Shift hackathon](https://www.wemakedevs.org/hackathons/nightshift), 17 to 23 December 2026.
 
-**Status:** set up on 17 December 2026. Nothing is built yet.
+**Hindsight** is a night crew of AI agents that turns a project's open bug reports into proof by morning: a failing test that shows the bug, the commit that caused it, and a fix that SonarQube has passed, waiting for a person to approve.
+
+**Status:** planned on 19 December 2026. No code yet.
+
+| Doc | What it covers |
+|---|---|
+| [docs/PRD.md](docs/PRD.md) | What we are building, and the end state |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the system is structured |
+| [docs/TASKS.md](docs/TASKS.md) | Step-by-step checklist to submission |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Why things were built a certain way |
+| [AGENTS.md](AGENTS.md) | Rules for AI coding agents working here |
 
 ## Set up your machine
 

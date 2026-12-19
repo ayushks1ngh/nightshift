@@ -1,0 +1,94 @@
+# Tasks
+
+Step-by-step checklist from now to submission. Tick items as they are done, and add who did them. Submission closes **Wed 23 Dec, 23:59 IST**; we aim to submit by **18:00 IST** that day.
+
+Roles (assign names at the first team call):
+
+- **A, Runtime:** Omega workflow, saved state, recovery, running the official nights.
+- **B, Agent and gate:** Tirion calls and schemas, SonarQube CI and gate loop, GitHub side effects.
+- **C, Target and story:** choosing the target, test environment, checks, backtest, morning report, demo video.
+
+All crew code is written with Tirion. If you use another AI tool, add it to the README.
+
+## Fri 19 Dec: set up and prove one bug end to end
+
+### Accounts and tools (everyone)
+
+- [ ] Install Tirion, connect a model, decline session trace uploads unless you want to share them.
+- [ ] `nvm install` in this repo, then `npm i -g @future-agi/omega@latest` (1.5.0 or later).
+- [ ] Star [future-agi/omega](https://github.com/future-agi/omega) (prize draw).
+- [ ] Accept the GitHub invite to this repo.
+
+### SonarQube (B)
+
+- [ ] Sign in to SonarQube Cloud with GitHub, import the `ayushks1ngh` organisation on the Free plan, add this repo.
+- [ ] Create a SonarQube user token; store it as a GitHub Actions secret and in local `.env` files only.
+- [ ] Add the SonarScanner GitHub Action with coverage to this repo. Gate passes on `main`.
+- [ ] Add the SonarQube MCP server to Tirion's user settings with read-only tools and one allow rule per tool. `tirion permissions check mcp --target mcp__sonarqube_ci__get_project_quality_gate_status` says `allow`.
+- [ ] Open a probe PR of 20+ lines to see how the coverage condition behaves.
+
+### Target (C)
+
+- [ ] Shortlist 3–4 candidate projects: active, Python or TypeScript, tests under about 3 minutes, many open bug reports with steps to reproduce, fixes that come with tests.
+- [ ] For each, try to reproduce 5 open bugs by hand or with Tirion. Record how many reproduce.
+- [ ] Pick the target, fork it, import the fork into SonarQube, add CI with coverage. Record the choice in `DECISIONS.md`.
+- [ ] Build a pinned Docker image in which the target's test suite runs.
+
+### Crew skeleton (A and B, with Tirion)
+
+- [ ] Scaffold the TypeScript project: `npm run night`, `npm test`, lint, coverage.
+- [ ] Omega workflow with the bug states from `ARCHITECTURE.md`, checkpoints in SQLite.
+- [ ] Tirion runner: session id per bug, output schema, `fail-on-ask`, timeout, retry on exit 75.
+- [ ] Reproducer + Verifier working on one real bug.
+- [ ] Timestamped log to `runs/<night-id>/night-shift.log`.
+
+### Pivot gate: 18:00 IST
+
+- [ ] At least 15 open bugs on the target look reproducible, and one bug has gone through reproduce → verify. If not, switch target or switch to the accessibility crew (see `DECISIONS.md`).
+
+### Night
+
+- [ ] 2-hour rehearsal run. Check the log in the morning.
+
+## Sat 20 Dec: the full loop, then official run 1
+
+- [ ] Locator: `git bisect run` with the reproduction test, culprit recorded.
+- [ ] Fixer: fix in the same Tirion session; full suite green; test count not lower; protected paths untouched.
+- [ ] Gatekeeper: push, open PR into the fork's `main` (journaled, no duplicates), poll the gate with a time limit, send findings back to Tirion up to 3 times.
+- [ ] Morning report v1, numbers from saved records.
+- [ ] Scripted pull-the-plug test: kill during a step and during "open PR"; restart; no duplicate PR, no repeated finished step.
+- [ ] 1-hour daytime dry run.
+- [ ] **Pre-flight checklist** (below), then **official run 1** from about 21:30, aiming for 7–8 hours.
+
+## Sun 21 Dec: audit, fix, backtest
+
+- [ ] Read run 1's log and report. Fix what broke.
+- [ ] Backtest mode: past bugs, hidden scorer, scorecard committed.
+- [ ] Record the pull-the-plug clip for the demo.
+- [ ] Polish the morning report; decide on Slack or Discord delivery.
+- [ ] **Pre-flight checklist**, then **run 2**: a retry if run 1 fell short, otherwise a second night.
+- [ ] At least one 6-hour-plus log committed under `runs/`.
+
+## Mon 22 Dec: demo and docs
+
+- [ ] Demo video, 3 minutes or less: Tirion building the crew with SonarQube checks, a night at work, the pull-the-plug test, the morning report.
+- [ ] README: what the crew does, how to run it, results, every AI tool used.
+- [ ] SonarQube badge in the README; gate passing on `main`.
+- [ ] Export a few Tirion sessions as evidence of how the project was built.
+- [ ] **Feature freeze at 18:00.** An optional run 3 is for extra data only.
+
+## Tue 23 Dec: submit
+
+- [ ] Re-check: repo public, licence, no secrets, gate passing, logs present, video plays.
+- [ ] Submit on the WeMakeDevs project page: repo, SonarQube link, video, feedback form.
+- [ ] Optional: X and LinkedIn posts tagging Sonar, Future AGI and WeMakeDevs, links added to the submission.
+- [ ] **Submitted by 18:00 IST.**
+
+## Pre-flight checklist (before every official run)
+
+- [ ] Machine plugged in; sleep and hibernate off; Windows Update paused.
+- [ ] Tirion and Omega model logins valid for the whole night; usage limits checked; a fallback model set.
+- [ ] GitHub and SonarQube tokens valid.
+- [ ] Omega subagent timeout above Tirion's `--timeout`.
+- [ ] Disk space checked; old worktrees cleaned.
+- [ ] Start time noted; nobody touches the machine until the run ends. Answering an agent's question counts as touching it.
