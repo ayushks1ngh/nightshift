@@ -162,13 +162,20 @@ Format: **Decision**, then why, then what we gave up.
 
 **Gave up:** Demo logs in `runs/`.
 
+## D20. Target: psf/black, with eemeli/yaml as a later second lane (20 Dec 2026)
+
+**Decision:** The crew's main target is `psf/black`, the Python code formatter, worked on our fork. `eemeli/yaml` (TypeScript) is added as a second live lane only once black works end to end.
+
+**Why:** On 20 Dec, black had 31 open bugs labelled `T: bug` (25 with code samples) and 92 labelled bugs closed in 2026, so it supplies both a live queue and a large backtest. Its bug reports carry exact input code, and its tests are data-driven case files. It is pure Python and well known. Other candidates were inactive (arrow, pyyaml), had few open bugs (rich, sqlglot, zod, markdown-it-py), or had a weak backtest (dateutil, date-fns). Counts are from the GitHub API; test-suite time was not yet measured.
+
+**Gave up:** A TypeScript-only crew and target. Black's remaining open bugs skew hard, so the live fix rate may be low; the backtest carries the scorecard.
+
 ---
 
 ## Open decisions
 
 | Question | Options | Decide by |
 |---|---|---|
-| Which project to fork as the target | Shortlist by measured reproducibility: an active Python or TypeScript library, tests under about 3 minutes, many bug reports with steps | 19 Dec |
 | Which model the Omega agents use | Any supported provider with a key; choose on cost and reliability for a 6-hour night | 19 Dec |
 | Which model Tirion uses at night | Must not hit a usage limit mid-run | Before the first rehearsal |
 | Where the morning report is delivered | Markdown in `runs/`, plus optionally a Slack or Discord message | 21 Dec |
