@@ -154,6 +154,13 @@ describe("mineBacktestBugs", () => {
     expect(logs[1]).toBe(`backtest: skipping upstream issue 16: merge commit ${sha(24).slice(0, 12)} has no parent`);
   });
 
+  it("lists test files in code-unit order, not locale order", async () => {
+    const pages = history();
+    pages[`${REPO}/pulls/24/files?page=2`] = files("tests/test_a.py", "tests/Test_Z.py");
+    const cases = await mineBacktestBugs(BLACK, { since: SINCE, limit: 1, fetch: fakeFetch(pages).fetch, api: API });
+    expect(cases[0]?.testFiles).toEqual(["tests/Test_Z.py", "tests/test_a.py", "tests/test_b.py"]);
+  });
+
   it("names backtest bugs apart from live ones", () => {
     expect(backtestBugId(BLACK, 4321)).toBe("bt-black-4321");
   });

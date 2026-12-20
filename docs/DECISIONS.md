@@ -314,6 +314,14 @@ Format: **Decision**, then why, then what we gave up.
 
 **Gave up:** Killing a running step at the deadline; it could leave a half-done effect that the next night would have to clear up.
 
+## D39. Every sort has a compare function; paths sort by code unit (21 Dec 2026)
+
+**Decision:** Every `.sort()` and `.toSorted()` passes a compare function, enforced by `@typescript-eslint/require-array-sort-compare` with `ignoreStringArrays: false` (type-aware lint over `src/` and `test/`, using `tsconfig.test.json`). Paths sort with `byCodeUnit` from `src/order.ts`: plain UTF-16 code-unit order, the same order a bare `.sort()` gave.
+
+**Why:** SonarQube rates a bare sort as a critical reliability bug, and it failed the gate twice (`src/target/git.ts`, then `src/backtest/miner.ts`). `localeCompare` would make the order depend on the machine's locale and differ from git's.
+
+**Gave up:** `localeCompare`; `NOSONAR` or accepting the issue.
+
 ---
 
 ## Open decisions

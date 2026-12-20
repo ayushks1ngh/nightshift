@@ -1,5 +1,6 @@
 import { REQUEST_MS, requestJson } from "../http.js";
 import type { Clock } from "../log.js";
+import { byCodeUnit } from "../order.js";
 import { GITHUB_API, nextPage } from "../roles/dispatcher.js";
 import { repoName, type TargetConfig } from "../target/config.js";
 
@@ -110,7 +111,7 @@ async function caseFor(gh: Reader, config: TargetConfig, issue: RawIssue): Promi
   const testFiles = files
     .filter((file) => file.status !== "removed" && file.filename.startsWith(`${config.testDir}/`))
     .map((file) => file.filename)
-    .sort();
+    .sort(byCodeUnit);
   if (testFiles.length === 0) {
     return `PR ${pr.number} adds or changes no file under ${config.testDir}/`;
   }
