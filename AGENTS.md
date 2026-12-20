@@ -22,11 +22,15 @@ Read before changing anything:
 
 ## Commands
 
-The project is not scaffolded yet. When it is, keep these names and update this section:
+Run `nvm use` first so Node 22 is active.
 
-- `npm test`: unit tests with coverage.
-- `npm run lint`: lint and type-check.
-- `npm run night -- --target <owner>/<repo>`: run one night.
+- `npm ci`: install the exact dependencies from `package-lock.json`.
+- `npm test`: unit tests (Vitest) with coverage; writes `coverage/lcov.info` for SonarQube.
+- `npm run lint`: ESLint, then a type-check of `src/` and `test/` (`tsc --noEmit`).
+- `npm run build`: compile `src/` to `dist/`.
+- `npm run night -- --target <owner>/<repo>`: run one night. Exits 2 on a missing or malformed target.
+
+CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm run lint`, `npm test` and the SonarQube scan on every pull request and on pushes to `main`.
 
 ## Rules
 

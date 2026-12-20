@@ -4,7 +4,7 @@ Our entry for the [WeMakeDevs Night Shift hackathon](https://www.wemakedevs.org/
 
 **Hindsight** is a night crew of AI agents that turns a project's open bug reports into proof by morning: a failing test that shows the bug, the commit that caused it, and a fix that SonarQube has passed, waiting for a person to approve.
 
-**Status:** planned on 19 December 2026. No code yet.
+**Status:** planned on 19 December 2026. Project skeleton and CI in place; no crew logic yet.
 
 | Doc | What it covers |
 |---|---|
@@ -36,6 +36,18 @@ Then connect a model to each:
 tirion                 # first run asks for a provider
 omega login            # stores a key outside this repo
 ```
+
+Install the project and check it works:
+
+```sh
+nvm use                # Node 22 for this shell
+npm ci                 # exact dependencies from package-lock.json
+npm test               # unit tests with coverage (coverage/lcov.info)
+npm run lint           # ESLint and type-check
+npm run night -- --target octocat/hello-world
+```
+
+Copy `.env.example` to `.env` and fill in the tokens. `.env` is ignored by Git; never commit it.
 
 ## Working rules
 
