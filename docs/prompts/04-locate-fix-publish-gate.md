@@ -112,3 +112,9 @@ Also extend the pull-the-plug test: kill during `open-pr` and rerun, and there i
 - Everything is committed on `feat/full-loop`. The reviewer runs the real end-to-end night.
 
 Finish with the files changed, commands run and results, and anything in Omega, Tirion, GitHub or SonarQube that behaved differently from this prompt.
+
+## Also in this task
+
+- Tick "Reproducer + Verifier working on one real bug" in `docs/TASKS.md`. The reviewer's real night on 20 Dec verified and froze a reproduction for upstream issue 5691.
+- `GITHUB_TOKEN` may not be set on this machine yet. Build and test everything with fakes; the reviewer runs the real night once the token exists.
+- Let the fix step accept a valid answer from an `incomplete` Tirion run, as reproduce does since task 03d. Whether the fix works is still decided only by the fixer's checks in code.
