@@ -138,13 +138,44 @@ Format: **Decision**, then why, then what we gave up.
 
 **Gave up:** Nothing; some bugs will end without a culprit, which is reported honestly.
 
+## D17. Workflow checkpoints live in our night ledger (20 Dec 2026)
+
+**Decision:** Each bug's latest Omega workflow checkpoint is saved in `.omega/night.sqlite` next to the bug's state, from the runner's `onEvent` handler on `workflow.checkpointed`. We do not use Omega's own workflow run store. Every Omega tool step re-checks the ledger before recording a state, so the step that re-runs after a crash records nothing twice.
+
+**Why:** One file holds everything a restart needs (night, base commit, queue, states, checkpoints) and one transaction model. The runner awaits `onEvent`, so a checkpoint is stored before the next step starts. Omega warns `OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT` once per process; that is expected, because our steps are safe to run twice and outside effects go through the journal (D18).
+
+**Gave up:** Omega's run history views and approval queues, which we don't use.
+
+## D18. Outside effects: one journal epoch per attempt (20 Dec 2026)
+
+**Decision:** `runEffectOnce` runs an effect as one `activity` step in `.omega/journal.sqlite`. After a failed attempt, the next attempt uses a new epoch (`open-pr`, `open-pr#2`, ...), because Omega refuses to restart a failed step in the same epoch. The handler always gets the same key, `<task id>/<step id>`, so a retry can look up what an earlier attempt did.
+
+**Why:** A succeeded effect is replayed, never repeated, and a failed one can still be retried. If the crew dies *during* an effect, Omega's claim blocks a rerun for 10 minutes (the claim lease); after that the step can run again. This errs towards "no duplicate PR", which is why the Publisher also looks up an existing PR before opening one.
+
+**Gave up:** Instant retry of an effect interrupted mid-call.
+
+## D19. A night stays open until every bug is final; the demo keeps its own state (20 Dec 2026)
+
+**Decision:** A night is marked finished only when every bug is `ready_for_review` or `stopped`. Until then, every `npm run night` for that target resumes it, with its first base commit. A second night for the same target on the same day gets the id `<date>-<owner>-<repo>-2`. `--demo` keeps its ledger, journal and run log under `.omega/demo/`, not `.omega/` and `runs/`.
+
+**Why:** Bugs at `pr_open` still need the gate lane, so the night is not done. Demo runs must never resume, block or pollute a real night or the evidence in `runs/`.
+
+**Gave up:** Demo logs in `runs/`.
+
+## D20. Target: psf/black, with eemeli/yaml as a later second lane (20 Dec 2026)
+
+**Decision:** The crew's main target is `psf/black`, the Python code formatter, worked on our fork. `eemeli/yaml` (TypeScript) is added as a second live lane only once black works end to end.
+
+**Why:** On 20 Dec, black had 31 open bugs labelled `T: bug` (25 with code samples) and 92 labelled bugs closed in 2026, so it supplies both a live queue and a large backtest. Its bug reports carry exact input code, and its tests are data-driven case files. It is pure Python and well known. Other candidates were inactive (arrow, pyyaml), had few open bugs (rich, sqlglot, zod, markdown-it-py), or had a weak backtest (dateutil, date-fns). Counts are from the GitHub API; test-suite time was not yet measured.
+
+**Gave up:** A TypeScript-only crew and target. Black's remaining open bugs skew hard, so the live fix rate may be low; the backtest carries the scorecard.
+
 ---
 
 ## Open decisions
 
 | Question | Options | Decide by |
 |---|---|---|
-| Which project to fork as the target | Shortlist by measured reproducibility: an active Python or TypeScript library, tests under about 3 minutes, many bug reports with steps | 19 Dec |
 | Which model the Omega agents use | Any supported provider with a key; choose on cost and reliability for a 6-hour night | 19 Dec |
 | Which model Tirion uses at night | Must not hit a usage limit mid-run | Before the first rehearsal |
 | Where the morning report is delivered | Markdown in `runs/`, plus optionally a Slack or Discord message | 21 Dec |

@@ -1,0 +1,176 @@
+import {
+  AgentWorkflowRunner,
+  defineWorkflow,
+  inputStep,
+  OmegaRuntime,
+  outputStep,
+  tool,
+  toolStep,
+  workflowEdge,
+  type AgentWorkflow,
+  type AgentWorkflowCheckpoint,
+  type AgentWorkflowRunOutput,
+  type AgentWorkflowStreamEvent,
+  type JsonObject,
+  type ToolDefinition,
+} from "@future-agi/omega-core";
+import type { BugState } from "../bug/states.js";
+import { getBug, loadCheckpoint, moveBug, saveCheckpoint, type BugInput, type Ledger } from "../ledger/index.js";
+import type { RunLog } from "../run-log.js";
+import type { Journal } from "./effects.js";
+
+/** The work lane's steps, in order. */
+export const STEP_NAMES = ["triage", "reproduce", "verify", "locate", "fix", "publish"] as const;
+export type StepName = (typeof STEP_NAMES)[number];
+
+/** The state a bug reaches when each step succeeds. */
+export const STATE_AFTER: Readonly<Record<StepName, BugState>> = {
+  triage: "triaged",
+  reproduce: "reproduced",
+  verify: "verified",
+  locate: "located",
+  fix: "fixed",
+  publish: "pr_open",
+};
+
+/**
+ * What a step returns. `stop` ends the bug's workflow with that reason. Otherwise `data` is passed to
+ * the next step, and `skipped` keeps the bug in its current state (the Locator, when the bug is
+ * not a regression).
+ */
+export type StepResult = { stop: string } | { data?: JsonObject; skipped?: boolean };
+
+export interface StepContext {
+  nightId: string;
+  bug: BugInput;
+  /** The previous step's `data`; for the first step, the workflow input `{ bugId }`. */
+  previous: JsonObject;
+  /** For outside effects through `runEffectOnce`. */
+  journal: Journal;
+  log: RunLog;
+}
+
+export type StepFn = (context: StepContext) => Promise<StepResult>;
+export type StepFns = Readonly<Record<StepName, StepFn>>;
+
+export interface BugRunDeps {
+  ledger: Ledger;
+  journal: Journal;
+  nightId: string;
+  steps: StepFns;
+  log: RunLog;
+}
+
+const WORKFLOW_ID = "hindsight-bug";
+const ANY_OBJECT = { type: "object", additionalProperties: true };
+
+/** Builds the Omega workflow for one bug: input, the six steps, output. */
+export function buildBugWorkflow(deps: BugRunDeps, bug: BugInput): { workflow: AgentWorkflow; tools: ToolDefinition[] } {
+  const steps = STEP_NAMES.map((name, i) =>
+    toolStep(name, stepTool(deps, bug, name), { inputFrom: i === 0 ? "input" : `nodes.${STEP_NAMES[i - 1]}.content` }),
+  );
+  const edges = [workflowEdge("input", STEP_NAMES[0])];
+  STEP_NAMES.forEach((name, i) => {
+    const next = STEP_NAMES[i + 1];
+    if (next === undefined) {
+      edges.push(workflowEdge(name, "output"));
+      return;
+    }
+    // A stopped bug skips straight to the output.
+    edges.push(workflowEdge(name, next, { condition: { path: "output.content.stopped", exists: false } }));
+    edges.push(workflowEdge(name, "output", { kind: "fallback" }));
+  });
+  const defined = defineWorkflow({
+    id: WORKFLOW_ID,
+    name: "Hindsight bug",
+    steps: [inputStep("input"), ...steps, outputStep("output")],
+    edges,
+  });
+  return { workflow: defined.workflow, tools: [...defined.tools] };
+}
+
+function stepTool(deps: BugRunDeps, bug: BugInput, name: StepName): ToolDefinition {
+  return tool({
+    name,
+    description: `The ${name} step for one bug.`,
+    inputSchema: ANY_OBJECT,
+    execute: async (input: JsonObject) => {
+      // Omega adds the call id to a tool step's input; the step only needs the previous step's data.
+      const previous = { ...input };
+      delete previous.callId;
+      deps.log(`${name} started`, bug.id);
+      const result = await deps.steps[name]({ nightId: deps.nightId, bug, previous, journal: deps.journal, log: deps.log });
+      if ("stop" in result) {
+        record(deps, bug.id, "stopped", result.stop);
+        deps.log(`stopped at ${name}: ${result.stop}`, bug.id);
+        return { stopped: result.stop };
+      }
+      if (result.skipped === true) {
+        deps.log(`${name} skipped`, bug.id);
+      } else {
+        record(deps, bug.id, STATE_AFTER[name]);
+        deps.log(`${name} done, now ${STATE_AFTER[name]}`, bug.id);
+      }
+      return result.data ?? {};
+    },
+  });
+}
+
+// The step that was running at a crash runs again, so recording the state it already reached is a no-op.
+function record(deps: BugRunDeps, bugId: string, to: BugState, reason?: string): void {
+  if (getBug(deps.ledger, deps.nightId, bugId)?.state !== to) {
+    moveBug(deps.ledger, deps.nightId, bugId, to, reason);
+  }
+}
+
+function runnerFor(deps: BugRunDeps, bug: BugInput, tools: readonly ToolDefinition[]): AgentWorkflowRunner {
+  const runtime = new OmegaRuntime();
+  for (const definition of tools) {
+    runtime.tools.register(definition);
+  }
+  return new AgentWorkflowRunner({
+    runtime,
+    // Awaited by the runner, so the checkpoint is stored before the next step starts.
+    onEvent: (event: AgentWorkflowStreamEvent) => {
+      if (event.kind === "workflow.checkpointed" && event.checkpoint !== undefined) {
+        saveCheckpoint(deps.ledger, deps.nightId, bug.id, event.checkpoint);
+      }
+    },
+  });
+}
+
+function finish(deps: BugRunDeps, bug: BugInput, output: AgentWorkflowRunOutput): BugState {
+  if (output.status !== "succeeded") {
+    const detail = (output.output as { error?: unknown } | null)?.error;
+    throw new Error(`workflow ${output.status}${typeof detail === "string" ? `: ${detail}` : ""}`);
+  }
+  return (getBug(deps.ledger, deps.nightId, bug.id) as { state: BugState }).state;
+}
+
+/** Runs one bug's workflow from the start. Returns the bug's state at the end; throws when a step fails. */
+export async function runBug(deps: BugRunDeps, bug: BugInput): Promise<BugState> {
+  const { workflow, tools } = buildBugWorkflow(deps, bug);
+  const output = await runnerFor(deps, bug, tools).run(workflow, { input: { bugId: bug.id } });
+  return finish(deps, bug, output);
+}
+
+/**
+ * Continues one bug's workflow from its last checkpoint in the ledger: finished steps are not run
+ * again, and the step that was running at the crash runs again. Runs from the start when there is
+ * no checkpoint.
+ */
+export async function resumeBug(deps: BugRunDeps, bug: BugInput): Promise<BugState> {
+  const checkpoint = loadCheckpoint(deps.ledger, deps.nightId, bug.id) as AgentWorkflowCheckpoint | undefined;
+  if (checkpoint === undefined) {
+    return runBug(deps, bug);
+  }
+  const done = checkpoint.completedNodeIds.filter((id) => (STEP_NAMES as readonly string[]).includes(id));
+  deps.log(`resuming after ${done.length === 0 ? "no finished steps" : done.join(", ")}`, bug.id);
+  const { workflow, tools } = buildBugWorkflow(deps, bug);
+  const output = await runnerFor(deps, bug, tools).resume(
+    workflow,
+    { input: checkpoint.state.input as JsonObject },
+    { checkpoint },
+  );
+  return finish(deps, bug, output);
+}

@@ -1,0 +1,34 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { STEP_NAMES, type StepFn, type StepFns, type StepName, type StepResult } from "../src/omega/bug-workflow.js";
+
+/** A fresh temp dir and a function that removes it. */
+export function tempDir(prefix: string): { dir: string; remove: () => void } {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  return { dir, remove: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+export interface RecordingSteps {
+  steps: StepFns;
+  /** `<bug id>:<step>` per call, in order. */
+  calls: string[];
+}
+
+/**
+ * Steps that record each call and succeed with `{ <step>: <bug id> }`, unless `override` returns
+ * something for that step and bug.
+ */
+export function recordingSteps(
+  override: (name: StepName, bugId: string) => StepResult | Promise<StepResult> | undefined = () => undefined,
+): RecordingSteps {
+  const calls: string[] = [];
+  const entries = STEP_NAMES.map((name): [StepName, StepFn] => [
+    name,
+    async ({ bug, previous }) => {
+      calls.push(`${bug.id}:${name}`);
+      return (await override(name, bug.id)) ?? { data: { ...previous, [name]: bug.id } };
+    },
+  ]);
+  return { steps: Object.fromEntries(entries) as Record<StepName, StepFn>, calls };
+}
