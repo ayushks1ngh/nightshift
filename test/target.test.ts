@@ -1,0 +1,226 @@
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { getTarget, knownTargets, repoName, type TargetConfig } from "../src/target/config.js";
+import { ENV_MARKER, envDir, ensureEnv, installCommands } from "../src/target/env.js";
+import { exec, execOk, onPath, tail, type Exec } from "../src/target/exec.js";
+import { baseCommit, bugBranch, changedFiles, commitFile, ensureClone, ensureWorktree, type Clone } from "../src/target/git.js";
+import { hsTestScript, writeHsTest } from "../src/target/hs-test.js";
+import { git as run, makeRepo, tempDir } from "./helpers.js";
+
+const BLACK = getTarget("ayushks1ngh/black");
+
+describe("target config", () => {
+  it("knows the black fork", () => {
+    expect(knownTargets()).toEqual(["ayushks1ngh/black"]);
+    expect(BLACK).toMatchObject({
+      upstream: "psf/black",
+      fork: "ayushks1ngh/black",
+      defaultBranch: "main",
+      bugLabels: ["T: bug"],
+      sonarProjectKey: "ayushks1ngh_black",
+      python: "python3.12",
+      testDir: "tests",
+      reproDir: "tests/hindsight",
+    });
+  });
+
+  it("refuses an unknown target clearly", () => {
+    expect(() => getTarget("octocat/hello-world")).toThrow(
+      'unknown target "octocat/hello-world"; known targets: ayushks1ngh/black',
+    );
+  });
+
+  it("names the repository", () => {
+    expect(repoName("psf/black")).toBe("black");
+    expect(repoName("black")).toBe("black");
+  });
+});
+
+describe("exec helpers", () => {
+  it("returns output and exit codes, and never throws for a failing program", async () => {
+    expect(await exec("sh", ["-c", "echo out; echo err >&2; exit 3"], { timeoutMs: 5000 })).toEqual({
+      code: 3,
+      stdout: "out\n",
+      stderr: "err\n",
+      timedOut: false,
+    });
+    const missing = await exec("/no/such/program", [], { timeoutMs: 5000 });
+    expect(missing.code).toBe(-1);
+  });
+
+  it("execOk throws with the end of stderr, or the time limit", async () => {
+    await expect(execOk(exec, "sh", ["-c", "echo bad >&2; exit 1"], { timeoutMs: 5000 })).rejects.toThrow(
+      '"sh -c echo bad >&2; exit 1" failed with exit 1: bad',
+    );
+    await expect(execOk(exec, "sleep", ["5"], { timeoutMs: 200 })).rejects.toThrow('"sleep 5" timed out after 0 s');
+  });
+
+  it("tail keeps the last lines", () => {
+    expect(tail("a\nb\nc\n", 2)).toBe("b\nc");
+  });
+
+  it("finds programs on PATH", () => {
+    expect(onPath("sh")).toBe(true);
+    expect(onPath("no-such-program-hindsight", "/bin::/usr/bin")).toBe(false);
+  });
+});
+
+describe("clone, worktrees and commits", () => {
+  let temp: ReturnType<typeof tempDir>;
+  let clone: Clone;
+  let base: string;
+  const url = (ownerRepo: string) => join(temp.dir, "remote", ownerRepo);
+
+  beforeEach(async () => {
+    temp = tempDir("target-");
+    makeRepo(url("ayushks1ngh/black"));
+    makeRepo(url("psf/black"));
+    clone = await ensureClone(BLACK, join(temp.dir, "targets"), { url });
+    base = await baseCommit(clone);
+  });
+
+  afterEach(() => temp.remove());
+
+  it("clones the fork with an upstream remote, and is idempotent", async () => {
+    expect(clone.dir).toBe(join(temp.dir, "targets", "black"));
+    expect(run(clone.dir, "remote").split("\n").sort()).toEqual(["origin", "upstream"]);
+    expect(run(clone.dir, "rev-parse", "upstream/main")).toMatch(/^[0-9a-f]{40}$/);
+    expect(base).toBe(run(url("ayushks1ngh/black"), "rev-parse", "HEAD"));
+    expect(existsSync(`${clone.dir}.partial`)).toBe(false);
+    const again = await ensureClone(BLACK, join(temp.dir, "targets"), { url });
+    expect(again.dir).toBe(clone.dir);
+  });
+
+  it("makes a worktree on hindsight/<bug> at the base, and reuses it", async () => {
+    const root = join(temp.dir, "worktrees");
+    const path = await ensureWorktree(clone, "night-1", "black-1", base, { root });
+    expect(path).toBe(join(root, "night-1", "black-1"));
+    expect(run(path, "rev-parse", "--abbrev-ref", "HEAD")).toBe(bugBranch("black-1"));
+    expect(run(path, "rev-parse", "HEAD")).toBe(base);
+    writeFileSync(join(path, "keep.txt"), "x");
+    expect(await ensureWorktree(clone, "night-1", "black-1", base, { root })).toBe(path);
+    expect(existsSync(join(path, "keep.txt"))).toBe(true);
+  });
+
+  it("re-adds a worktree deleted by hand on its existing branch", async () => {
+    const root = join(temp.dir, "worktrees");
+    const path = await ensureWorktree(clone, "night-1", "black-2", base, { root });
+    writeFileSync(join(path, "t.py"), "x");
+    await commitFile(path, "t.py", "add t");
+    rmSync(path, { recursive: true, force: true });
+    const again = await ensureWorktree(clone, "night-1", "black-2", base, { root });
+    expect(existsSync(join(again, "t.py"))).toBe(true);
+  });
+
+  it("lists every change against the base, and commits as Hindsight once", async () => {
+    const path = await ensureWorktree(clone, "night-1", "black-3", base, { root: join(temp.dir, "worktrees") });
+    expect(await changedFiles(path, base)).toEqual([]);
+    mkdirSync(join(path, "tests", "hindsight"));
+    writeFileSync(join(path, "tests", "hindsight", "test_b.py"), "x");
+    writeFileSync(join(path, "tests", "test_a.py"), "changed");
+    expect(await changedFiles(path, base)).toEqual(["tests/hindsight/test_b.py", "tests/test_a.py"]);
+    const sha = await commitFile(path, "tests/hindsight/test_b.py", "Add test");
+    expect(await commitFile(path, "tests/hindsight/test_b.py", "Add test")).toBe(sha);
+    expect(run(path, "log", "-1", "--format=%an <%ae>|%s")).toBe("Hindsight <hindsight@users.noreply.github.com>|Add test");
+    expect(await changedFiles(path, base)).toEqual(["tests/hindsight/test_b.py", "tests/test_a.py"]);
+  });
+
+  it("writes hs-test, keeps it out of git, and tests the worktree's code", async () => {
+    const path = await ensureWorktree(clone, "night-1", "black-4", base, { root: join(temp.dir, "worktrees") });
+    // Make the clone's copy differ, as the editable install would point at it.
+    mkdirSync(join(clone.dir, "src", "black"), { recursive: true });
+    writeFileSync(join(clone.dir, "src", "black", "__init__.py"), "WHERE = 'clone'\n");
+    writeFileSync(join(path, "src", "black", "__init__.py"), "WHERE = 'worktree'\n");
+    // A stand-in python: runs `-m pytest` as a real Python script that reports which black it imported.
+    const fakePython = join(temp.dir, "python");
+    writeFileSync(
+      fakePython,
+      '#!/bin/sh\nshift 2\nexec python3 -c "import black, sys; print(black.WHERE, black.__file__, sys.argv[1:])" "$@"\n',
+      { mode: 0o755 },
+    );
+    const script = await writeHsTest(path, fakePython);
+    await writeHsTest(path, fakePython);
+    expect(statSync(script).mode & 0o111).not.toBe(0);
+    const exclude = readFileSync(run(path, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude"), "utf8");
+    expect(exclude.split("\n").filter((line) => line === "/hs-test")).toHaveLength(1);
+    expect(await changedFiles(path, base)).toEqual(["src/black/__init__.py"]);
+    const result = await exec(script, ["tests/x.py"], { cwd: path, timeoutMs: 10_000, env: { PATH: process.env.PATH } });
+    expect(result.stdout).toContain(`worktree ${join(path, "src", "black", "__init__.py")} ['tests/x.py']`);
+  });
+});
+
+describe("hsTestScript", () => {
+  it("puts the worktree's src first and runs pytest", () => {
+    expect(hsTestScript("/w/it's", "/env/bin/python")).toBe(
+      [
+        "#!/bin/sh",
+        "# Written by Hindsight for this worktree; never committed.",
+        "PYTHONPATH='/w/it'\\''s/src'${PYTHONPATH:+:$PYTHONPATH}",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "export PYTHONPATH PYTHONDONTWRITEBYTECODE",
+        "exec '/env/bin/python' -m pytest \"$@\"",
+        "",
+      ].join("\n"),
+    );
+  });
+});
+
+describe("ensureEnv", () => {
+  let temp: ReturnType<typeof tempDir>;
+  const clone = (): Clone => ({ dir: join(temp.dir, "clone"), config: BLACK });
+  const BASE = "0123456789abcdef0123";
+
+  beforeEach(() => {
+    temp = tempDir("env-");
+  });
+
+  afterEach(() => temp.remove());
+
+  function recording(fail?: string): { exec: Exec; calls: string[] } {
+    const calls: string[] = [];
+    return {
+      calls,
+      exec: async (command, args) => {
+        const line = [command, ...args].join(" ");
+        calls.push(line);
+        const failed = fail !== undefined && line.includes(fail);
+        return { code: failed ? 1 : 0, stdout: "", stderr: failed ? "install broke" : "", timedOut: false };
+      },
+    };
+  }
+
+  it("builds once per base with uv, then reuses it", async () => {
+    const { exec: fake, calls } = recording();
+    const root = join(temp.dir, "envs");
+    const env = await ensureEnv(BLACK, clone(), BASE, { root, exec: fake, hasUv: true, log: () => undefined });
+    expect(env.dir).toBe(join(root, "black-0123456789ab"));
+    expect(env.python).toBe(join(env.dir, "bin", "python"));
+    expect(readFileSync(join(env.dir, ENV_MARKER), "utf8")).toBe(`${BASE}\n`);
+    expect(calls).toEqual([
+      `git checkout --quiet --detach ${BASE}`,
+      `uv venv --quiet --python python3.12 ${env.dir}`,
+      `uv pip install --quiet --python ${env.python} -e .[d] --group tests pytest-cov`,
+    ]);
+    await ensureEnv(BLACK, clone(), BASE, { root, exec: fake, hasUv: true });
+    expect(calls).toHaveLength(3);
+  });
+
+  it("leaves no marker when the install fails", async () => {
+    const { exec: fake } = recording("install");
+    const root = join(temp.dir, "envs");
+    await expect(ensureEnv(BLACK, clone(), BASE, { root, exec: fake, hasUv: false })).rejects.toThrow(
+      "could not build the environment for ayushks1ngh/black at 0123456789ab",
+    );
+    expect(existsSync(join(envDir(BLACK, BASE, root), ENV_MARKER))).toBe(false);
+  });
+
+  it("uses venv and pip 25.1 or later without uv", () => {
+    const config: TargetConfig = { ...BLACK, install: { extras: "", groups: [], packages: [] } };
+    expect(installCommands(config, "/e", false)).toEqual([
+      ["python3.12", "-m", "venv", "/e"],
+      ["/e/bin/python", "-m", "pip", "install", "--quiet", "--upgrade", "pip>=25.1"],
+      ["/e/bin/python", "-m", "pip", "install", "--quiet", "-e", "."],
+    ]);
+  });
+});

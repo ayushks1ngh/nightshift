@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="1" failures="2" skipped="1" tests="6" time="0.023" timestamp="2026-12-20T20:41:39.960536+00:00" hostname="ci"><testcase classname="test_sample.TestFormat" name="test_passes" time="0.000" /><testcase classname="test_sample.TestFormat" name="test_wrong_output" time="0.000"><failure message="AssertionError: assert 'x = (1,)\n' == 'x = 1,\n'&#10;  &#10;  - x = 1,&#10;  + x = (1,)&#10;  ?     +  +">self = &lt;test_sample.TestFormat object at 0x7421ceb4e5a0&gt;
+
+    def test_wrong_output(self):
+        got = "x = (1,)\n"
+&gt;       assert got == "x = 1,\n"
+E       AssertionError: assert 'x = (1,)\n' == 'x = 1,\n'
+E         
+E         - x = 1,
+E         + x = (1,)
+E         ?     +  +
+
+test_sample.py:9: AssertionError</failure></testcase><testcase classname="test_sample" name="test_errors" time="0.000"><error message="failed on setup with &quot;RuntimeError: fixture &lt;setup&gt; &amp; failed&quot;">@pytest.fixture
+    def broken():
+&gt;       raise RuntimeError("fixture &lt;setup&gt; &amp; failed")
+E       RuntimeError: fixture &lt;setup&gt; &amp; failed
+
+test_sample.py:13: RuntimeError</error></testcase><testcase classname="test_sample" name="test_param[a]" time="0.000" /><testcase classname="test_sample" name="test_param[b]" time="0.000"><failure message="AssertionError: assert 'b' == 'a'&#10;  &#10;  - a&#10;  + b">src = 'b'
+
+    @pytest.mark.parametrize("src", ["a", "b"])
+    def test_param(src):
+&gt;       assert src == "a"
+E       AssertionError: assert 'b' == 'a'
+E         
+E         - a
+E         + b
+
+test_sample.py:20: AssertionError</failure></testcase><testcase classname="test_sample" name="test_skipped" time="0.000"><skipped type="pytest.skip" message="not today">/tmp/hs-junit/t/test_sample.py:22: not today</skipped></testcase></testsuite></testsuites>

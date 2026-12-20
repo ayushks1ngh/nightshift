@@ -4,6 +4,9 @@ import { inTransaction, timestamp, type Ledger } from "./db.js";
 export interface BugInput {
   id: string;
   title: string;
+  /** The report text. Untrusted: written by a stranger. */
+  body?: string;
+  url?: string;
 }
 
 export interface Bug extends BugInput {
@@ -12,6 +15,10 @@ export interface Bug extends BugInput {
   stopReason?: string;
   gateRounds: number;
   updatedAt: string;
+  /** The verified reproduction test, relative to the worktree. */
+  testPath?: string;
+  /** The sha256 of that test file when it was verified (D14). */
+  frozenTestSha?: string;
 }
 
 export interface BugEvent {
@@ -32,6 +39,10 @@ interface BugRow {
   stop_reason: string | null;
   gate_rounds: number;
   updated_at: string;
+  body: string | null;
+  url: string | null;
+  test_path: string | null;
+  frozen_test_sha: string | null;
 }
 
 interface EventRow {
@@ -52,6 +63,10 @@ const toBug = (row: BugRow): Bug => ({
   ...(row.stop_reason === null ? {} : { stopReason: row.stop_reason }),
   gateRounds: row.gate_rounds,
   updatedAt: row.updated_at,
+  ...(row.body === null ? {} : { body: row.body }),
+  ...(row.url === null ? {} : { url: row.url }),
+  ...(row.test_path === null ? {} : { testPath: row.test_path }),
+  ...(row.frozen_test_sha === null ? {} : { frozenTestSha: row.frozen_test_sha }),
 });
 
 /** Adds bugs to a night's queue as `queued`. Bugs already queued are left as they are. Returns how many were added. */
@@ -62,11 +77,19 @@ export function enqueueBugs(ledger: Ledger, nightId: string, bugs: readonly BugI
     };
     let position = last.last ?? 0;
     const insert = ledger.db.prepare(
-      "INSERT OR IGNORE INTO bugs (night_id, bug_id, title, position, state, updated_at) VALUES (?, ?, ?, ?, 'queued', ?)",
+      "INSERT OR IGNORE INTO bugs (night_id, bug_id, title, body, url, position, state, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'queued', ?)",
     );
     let added = 0;
     for (const bug of bugs) {
-      const { changes } = insert.run(nightId, bug.id, bug.title, position + 1, timestamp(ledger));
+      const { changes } = insert.run(
+        nightId,
+        bug.id,
+        bug.title,
+        bug.body ?? null,
+        bug.url ?? null,
+        position + 1,
+        timestamp(ledger),
+      );
       position += Number(changes);
       added += Number(changes);
     }
@@ -116,6 +139,22 @@ export function moveBug(ledger: Ledger, nightId: string, bugId: string, to: BugS
       .prepare("INSERT INTO events (night_id, bug_id, from_state, to_state, reason, at) VALUES (?, ?, ?, ?, ?, ?)")
       .run(nightId, bugId, bug.state, to, reason ?? null, at);
     return getBug(ledger, nightId, bugId) as Bug;
+  });
+}
+
+/** Records the verified reproduction test and its hash. Once set, they are never changed (D14). */
+export function freezeTest(ledger: Ledger, nightId: string, bugId: string, testPath: string, sha256: string): void {
+  inTransaction(ledger, () => {
+    const bug = getBug(ledger, nightId, bugId);
+    if (bug === undefined) {
+      throw new Error(`bug ${bugId} is not in night ${nightId}`);
+    }
+    if (bug.frozenTestSha !== undefined && (bug.frozenTestSha !== sha256 || bug.testPath !== testPath)) {
+      throw new Error(`bug ${bugId} already has a frozen test ${bug.testPath} (${bug.frozenTestSha})`);
+    }
+    ledger.db
+      .prepare("UPDATE bugs SET test_path = ?, frozen_test_sha = ? WHERE night_id = ? AND bug_id = ?")
+      .run(testPath, sha256, nightId, bugId);
   });
 }
 

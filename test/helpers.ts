@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { STEP_NAMES, type StepFn, type StepFns, type StepName, type StepResult } from "../src/omega/bug-workflow.js";
@@ -7,6 +8,21 @@ import { STEP_NAMES, type StepFn, type StepFns, type StepName, type StepResult }
 export function tempDir(prefix: string): { dir: string; remove: () => void } {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   return { dir, remove: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+/** Runs git in `cwd` and returns its trimmed output. */
+export const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+
+/** A git repository with `src/black/__init__.py` and `tests/test_a.py` on `main`, standing in for black. */
+export function makeRepo(dir: string): string {
+  mkdirSync(join(dir, "src", "black"), { recursive: true });
+  mkdirSync(join(dir, "tests"));
+  writeFileSync(join(dir, "src", "black", "__init__.py"), "WHERE = 'fork'\n");
+  writeFileSync(join(dir, "tests", "test_a.py"), "def test_a():\n    pass\n");
+  git(dir, "init", "--quiet", "--initial-branch=main");
+  git(dir, "-c", "user.name=t", "-c", "user.email=t@t", "add", ".");
+  git(dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "first");
+  return dir;
 }
 
 export interface RecordingSteps {

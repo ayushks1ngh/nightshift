@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { demoBugs } from "../src/demo.js";
-import { EXIT_BAD_ARGS, EXIT_OK, isEntryPoint, main } from "../src/night.js";
+import { closeLedger, enqueueBugs, moveBug, openLedger, recordTirionRun, startOrResumeNight } from "../src/ledger/index.js";
+import { EXIT_BAD_ARGS, EXIT_FAILED, EXIT_OK, isEntryPoint, logOutcomes, main, type RealNight } from "../src/night.js";
 import { tempDir } from "./helpers.js";
 
 const fixed = () => new Date("2026-12-20T01:02:03.004Z");
@@ -20,14 +21,34 @@ afterEach(() => {
 });
 
 describe("main", () => {
-  it("logs two lines and returns 0 for a good target", async () => {
+  it("runs a real night for a known target with its config and limit", async () => {
     const { out, err, deps } = capture();
-    expect(await main(["--target", "octocat/hello-world"], deps)).toBe(EXIT_OK);
+    const seen: unknown[] = [];
+    const realNight: RealNight = async (args, config) => {
+      seen.push([args.limit, config.upstream]);
+    };
+    expect(await main(["--target", "ayushks1ngh/black", "--limit", "5"], { ...deps, realNight })).toBe(EXIT_OK);
+    expect(seen).toEqual([[5, "psf/black"]]);
     expect(out).toEqual([
-      "2026-12-20T01:02:03.004Z [night] night starting for octocat/hello-world\n",
-      "2026-12-20T01:02:03.004Z [night] nothing to do yet\n",
+      "2026-12-20T01:02:03.004Z [night] night starting for ayushks1ngh/black: bugs from psf/black, up to 5\n",
     ]);
     expect(err).toEqual([]);
+  });
+
+  it("returns 2 for a target without a config", async () => {
+    const { out, err, deps } = capture();
+    expect(await main(["--target", "octocat/hello-world"], deps)).toBe(EXIT_BAD_ARGS);
+    expect(out).toEqual([]);
+    expect(err[0]).toContain('error: unknown target "octocat/hello-world"; known targets: ayushks1ngh/black');
+  });
+
+  it("returns 1 when the night fails", async () => {
+    const { err, deps } = capture();
+    const realNight: RealNight = async () => {
+      throw new Error("clone failed");
+    };
+    expect(await main(["--target", "ayushks1ngh/black"], { ...deps, realNight })).toBe(EXIT_FAILED);
+    expect(err).toEqual(["2026-12-20T01:02:03.004Z [night] error: the night failed: clone failed\n"]);
   });
 
   it("prints the error and usage and returns 2 without a target", async () => {
@@ -36,7 +57,7 @@ describe("main", () => {
     expect(out).toEqual([]);
     expect(err).toEqual([
       "2026-12-20T01:02:03.004Z [night] error: missing --target owner/repo\n" +
-        "usage: npm run night -- --target <owner>/<repo> [--demo <n>]\n",
+        "usage: npm run night -- --target <owner>/<repo> [--limit <n>] [--demo <n>]\n",
     ]);
   });
 
@@ -49,9 +70,9 @@ describe("main", () => {
   it("writes to stdout and stderr by default", async () => {
     const stdout = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
     const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-    expect(await main(["--target", "octocat/hello-world"])).toBe(EXIT_OK);
+    expect(await main(["--target", "ayushks1ngh/black"], { realNight: async () => undefined })).toBe(EXIT_OK);
     expect(await main([])).toBe(EXIT_BAD_ARGS);
-    expect(stdout).toHaveBeenCalledTimes(2);
+    expect(stdout).toHaveBeenCalledTimes(1);
     expect(stderr).toHaveBeenCalledTimes(1);
   });
 
@@ -70,6 +91,34 @@ describe("main", () => {
       expect(out.join("")).not.toContain("started");
       const log = readFileSync(join(temp.dir, "runs", "2026-12-20-octocat-hello-world", "night-shift.log"), "utf8");
       expect(log).toContain("[demo-1] triage started");
+    } finally {
+      temp.remove();
+    }
+  });
+});
+
+describe("logOutcomes", () => {
+  it("logs each bug's state, stop reason and Tirion cost", () => {
+    const temp = tempDir("outcomes-");
+    try {
+      const ledgerPath = join(temp.dir, "night.sqlite");
+      const ledger = openLedger(ledgerPath, { now: fixed });
+      const { night } = startOrResumeNight(ledger, "ayushks1ngh/black", "abc");
+      enqueueBugs(ledger, night.id, [
+        { id: "black-1", title: "a" },
+        { id: "black-2", title: "b" },
+      ]);
+      moveBug(ledger, night.id, "black-1", "stopped", "triage: not_bug: style");
+      const run = { bugId: "black-1", step: "triage", sessionId: "s", exitCode: 0, exitClassification: "success", permissionDecisions: 0 };
+      recordTirionRun(ledger, night.id, { ...run, costUsdMicros: 1_250_000 });
+      recordTirionRun(ledger, night.id, { ...run, costUsdMicros: 250_000 });
+      closeLedger(ledger);
+      const { out } = capture();
+      logOutcomes(night.id, { runsDir: join(temp.dir, "runs"), now: fixed, write: (t) => out.push(t) }, ledgerPath);
+      expect(out).toEqual([
+        "2026-12-20T01:02:03.004Z [black-1] outcome stopped: triage: not_bug: style; tirion cost est. $1.5000\n",
+        "2026-12-20T01:02:03.004Z [black-2] outcome queued; tirion cost est. $0.0000\n",
+      ]);
     } finally {
       temp.remove();
     }

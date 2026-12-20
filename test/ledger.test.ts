@@ -21,6 +21,8 @@ import {
   type Ledger,
 } from "../src/ledger/index.js";
 import { inTransaction } from "../src/ledger/db.js";
+import { DatabaseSync } from "node:sqlite";
+import { bugCostMicros, freezeTest, listTirionRuns, recordTirionRun } from "../src/ledger/index.js";
 
 let dir: string;
 let ledger: Ledger;
@@ -194,6 +196,74 @@ describe("inTransaction", () => {
       }),
     ).toThrow("boom");
     expect(listBugs(ledger, id).map((b) => b.state)).toEqual(["queued", "queued"]);
+  });
+});
+
+describe("bug report fields and the frozen test", () => {
+  it("stores the report body and url", () => {
+    const { night: n } = startOrResumeNight(ledger, TARGET, "abc");
+    enqueueBugs(ledger, n.id, [{ id: "b", title: "t", body: "text", url: "https://x/1" }]);
+    expect(getBug(ledger, n.id, "b")).toMatchObject({ body: "text", url: "https://x/1" });
+    expect(getBug(ledger, n.id, "b")?.testPath).toBeUndefined();
+  });
+
+  it("freezes a test once, and refuses a different one later", () => {
+    const id = night();
+    freezeTest(ledger, id, "1", "tests/hindsight/test_1.py", "aa");
+    freezeTest(ledger, id, "1", "tests/hindsight/test_1.py", "aa");
+    expect(getBug(ledger, id, "1")).toMatchObject({ testPath: "tests/hindsight/test_1.py", frozenTestSha: "aa" });
+    expect(() => freezeTest(ledger, id, "1", "tests/hindsight/test_1.py", "bb")).toThrow("already has a frozen test");
+    expect(() => freezeTest(ledger, id, "nope", "p", "aa")).toThrow(`bug nope is not in night ${id}`);
+  });
+
+  it("adds the new columns to a ledger made before they existed", () => {
+    const path = join(dir, "old.sqlite");
+    const old = new DatabaseSync(path);
+    old.exec(`CREATE TABLE nights (id TEXT PRIMARY KEY, target TEXT NOT NULL, base_sha TEXT NOT NULL, started_at TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('running', 'finished')));
+      CREATE TABLE bugs (night_id TEXT NOT NULL REFERENCES nights (id), bug_id TEXT NOT NULL, title TEXT NOT NULL,
+      position INTEGER NOT NULL, state TEXT NOT NULL, stop_reason TEXT, gate_rounds INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL, PRIMARY KEY (night_id, bug_id));
+      INSERT INTO nights VALUES ('n1', 'a/b', 'abc', '2026-12-20T00:00:00.000Z', 'running');
+      INSERT INTO bugs (night_id, bug_id, title, position, state, updated_at) VALUES ('n1', 'b1', 'old', 1, 'queued', 'x');`);
+    old.close();
+    const reopened = openLedger(path);
+    try {
+      expect(getBug(reopened, "n1", "b1")).toMatchObject({ title: "old", state: "queued" });
+      freezeTest(reopened, "n1", "b1", "p", "sha");
+      expect(getBug(reopened, "n1", "b1")?.frozenTestSha).toBe("sha");
+    } finally {
+      closeLedger(reopened);
+    }
+  });
+});
+
+describe("tirion runs", () => {
+  const run = { step: "reproduce", sessionId: "s-1", exitCode: 0, exitClassification: "success", permissionDecisions: 3 };
+
+  it("records each launch and sums the cost per bug", () => {
+    const id = night();
+    recordTirionRun(ledger, id, { ...run, bugId: "1", costUsdMicros: 100.4 });
+    recordTirionRun(ledger, id, { ...run, bugId: "1", costUsdMicros: 200 });
+    recordTirionRun(ledger, id, { ...run, bugId: "2", costUsdMicros: 5 });
+    expect(listTirionRuns(ledger, id)).toHaveLength(3);
+    expect(listTirionRuns(ledger, id, "1")[0]).toEqual({
+      id: 1,
+      nightId: id,
+      bugId: "1",
+      ...run,
+      costUsdMicros: 100,
+      at: "2026-12-20T21:30:00.000Z",
+    });
+    expect(bugCostMicros(ledger, id, "1")).toBe(300);
+    expect(bugCostMicros(ledger, id, "3")).toBe(0);
+  });
+
+  it("keeps them append-only", () => {
+    const id = night();
+    recordTirionRun(ledger, id, { ...run, bugId: "1", costUsdMicros: 1 });
+    expect(() => ledger.db.exec("UPDATE tirion_runs SET cost_usd_micros = 0")).toThrow("tirion runs are append-only");
+    expect(() => ledger.db.exec("DELETE FROM tirion_runs")).toThrow("tirion runs are append-only");
   });
 });
 

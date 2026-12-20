@@ -170,6 +170,38 @@ Format: **Decision**, then why, then what we gave up.
 
 **Gave up:** A TypeScript-only crew and target. Black's remaining open bugs skew hard, so the live fix rate may be low; the backtest carries the scorecard.
 
+## D21. Triage runs on Tirion (20 Dec 2026)
+
+**Decision:** Triage is a read-only Tirion turn with an output schema (`kind`, `reason`, `area`, `question`), in its own session `hs-<night>-<bug>-triage`, instead of an Omega agent with its own model. This replaces the "Omega agent (model)" kind for Triage in `ARCHITECTURE.md` section 2.
+
+**Why:** The whole crew then needs one model login, Tirion's, and no separate model key or provider choice for Omega agents. Triage can also read black's source in the worktree to judge a report. Plain code still decides everything after the verdict: anything but `bug` stops the bug with the kind in its reason.
+
+**Gave up:** A cheaper, smaller model for triage, and a triage step that cannot touch files at all: "read-only" is an instruction in the prompt, and the Verifier's new-file-only check is what catches stray edits.
+
+## D22. `allow-and-record` without `--allow-network` replaces `fail-on-ask` (20 Dec 2026)
+
+**Decision:** Tirion runs with `--prompt-permission-mode allow-and-record` and no `--allow-network`.
+
+**Why:** With `fail-on-ask`, the first ordinary approval (running `./hs-test`, writing the test file) fails the whole run, so a reproduction can never be written unattended. `allow-and-record` allows each such local request once and records it in the result (we count them per run), while Tirion still refuses network requests without `--allow-network` and refuses requests only a person may approve. The real safety lines stay elsewhere: no tokens in Tirion's environment (only `HOME`, `PATH`, `LANG`), Tirion's own sandbox, the report fenced as untrusted data, and plain-code checks on the result.
+
+**Gave up:** A run that stops on any request we did not foresee. Tirion may now take local actions we did not list; the permission count and the session log show what it did.
+
+## D23. A reproduction is one new file, and nothing else (20 Dec 2026)
+
+**Decision:** The Reproducer may add exactly one file, `tests/hindsight/test_<bug id with - as _>.py`. The Verifier accepts it only if, against the base, that file is the only change (committed, staged, unstaged or untracked), and the test fails (not errors) with the reported symptom and not with an import, syntax, name or fixture error. A rejection goes back to the same Tirion session at most 2 times; the retries already spent are counted from the ledger, so a restart grants no more.
+
+**Why:** A new file can never weaken or delete an existing test (AGENTS.md rule 5), its path is known in advance, so the check is exact, and it freezes cleanly by its sha256 (D14). It also keeps the later Fixer diff apart from the test.
+
+**Gave up:** Adding a case to black's own data-driven test files (`tests/data/cases/`), which is how maintainers would usually write it, and any helper or data file next to the test.
+
+## D24. Tirion launches get their own ledger table (20 Dec 2026)
+
+**Decision:** Each Tirion launch (bug, step, session id, exit code and classification, estimated cost, permission count) is a row in an append-only `tirion_runs` table, not a row in `events`.
+
+**Why:** `events` records state changes and requires a from and to state; a launch is not one, and a bug can have several launches per state (a retry after exit 75, Verifier retries). A separate table sums cost per bug with one query, and the Verifier counts its spent retries from it.
+
+**Gave up:** One timeline table for everything; the report joins two tables instead.
+
 ---
 
 ## Open decisions

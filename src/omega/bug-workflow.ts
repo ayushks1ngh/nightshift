@@ -47,6 +47,8 @@ export interface StepContext {
   previous: JsonObject;
   /** For outside effects through `runEffectOnce`. */
   journal: Journal;
+  /** The night ledger, for what a step records beyond the bug's state (frozen test, Tirion runs). */
+  ledger: Ledger;
   log: RunLog;
 }
 
@@ -99,7 +101,14 @@ function stepTool(deps: BugRunDeps, bug: BugInput, name: StepName): ToolDefiniti
       const previous = { ...input };
       delete previous.callId;
       deps.log(`${name} started`, bug.id);
-      const result = await deps.steps[name]({ nightId: deps.nightId, bug, previous, journal: deps.journal, log: deps.log });
+      const result = await deps.steps[name]({
+        nightId: deps.nightId,
+        bug,
+        previous,
+        journal: deps.journal,
+        ledger: deps.ledger,
+        log: deps.log,
+      });
       if ("stop" in result) {
         record(deps, bug.id, "stopped", result.stop);
         deps.log(`stopped at ${name}: ${result.stop}`, bug.id);

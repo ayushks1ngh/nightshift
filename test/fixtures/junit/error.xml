@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="1" failures="0" skipped="0" tests="1" time="0.018" timestamp="2026-12-20T20:41:48.231543+00:00" hostname="ci"><testcase classname="test_sample" name="test_errors" time="0.000"><error message="failed on setup with &quot;RuntimeError: fixture &lt;setup&gt; &amp; failed&quot;">@pytest.fixture
+    def broken():
+&gt;       raise RuntimeError("fixture &lt;setup&gt; &amp; failed")
+E       RuntimeError: fixture &lt;setup&gt; &amp; failed
+
+test_sample.py:13: RuntimeError</error></testcase></testsuite></testsuites>
