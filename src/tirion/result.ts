@@ -1,4 +1,5 @@
 import { type AnswerMode, checkAnswer, parseFencedAnswer, type Checked } from "./fenced.js";
+import type { QuotaFacts } from "./quota.js";
 import type { Schema } from "./schema-check.js";
 
 /** What we read from Tirion's `result-json` file. */
@@ -16,6 +17,8 @@ export interface TirionResultFile {
   /** Why there is no valid answer, from Tirion (`structured_output_error`) or our own check. */
   answerError?: string;
   error?: string;
+  /** `claude_limit`, when the run hit the model plan's usage limit. */
+  quota?: QuotaFacts;
 }
 
 const asRecord = (value: unknown): Record<string, unknown> =>
@@ -70,6 +73,10 @@ export function parseTirionResult(json: string, schema: Schema, mode: AnswerMode
   const error = text(raw.error);
   if (error !== undefined) {
     result.error = error;
+  }
+  const limit = asRecord(raw.claude_limit);
+  if (typeof limit.resets_at_ms === "number" && Number.isFinite(limit.resets_at_ms)) {
+    result.quota = { resetsAtMs: limit.resets_at_ms, ...(typeof limit.kind === "string" ? { kind: limit.kind } : {}) };
   }
   const checked = mode === "fenced" ? parseFencedAnswer(text(raw.final_text) ?? "", schema) : nativeAnswer(raw, schema);
   if (checked.error !== undefined) {

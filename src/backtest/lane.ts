@@ -30,6 +30,7 @@ import { ensureBaseline } from "../target/baseline.js";
 import { repoName, type TargetConfig } from "../target/config.js";
 import { ensureEnvAt, type TargetEnv } from "../target/env.js";
 import type { Clone } from "../target/git.js";
+import { QuotaExhaustedError } from "../tirion/quota.js";
 import { backtestBugId, type BacktestCase } from "./miner.js";
 import { scoreBug, type Score } from "./scorer.js";
 import { writeScorecard } from "./scorecard.js";
@@ -152,6 +153,10 @@ async function work(context: BacktestContext, deps: BacktestDeps, night: Night, 
       stop(context, night.id, bug.id, `error: the backtest made no progress at ${state}`);
     }
   } catch (error) {
+    // The model quota is not the bug's fault: it keeps its state and checkpoint, and the night pauses.
+    if (error instanceof QuotaExhaustedError) {
+      throw error;
+    }
     stop(context, night.id, bug.id, `error: ${(error as Error).message}`);
   }
 }

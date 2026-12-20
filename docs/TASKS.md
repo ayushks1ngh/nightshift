@@ -74,6 +74,8 @@ All crew code is written with Tirion. If you use another AI tool, add it to the 
   - [ ] A real backtest run, with its scorecard committed.
 - [x] A night that fills its window: `--until` / `--hours`, backtest batches, heartbeat, deadline kept across restarts. (Tirion)
 - [x] `npm run preflight`: the checks below that code can make. (Tirion)
+- [x] Pause the night when the model quota runs out, and resume the same step after the reset (D40). (Tirion)
+- [x] README rewritten for the judges; evidence links still to add after the official run. (Tirion)
 - [ ] Record the pull-the-plug clip for the demo.
 - [ ] Polish the morning report; decide on Slack or Discord delivery.
 - [ ] **Pre-flight checklist**, then **run 2**: a retry if run 1 fell short, otherwise a second night.
@@ -99,7 +101,8 @@ All crew code is written with Tirion. If you use another AI tool, add it to the 
 Run `npm run preflight -- --target ayushks1ngh/black` first: it checks Node, Tirion and its model login, both tokens, the fork's workflows, disk space and other running nights, and prints how to keep the machine awake. The items below are still for a person.
 
 - [ ] Machine plugged in; sleep and hibernate off; Windows Update paused.
-- [ ] Tirion and Omega model logins valid for the whole night; usage limits checked; a fallback model set.
+- [ ] Tirion and Omega model logins valid for the whole night; a fallback model set.
+- [ ] Don't build with Tirion during the 5 hours before an official run.
 - [ ] GitHub and SonarQube tokens valid.
 - [ ] Omega subagent timeout above Tirion's `--timeout`.
 - [ ] Disk space checked; old worktrees cleaned.

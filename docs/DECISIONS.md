@@ -322,6 +322,14 @@ Format: **Decision**, then why, then what we gave up.
 
 **Gave up:** `localeCompare`; `NOSONAR` or accepting the issue.
 
+## D40. The night pauses when the model quota runs out (21 Dec 2026)
+
+**Decision:** A Tirion run that did not exit 0 and whose result has `claude_limit.resets_at_ms`, or an `error` starting with `quota exhausted`, throws `QuotaExhaustedError` with the reset time (`src/tirion/quota.ts`). `resets in 3h 44m` is parsed only when `claude_limit` is missing; with neither, the crew waits an hour and tries again. The error passes through the bug's workflow unchanged, and the bug keeps its state and checkpoint. The night runner records a `quota_pause` row in the ledger (`quota_pauses`) and logs `model quota exhausted; pausing until <local time>`. It then sleeps until the reset plus 2 minutes, in steps of at most the poll interval, with gate polls (they use no model) and the 10-minute heartbeat going on. After the pause it resumes the same bug first, at the step that failed, with the same session id and `--resume-existing`. A process killed during a pause finds the open row on restart and waits for the stored time. If the resume time is at or after the night's cutoff (20 minutes before the deadline), the night ends at once, writes the morning report and says why there. The report counts the pauses and their minutes.
+
+**Why:** The crew runs on a Claude plan with a rolling 5-hour usage window. On an unattended night, a used-up window must not stop bugs or end the night: the work is still good, and the quota comes back at a known time.
+
+**Gave up:** Stopping the bug with the quota error as its reason; retrying on a timer without reading the reset time; a `quota_pause` kind in `night_events`, whose `CHECK` constraint cannot change in a ledger that already exists.
+
 ---
 
 ## Open decisions

@@ -96,6 +96,20 @@ BEGIN SELECT RAISE(ABORT, 'night events are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS night_events_no_delete BEFORE DELETE ON night_events
 BEGIN SELECT RAISE(ABORT, 'night events are append-only'); END;
 
+-- quota_pause events: the night waited for the model plan's usage window to reset (D40).
+CREATE TABLE IF NOT EXISTS quota_pauses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  night_id TEXT NOT NULL REFERENCES nights (id),
+  bug_id TEXT,
+  resets_at TEXT NOT NULL,
+  resume_at TEXT NOT NULL,
+  at TEXT NOT NULL,
+  ended_at TEXT,
+  ends_night INTEGER NOT NULL DEFAULT 0
+);
+CREATE TRIGGER IF NOT EXISTS quota_pauses_no_delete BEFORE DELETE ON quota_pauses
+BEGIN SELECT RAISE(ABORT, 'quota pauses are kept'); END;
+
 -- The full suite at a base commit, run once and reused by every night at that base.
 CREATE TABLE IF NOT EXISTS baselines (
   target TEXT NOT NULL,

@@ -17,6 +17,7 @@ import {
 import type { BugState } from "../bug/states.js";
 import { deferBug, getBug, loadCheckpoint, moveBug, saveCheckpoint, type Bug, type BugInput, type Ledger } from "../ledger/index.js";
 import type { RunLog } from "../run-log.js";
+import { QuotaExhaustedError } from "../tirion/quota.js";
 import { EffectClaimedError, type Journal } from "./effects.js";
 
 /** The work lane's steps, in order. */
@@ -63,13 +64,25 @@ export interface BugRunDeps {
   log: RunLog;
 }
 
+/**
+ * Where a step's `QuotaExhaustedError` is kept while Omega turns it into a failed workflow, so the
+ * caller gets the error itself back and the night can pause.
+ */
+export interface QuotaBox {
+  error?: QuotaExhaustedError;
+}
+
 const WORKFLOW_ID = "hindsight-bug";
 const ANY_OBJECT = { type: "object", additionalProperties: true };
 
 /** Builds the Omega workflow for one bug: input, the six steps, output. */
-export function buildBugWorkflow(deps: BugRunDeps, bug: BugInput): { workflow: AgentWorkflow; tools: ToolDefinition[] } {
+export function buildBugWorkflow(
+  deps: BugRunDeps,
+  bug: BugInput,
+  box: QuotaBox = {},
+): { workflow: AgentWorkflow; tools: ToolDefinition[] } {
   const steps = STEP_NAMES.map((name, i) =>
-    toolStep(name, stepTool(deps, bug, name), { inputFrom: i === 0 ? "input" : `nodes.${STEP_NAMES[i - 1]}.content` }),
+    toolStep(name, stepTool(deps, bug, name, box), { inputFrom: i === 0 ? "input" : `nodes.${STEP_NAMES[i - 1]}.content` }),
   );
   const edges = [workflowEdge("input", STEP_NAMES[0])];
   STEP_NAMES.forEach((name, i) => {
@@ -91,7 +104,7 @@ export function buildBugWorkflow(deps: BugRunDeps, bug: BugInput): { workflow: A
   return { workflow: defined.workflow, tools: [...defined.tools] };
 }
 
-function stepTool(deps: BugRunDeps, bug: BugInput, name: StepName): ToolDefinition {
+function stepTool(deps: BugRunDeps, bug: BugInput, name: StepName, box: QuotaBox): ToolDefinition {
   return tool({
     name,
     description: `The ${name} step for one bug.`,
@@ -100,7 +113,14 @@ function stepTool(deps: BugRunDeps, bug: BugInput, name: StepName): ToolDefiniti
       // Omega adds the call id to a tool step's input; the step only needs the previous step's data.
       const previous = { ...input };
       delete previous.callId;
-      return runStep(deps, bug, name, previous);
+      try {
+        return await runStep(deps, bug, name, previous);
+      } catch (error) {
+        if (error instanceof QuotaExhaustedError) {
+          box.error = error;
+        }
+        throw error;
+      }
     },
   });
 }
@@ -167,8 +187,12 @@ function runnerFor(deps: BugRunDeps, bug: BugInput, tools: readonly ToolDefiniti
   });
 }
 
-function finish(deps: BugRunDeps, bug: BugInput, output: AgentWorkflowRunOutput): BugState {
+function finish(deps: BugRunDeps, bug: BugInput, output: AgentWorkflowRunOutput, box: QuotaBox): BugState {
   if (output.status !== "succeeded") {
+    // The failed checkpoint is not kept, so the step that hit the quota runs again on resume.
+    if (box.error !== undefined) {
+      throw box.error;
+    }
     const detail = (output.output as { error?: unknown } | null)?.error;
     throw new Error(`workflow ${output.status}${typeof detail === "string" ? `: ${detail}` : ""}`);
   }
@@ -197,9 +221,10 @@ export async function runGateRound(deps: BugRunDeps, bug: BugInput): Promise<Bug
 
 /** Runs one bug's workflow from the start. Returns the bug's state at the end; throws when a step fails. */
 export async function runBug(deps: BugRunDeps, bug: BugInput): Promise<BugState> {
-  const { workflow, tools } = buildBugWorkflow(deps, bug);
+  const box: QuotaBox = {};
+  const { workflow, tools } = buildBugWorkflow(deps, bug, box);
   const output = await runnerFor(deps, bug, tools).run(workflow, { input: { bugId: bug.id } });
-  return finish(deps, bug, output);
+  return finish(deps, bug, output, box);
 }
 
 /**
@@ -214,11 +239,12 @@ export async function resumeBug(deps: BugRunDeps, bug: BugInput): Promise<BugSta
   }
   const done = checkpoint.completedNodeIds.filter((id) => (STEP_NAMES as readonly string[]).includes(id));
   deps.log(`resuming after ${done.length === 0 ? "no finished steps" : done.join(", ")}`, bug.id);
-  const { workflow, tools } = buildBugWorkflow(deps, bug);
+  const box: QuotaBox = {};
+  const { workflow, tools } = buildBugWorkflow(deps, bug, box);
   const output = await runnerFor(deps, bug, tools).resume(
     workflow,
     { input: checkpoint.state.input as JsonObject },
     { checkpoint },
   );
-  return finish(deps, bug, output);
+  return finish(deps, bug, output, box);
 }

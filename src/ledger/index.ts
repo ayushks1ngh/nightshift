@@ -30,6 +30,15 @@ export {
   type BugInput,
 } from "./bugs.js";
 export { loadCheckpoint, saveCheckpoint } from "./checkpoints.js";
+export {
+  endQuotaPause,
+  listQuotaPauses,
+  openQuotaPause,
+  pausedMs,
+  recordQuotaPause,
+  type QuotaPause,
+  type QuotaPauseInput,
+} from "./pauses.js";
 export { bugsWithNote, getBaseline, getNote, saveBaseline, setNote, type Baseline, type NoteKey } from "./notes.js";
 export {
   bugCostMicros,
