@@ -330,6 +330,14 @@ Format: **Decision**, then why, then what we gave up.
 
 **Gave up:** Stopping the bug with the quota error as its reason; retrying on a timer without reading the reset time; a `quota_pause` kind in `night_events`, whose `CHECK` constraint cannot change in a ledger that already exists.
 
+## D41. The crew honours the target project's own contribution rules (21 Dec 2026)
+
+**Decision:** Each target's `TargetConfig` carries `projectRules`, a short summary of the project's own rules for changes, shown to Tirion between `<project-rules>` tags in the triage, reproduce and fix prompts. For black it is the stability policy: the stable style changes only in the yearly release; a style change goes behind a `Preview` feature in `src/black/mode.py` and is tested with `# flags: --preview` or `Mode(preview=True)`; only crashes, invalid or AST-changing output and unstable formatting may change stable output at once. Triage's `area` is now one of `style`, `crash`, `invalid_output`, `unstable`, `other`, and a request to change the stable style is `not_bug` unless it is an exception. For a `style` bug, `checkFix` also checks, by code, with the target's `preview` rules: the frozen test's text turns preview on (otherwise the rejection is final, as any fix that makes a stable-mode test pass changes stable output, and no try is spent on it), and the suite without the frozen test and without preview tests (ids matching `/preview/i`) has exactly the baseline's results: no baseline failure fixed, and exactly the baseline's passing count plus the preview tests the fix makes pass. Notes from older nights with a free-text `area` are not treated as `style`. The backtest miner keeps a fix PR only if it changes files under the target's `sourceDir` as well as its test folder.
+
+**Why:** The first real backtest (upstream issue 3086) showed both failures: the mined PR only added a test for behaviour already fixed under `--preview`, and Tirion fixed the bug by changing black's stable style, a PR any black maintainer would reject. A fix the project cannot merge is not a fix, however green its tests are.
+
+**Gave up:** Running the suite with preview forced off (black has no switch for it, and patching `Mode` from a test plugin would change what is tested); judging by a model whether a diff changes stable output; checking the reproduction test for preview at verify time (left for later; the fix check catches it at no extra Tirion cost).
+
 ---
 
 ## Open decisions

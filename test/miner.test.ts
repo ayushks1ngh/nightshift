@@ -76,7 +76,7 @@ function history(): Record<string, Page> {
     [`${REPO}/issues/16/timeline?per_page=100`]: { body: [ref(24, true), closed(null)] },
     [`${REPO}/pulls/24`]: pull(24),
     [`${REPO}/pulls/24/files?per_page=100`]: { ...files("tests/test_gone.py", "tests/test_b.py"), link: `<${REPO}/pulls/24/files?page=2>; rel="next"` },
-    [`${REPO}/pulls/24/files?page=2`]: files("tests/test_a.py"),
+    [`${REPO}/pulls/24/files?page=2`]: files("tests/test_a.py", "src/black/gone.py"),
     [`${REPO}/commits/${sha(24)}`]: commit(24, sha(2)),
     // 18: the referencing PR says merged in the timeline but is not.
     [`${REPO}/issues/18/timeline?per_page=100`]: { body: [ref(25, true), closed(null)] },
@@ -85,7 +85,7 @@ function history(): Record<string, Page> {
 }
 
 describe("mineBacktestBugs", () => {
-  it("keeps bugs closed by one merged PR that changed tests, newest first, and says why it skips the rest", async () => {
+  it("keeps bugs closed by one merged PR that changed code and tests, newest first, and says why it skips the rest", async () => {
     const { fetch, calls } = fakeFetch(history());
     const logs: string[] = [];
     const cases = await mineBacktestBugs(BLACK, { since: SINCE, limit: 10, fetch, api: API, token: "t0k", log: (m) => logs.push(m) });
@@ -156,9 +156,18 @@ describe("mineBacktestBugs", () => {
 
   it("lists test files in code-unit order, not locale order", async () => {
     const pages = history();
-    pages[`${REPO}/pulls/24/files?page=2`] = files("tests/test_a.py", "tests/Test_Z.py");
+    pages[`${REPO}/pulls/24/files?page=2`] = files("tests/test_a.py", "tests/Test_Z.py", "src/black/x.py");
     const cases = await mineBacktestBugs(BLACK, { since: SINCE, limit: 1, fetch: fakeFetch(pages).fetch, api: API });
     expect(cases[0]?.testFiles).toEqual(["tests/Test_Z.py", "tests/test_a.py", "tests/test_b.py"]);
+  });
+
+  it("skips a PR that only changes tests: the bug was fixed earlier, so it is not the fix", async () => {
+    const pages = history();
+    pages[`${REPO}/pulls/24/files?page=2`] = files("tests/test_a.py", "docs/change_log.md", "srcx/a.py");
+    const logs: string[] = [];
+    const cases = await mineBacktestBugs(BLACK, { since: SINCE, limit: 1, fetch: fakeFetch(pages).fetch, api: API, log: (m) => logs.push(m) });
+    expect(cases.map((c) => c.issue.number)).toEqual([10]);
+    expect(logs[1]).toBe("backtest: skipping upstream issue 16: PR 24 changes no file under src/, so it only changes tests and is not the fix");
   });
 
   it("names backtest bugs apart from live ones", () => {

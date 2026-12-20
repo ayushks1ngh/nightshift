@@ -37,9 +37,13 @@ export const CULPRIT_DIFF_LINES = 300;
 export interface TriageVerdict {
   kind: "bug" | "not_bug" | "needs_info" | "out_of_scope" | "suspicious";
   reason: string;
+  /** `style`, `crash`, `invalid_output`, `unstable` or `other`; free text in notes of older nights. */
   area: string;
   question?: string;
 }
+
+/** The triage area of a formatting style defect: its fix must not change stable output (D41). */
+export const STYLE_AREA = "style";
 
 export interface RealStepDeps {
   config: TargetConfig;
@@ -125,7 +129,7 @@ export function realSteps(deps: RealStepDeps): StepFns {
     const result = await tirion<T>({
       cwd: worktree,
       sessionId,
-      prompt: buildPrompt(how.prompt, { project: deps.config.upstream, ...values }),
+      prompt: buildPrompt(how.prompt, { project: deps.config.upstream, projectRules: deps.config.projectRules, ...values }),
       schemaPath: schemaPath(how.schema),
       timeoutSec: TIRION_TIMEOUT_SEC[how.kind],
       // A reproduction or a fix is checked by our code running the tests, so an `incomplete` run's
@@ -164,6 +168,8 @@ export function realSteps(deps: RealStepDeps): StepFns {
     url: context.bug.url ?? "",
   });
 
+  const triageArea = (context: StepContext) => getNote<TriageVerdict>(context.ledger, context.nightId, context.bug.id, "triage")?.area ?? "";
+
   // The verified reproduction: kept in the ledger by the verify step; older nights passed it along only.
   const reproOf = (context: StepContext) =>
     getNote<Reproduction>(context.ledger, context.nightId, context.bug.id, "repro") ?? (context.previous.repro as Reproduction | undefined);
@@ -185,6 +191,7 @@ export function realSteps(deps: RealStepDeps): StepFns {
     const repro = await ask<Reproduction>(context, worktree, { kind: "reproduce", recordAs: "reproduce", prompt: "reproduce", schema: "reproduce" }, {
       ...report(context),
       testPath,
+      area: triageArea(context) || "unknown",
     });
     return { data: { repro: { ...repro } } };
   };
@@ -305,6 +312,7 @@ export function realSteps(deps: RealStepDeps): StepFns {
     const recordAs = `fix-${round}`;
     const lastPushed = round > 1 ? getNote<string>(context.ledger, context.nightId, bug.id, "head_sha") : undefined;
     const say = (message: string) => context.log(message, bug.id);
+    const stableStyle = triageArea(context) === STYLE_AREA ? deps.config.preview : undefined;
 
     const firstPrompt = async (): Promise<[PromptName, Record<string, string>]> => {
       if (round === 1) {
@@ -331,6 +339,7 @@ export function realSteps(deps: RealStepDeps): StepFns {
           frozenSha: frozenTestSha,
           testDir: deps.config.testDir,
           baseline: deps.baseline,
+          stableStyle,
           exec,
           runTests: deps.runTests,
         });

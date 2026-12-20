@@ -1,10 +1,11 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Baseline } from "../ledger/index.js";
+import type { PreviewRules } from "../target/config.js";
 import { exec as realExec, type Exec } from "../target/exec.js";
 import { changedFiles } from "../target/git.js";
 import { isNode } from "../target/junit.js";
-import { runTests as realRunTests } from "../target/run-tests.js";
+import { runTests as realRunTests, type TestRun } from "../target/run-tests.js";
 import { sha256File, VERIFY_TEST_MS, type Verdict } from "./verifier.js";
 
 /** What the Fixer (Tirion) answers. */
@@ -30,6 +31,11 @@ export interface FixCheckInput {
   /** The target's test folder: the full suite. */
   testDir: string;
   baseline: Baseline;
+  /**
+   * Set for a formatting style bug on a target with a preview style: the fix must leave the stable
+   * output as it was (D41).
+   */
+  stableStyle?: PreviewRules;
   exec?: Exec;
   runTests?: typeof realRunTests;
 }
@@ -39,7 +45,9 @@ const firstLines = (text: string, n = 10) => text.trim().split("\n").slice(0, n)
 /**
  * Checks a fix by running code; no model decides. In order: the frozen test is unchanged, every
  * other changed path is under `src/`, the frozen test passes, the full suite has no failure beyond
- * the baseline's, and no fewer passing tests than the baseline.
+ * the baseline's, and no fewer passing tests than the baseline. For a style bug (`stableStyle`), also:
+ * the frozen test runs under preview, and the rest of the suite without preview has exactly the
+ * baseline's results.
  */
 export async function checkFix(input: FixCheckInput): Promise<Verdict> {
   const reject = (reason: string): Verdict => ({ ok: false, reason });
@@ -49,6 +57,16 @@ export async function checkFix(input: FixCheckInput): Promise<Verdict> {
   }
   if (sha256File(testFile) !== input.frozenSha) {
     return reject(`the frozen test ${input.testPath} was changed; it must stay exactly as it was verified`);
+  }
+  if (input.stableStyle !== undefined && !input.stableStyle.testText.test(readFileSync(testFile, "utf8"))) {
+    // The frozen test failed at the base in the stable style, so any fix that makes it pass changes stable output.
+    return {
+      ok: false,
+      final: true,
+      reason:
+        `this is a formatting style bug, but the frozen test ${input.testPath} does not turn preview on, ` +
+        "so a fix that makes it pass changes the stable style, which the project's rules forbid",
+    };
   }
   const changed = (await changedFiles(input.worktree, input.base, input.exec ?? realExec)).filter((path) => path !== input.testPath);
   const outside = changed.filter((path) => !path.startsWith(FIX_DIR));
@@ -82,7 +100,31 @@ export async function checkFix(input: FixCheckInput): Promise<Verdict> {
   if (suite.counts.passed < input.baseline.passed) {
     return reject(`the full suite passed ${suite.counts.passed} tests, fewer than the ${input.baseline.passed} that pass at the base`);
   }
-  return { ok: true };
+  const changedStable = input.stableStyle === undefined ? undefined : stableChange(input, input.stableStyle, suite);
+  return changedStable === undefined ? { ok: true } : reject(changedStable);
+}
+
+/**
+ * Why the suite, without the frozen test and without preview tests, does not have exactly the
+ * baseline's results; `undefined` when it does. New failures are already rejected before this.
+ * Preview tests that failed at the base may pass now: a preview feature is where a style fix goes.
+ */
+function stableChange(input: FixCheckInput, preview: PreviewRules, suite: TestRun): string | undefined {
+  const others = suite.tests.filter((t) => !isNode(t, input.testId));
+  const failing = new Set(others.filter((t) => t.outcome === "failed" || t.outcome === "error").map((t) => t.id));
+  const stableFixed = input.baseline.failingIds.filter((id) => !preview.testId.test(id) && !failing.has(id));
+  const rule = "a style fix must not change the stable output; put it behind a preview feature";
+  if (stableFixed.length > 0) {
+    return `without preview, tests that failed at the base now pass: ${stableFixed.slice(0, 10).join(", ")}; ${rule}`;
+  }
+  const passed = others.filter((t) => t.outcome === "passed").map((t) => t.id);
+  const passing = new Set(passed);
+  const previewFixed = input.baseline.failingIds.filter((id) => preview.testId.test(id) && passing.has(id)).length;
+  const expected = input.baseline.passed + previewFixed;
+  if (passed.length !== expected) {
+    return `without preview and the frozen test, the full suite passed ${passed.length} tests, not the ${expected} expected from the base; ${rule}`;
+  }
+  return undefined;
 }
 
 export interface FixerInput {
@@ -116,7 +158,7 @@ export async function runFixer(input: FixerInput): Promise<FixOutcome> {
     }
     const first = verdict.reason.split("\n")[0] as string;
     input.log(`fix rejected: ${first}`);
-    if (attempts >= MAX_FIX_ATTEMPTS) {
+    if (attempts >= MAX_FIX_ATTEMPTS || verdict.final === true) {
       return { accepted: false, reason: `fix rejected after ${attempts} tries: ${first}` };
     }
     attempts++;

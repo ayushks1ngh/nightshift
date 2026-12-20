@@ -72,6 +72,7 @@ All crew code is written with Tirion. If you use another AI tool, add it to the 
 - [ ] Backtest mode: past bugs, hidden scorer, scorecard committed.
   - [x] Code: miner, history-free workspace, hidden scorer, scorecard, `--backtest`. (Tirion)
   - [ ] A real backtest run, with its scorecard committed.
+  - [x] Lessons from the first real backtest: the miner skips test-only PRs; black's stability policy in the prompts and a stable-output fix check (D41). (Tirion)
 - [x] A night that fills its window: `--until` / `--hours`, backtest batches, heartbeat, deadline kept across restarts. (Tirion)
 - [x] `npm run preflight`: the checks below that code can make. (Tirion)
 - [x] Pause the night when the model quota runs out, and resume the same step after the reset (D40). (Tirion)
