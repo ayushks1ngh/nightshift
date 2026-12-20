@@ -34,12 +34,37 @@ export function nextPage(link: string | null): string | undefined {
     return undefined;
   }
   for (const part of link.split(",")) {
-    const match = /<([^>]+)>\s*;\s*rel="next"/.exec(part);
-    if (match !== null) {
-      return match[1];
+    const url = nextUrl(part);
+    if (url !== undefined) {
+      return url;
     }
   }
   return undefined;
+}
+
+/**
+ * The first non-empty `<url>` in one `Link` entry that is followed by `; rel="next"` (spaces allowed
+ * around the `;`). Plain scanning, so a hostile header costs linear time.
+ */
+function nextUrl(part: string): string | undefined {
+  let open = part.indexOf("<");
+  while (open !== -1) {
+    const close = part.indexOf(">", open + 1);
+    if (close === -1) {
+      return undefined;
+    }
+    if (close > open + 1 && isNextRel(part.slice(close + 1))) {
+      return part.slice(open + 1, close);
+    }
+    // Any `<` before `close` ends at the same `>`, and so fails the same way.
+    open = part.indexOf("<", close + 1);
+  }
+  return undefined;
+}
+
+function isNextRel(rest: string): boolean {
+  const params = rest.trimStart();
+  return params.startsWith(";") && params.slice(1).trimStart().startsWith('rel="next"');
 }
 
 /**

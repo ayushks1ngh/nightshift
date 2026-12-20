@@ -97,6 +97,29 @@ describe("nextPage and takeBugs", () => {
     expect(nextPage('<a>; rel="prev", <b>; rel="next"')).toBe("b");
   });
 
+  it("reads the next link as GitHub and odd headers write it", () => {
+    expect(nextPage("")).toBeUndefined();
+    expect(nextPage('<https://x/?page=2>;rel="next"')).toBe("https://x/?page=2");
+    expect(nextPage(' <b>  ;  rel="next"; title="t"')).toBe("b");
+    expect(nextPage('<b>\t;\nrel="next"')).toBe("b");
+    expect(nextPage('junk <b>; rel="next"')).toBe("b");
+    expect(nextPage('<a>x<b>; rel="next"')).toBe("b");
+    expect(nextPage('<a<b>; rel="next"')).toBe("a<b");
+    expect(nextPage('<>; rel="next", <c>; rel="next"')).toBe("c");
+    expect(nextPage('<b>; rel="prev"; rel="next"')).toBeUndefined();
+    expect(nextPage('<b> rel="next"')).toBeUndefined();
+    expect(nextPage('<b; rel="next"')).toBeUndefined();
+    expect(nextPage('<b>; rel=next')).toBeUndefined();
+  });
+
+  it("stays fast on a hostile Link header", () => {
+    const started = Date.now();
+    expect(nextPage("<".repeat(200_000))).toBeUndefined();
+    expect(nextPage(`${"<".repeat(200_000)}>`)).toBeUndefined();
+    expect(nextPage("<a>".repeat(100_000))).toBeUndefined();
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
   it("keeps the first n bugs without the date", () => {
     const bugs = [1, 2, 3].map((n) => ({ id: `b-${n}`, title: "t", body: "x", url: "u", createdAt: "c" }));
     expect(takeBugs(bugs, 2)).toEqual([

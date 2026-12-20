@@ -2,7 +2,7 @@ import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { decodeXml, isNode, parseJunit } from "../src/target/junit.js";
+import { attributes, decodeXml, isNode, parseJunit, stripTags } from "../src/target/junit.js";
 import { countTests, runTests } from "../src/target/run-tests.js";
 import { HS_TEST } from "../src/target/hs-test.js";
 import { tempDir } from "./helpers.js";
@@ -65,6 +65,47 @@ describe("parseJunit", () => {
 
   it("refuses text that is not a JUnit report", () => {
     expect(() => parseJunit("<html></html>")).toThrow("not a JUnit report");
+  });
+});
+
+describe("attributes and stripTags", () => {
+  it("reads both quote styles, spaces around =, and odd names", () => {
+    expect(attributes(` a="1" b = '2' x:y.z-w_0="&lt;3&gt;" e="" q="it's" r='say "hi"'`)).toEqual({
+      a: "1",
+      b: "2",
+      "x:y.z-w_0": "<3>",
+      e: "",
+      q: "it's",
+      r: 'say "hi"',
+    });
+  });
+
+  it("skips text that is not a quoted pair", () => {
+    expect(attributes("")).toEqual({});
+    expect(attributes("novalue other = bare a=\"ok\"")).toEqual({ a: "ok" });
+    expect(attributes("a=\"open b='x'")).toEqual({ b: "x" });
+    expect(attributes("a='open b='x'")).toEqual({ a: "open b=" });
+    expect(attributes("a=\"never closed")).toEqual({});
+    expect(attributes("=\"no name\" b=\"1\"")).toEqual({ b: "1" });
+    expect(attributes("a=\"1\" a=\"2\"")).toEqual({ a: "2" });
+  });
+
+  it("stays fast on hostile input", () => {
+    const long = "a".repeat(200_000);
+    const started = Date.now();
+    expect(attributes(`${long} ${"b= ".repeat(50_000)}'${long}`)).toEqual({});
+    expect(attributes(long)).toEqual({});
+    expect(stripTags("<".repeat(200_000))).toBe("<".repeat(200_000));
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  it("removes tags and keeps a < that is never closed", () => {
+    expect(stripTags("")).toBe("");
+    expect(stripTags("a<b>c</b>d")).toBe("acd");
+    expect(stripTags("<<x>y")).toBe("y");
+    expect(stripTags("a<>b")).toBe("ab");
+    expect(stripTags("x > y < z")).toBe("x > y < z");
+    expect(stripTags("<a>tail < open")).toBe("tail < open");
   });
 });
 

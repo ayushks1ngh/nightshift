@@ -70,12 +70,15 @@ export interface WorktreeOptions {
   exec?: Exec;
 }
 
-/** `hindsight/<bug id>`: the branch a bug's work is committed on. */
-export const bugBranch = (bugId: string) => `hindsight/${bugId}`;
+/**
+ * `hindsight/<night id>/<bug id>`: the branch a bug's work is committed on. The night is part of it, so
+ * a second night can queue the same bug while the first night's worktree still holds its branch.
+ */
+export const bugBranch = (nightId: string, bugId: string) => `hindsight/${nightId}/${bugId}`;
 
 /**
- * Makes `<root>/<night>/<bug>` a worktree of the clone on branch `hindsight/<bug>` at `base`, or reuses
- * it when it is already there. Returns its absolute path.
+ * Makes `<root>/<night>/<bug>` a worktree of the clone on branch `hindsight/<night>/<bug>` at `base`, or
+ * reuses it when it is already there. Returns its absolute path.
  */
 export async function ensureWorktree(
   clone: Clone,
@@ -93,7 +96,7 @@ export async function ensureWorktree(
   rmSync(path, { recursive: true, force: true });
   await git(run, clone.dir, ["worktree", "prune"]);
   mkdirSync(dirname(path), { recursive: true });
-  const branch = bugBranch(bugId);
+  const branch = bugBranch(nightId, bugId);
   const exists = (await run("git", ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], { cwd: clone.dir, timeoutMs: GIT_MS })).code === 0;
   const args = exists ? ["worktree", "add", path, branch] : ["worktree", "add", "-b", branch, path, base];
   await git(run, clone.dir, args);
@@ -112,7 +115,15 @@ export async function changedFiles(worktree: string, base: string, exec: Exec = 
     .filter((line) => line.startsWith("?? "))
     .map((line) => unquote(line.slice(3)));
   const all = new Set([...tracked.split("\n"), ...untracked].filter((line) => line !== ""));
-  return [...all].sort();
+  return [...all].sort(byCodeUnit);
+}
+
+// Plain UTF-16 code-unit order, as git lists paths; localeCompare would change with the locale.
+function byCodeUnit(a: string, b: string): number {
+  if (a < b) {
+    return -1;
+  }
+  return a > b ? 1 : 0;
 }
 
 // Git quotes paths with unusual characters; such a path never matches our expected test path anyway.

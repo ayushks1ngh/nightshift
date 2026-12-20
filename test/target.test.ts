@@ -92,11 +92,15 @@ describe("clone, worktrees and commits", () => {
     expect(again.dir).toBe(clone.dir);
   });
 
-  it("makes a worktree on hindsight/<bug> at the base, and reuses it", async () => {
+  it("names the bug branch after the night and the bug", () => {
+    expect(bugBranch("2026-12-20-ayushks1ngh-black", "black-5691")).toBe("hindsight/2026-12-20-ayushks1ngh-black/black-5691");
+  });
+
+  it("makes a worktree on hindsight/<night>/<bug> at the base, and reuses it", async () => {
     const root = join(temp.dir, "worktrees");
     const path = await ensureWorktree(clone, "night-1", "black-1", base, { root });
     expect(path).toBe(join(root, "night-1", "black-1"));
-    expect(run(path, "rev-parse", "--abbrev-ref", "HEAD")).toBe(bugBranch("black-1"));
+    expect(run(path, "rev-parse", "--abbrev-ref", "HEAD")).toBe("hindsight/night-1/black-1");
     expect(run(path, "rev-parse", "HEAD")).toBe(base);
     writeFileSync(join(path, "keep.txt"), "x");
     expect(await ensureWorktree(clone, "night-1", "black-1", base, { root })).toBe(path);
@@ -111,6 +115,31 @@ describe("clone, worktrees and commits", () => {
     rmSync(path, { recursive: true, force: true });
     const again = await ensureWorktree(clone, "night-1", "black-2", base, { root });
     expect(existsSync(join(again, "t.py"))).toBe(true);
+    expect(run(again, "rev-parse", "--abbrev-ref", "HEAD")).toBe(bugBranch("night-1", "black-2"));
+  });
+
+  it("gives two nights that queue the same bug a worktree each, on their own branches", async () => {
+    const root = join(temp.dir, "worktrees");
+    const first = await ensureWorktree(clone, "2026-12-20-a", "black-5691", base, { root });
+    writeFileSync(join(first, "first.txt"), "x");
+    await commitFile(first, "first.txt", "first night");
+    const second = await ensureWorktree(clone, "2026-12-20-b", "black-5691", base, { root });
+    expect(second).not.toBe(first);
+    expect(run(first, "rev-parse", "--abbrev-ref", "HEAD")).toBe("hindsight/2026-12-20-a/black-5691");
+    expect(run(second, "rev-parse", "--abbrev-ref", "HEAD")).toBe("hindsight/2026-12-20-b/black-5691");
+    expect(run(second, "rev-parse", "HEAD")).toBe(base);
+    expect(existsSync(join(second, "first.txt"))).toBe(false);
+    // A rerun of the first night still finds its own worktree and work.
+    expect(await ensureWorktree(clone, "2026-12-20-a", "black-5691", base, { root })).toBe(first);
+    expect(existsSync(join(first, "first.txt"))).toBe(true);
+  });
+
+  it("sorts changed paths in code-unit order, as git does", async () => {
+    const path = await ensureWorktree(clone, "night-1", "black-5", base, { root: join(temp.dir, "worktrees") });
+    for (const name of ["b.py", "_c.py", "a.py", "B.py"]) {
+      writeFileSync(join(path, name), "x");
+    }
+    expect(await changedFiles(path, base)).toEqual(["B.py", "_c.py", "a.py", "b.py"]);
   });
 
   it("lists every change against the base, and commits as Hindsight once", async () => {

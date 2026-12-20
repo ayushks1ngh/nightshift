@@ -126,7 +126,7 @@ Start simple: a per-target environment on the host, such as a Python venv or `no
 For a Python target (`src/target/`):
 
 - **One venv per base commit** at `.omega/envs/<repo>-<base12>`, built from the clone in `.omega/targets/<repo>` checked out at the base: `uv` when it is on `PATH`, otherwise `python -m venv` and pip 25.1 or later (for `--group`). A marker file written last makes it reusable across bugs and restarts; a failed install leaves no marker and is rebuilt.
-- **Each bug gets a worktree** at `.omega/worktrees/<night>/<bug>` on branch `hindsight/<bug>`, at the base.
+- **Each bug gets a worktree** at `.omega/worktrees/<night>/<bug>` on branch `hindsight/<night>/<bug>`, at the base. The night is in the branch name so that a second night can take up the same bug while the first night's worktree still holds its branch; a rerun of the same night reuses its worktree and branch.
 - **The editable install points at the clone, not the worktree.** So `hs-test` puts `<worktree>/src` first on `PYTHONPATH` and runs `<venv>/bin/python -m pytest "$@"`; Python then imports the worktree's code. It also sets `PYTHONDONTWRITEBYTECODE=1`, and runs are made with `-p no:cacheprovider`, so a test run leaves the worktree unchanged. `hs-test` is written per worktree and listed in its `info/exclude`, so it is never committed.
 - **`runTests`** calls `./hs-test <selector> -p no:cacheprovider --junitxml=<tmp>` and reads the JUnit XML: `pass`, `fail`, or `cannot_run` (pytest exit 2 to 5, a time limit, no report, or a collection error).
 

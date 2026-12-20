@@ -210,6 +210,14 @@ Format: **Decision**, then why, then what we gave up.
 
 **Gave up:** The provider's own guarantee that the answer matches the schema; a malformed answer now costs a repair turn, and a model that fails twice stops the bug.
 
+## D26. A bug's branch is named after the night too (20 Dec 2026)
+
+**Decision:** The branch for a bug's work is `hindsight/<night id>/<bug id>` (`bugBranch(nightId, bugId)`), not `hindsight/<bug id>`. A rerun of the same night reuses its worktree and branch; a later night gets its own.
+
+**Why:** A second night on the same day failed for every bug: git refuses to check out a branch that another worktree (the first night's) already holds.
+
+**Gave up:** One branch, and one fork PR, per bug across nights; a bug taken up again on a later night opens a new PR from its new branch.
+
 ---
 
 ## Open decisions

@@ -30,19 +30,74 @@ export function decodeXml(text: string): string {
   });
 }
 
-function attributes(tag: string): Record<string, string> {
+const isNameChar = (char: string) => /[\w:.-]/.test(char);
+const isSpace = (char: string) => /\s/.test(char);
+
+/**
+ * The `name="value"` and `name='value'` pairs in a tag's attribute text, values decoded. Text that is
+ * not such a pair is skipped. Plain scanning in linear time, as the XML comes from outside.
+ */
+export function attributes(tag: string): Record<string, string> {
   const result: Record<string, string> = {};
-  for (const match of tag.matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
-    result[match[1] as string] = decodeXml(match[2] ?? match[3] ?? "");
+  // A quote after its last occurrence can never close, so the search for it is skipped.
+  const lastQuote: Readonly<Record<string, number>> = { '"': tag.lastIndexOf('"'), "'": tag.lastIndexOf("'") };
+  let at = 0;
+  while (at < tag.length) {
+    if (!isNameChar(tag[at] as string)) {
+      at++;
+      continue;
+    }
+    const start = at;
+    while (at < tag.length && isNameChar(tag[at] as string)) {
+      at++;
+    }
+    // On no match, the scan goes on from the end of this name: no position inside it can match either.
+    const name = tag.slice(start, at);
+    let next = skipSpaces(tag, at);
+    if (tag[next] !== "=") {
+      continue;
+    }
+    next = skipSpaces(tag, next + 1);
+    const quote = tag[next] ?? "";
+    const last = lastQuote[quote];
+    if (last === undefined || last <= next) {
+      continue;
+    }
+    const close = tag.indexOf(quote, next + 1);
+    result[name] = decodeXml(tag.slice(next + 1, close));
+    at = close + 1;
   }
   return result;
+}
+
+function skipSpaces(text: string, from: number): number {
+  let at = from;
+  while (at < text.length && isSpace(text[at] as string)) {
+    at++;
+  }
+  return at;
+}
+
+/** Removes every `<...>` tag; a `<` with no `>` after it is kept as text. */
+export function stripTags(text: string): string {
+  let out = "";
+  let at = 0;
+  for (;;) {
+    const open = text.indexOf("<", at);
+    const close = open === -1 ? -1 : text.indexOf(">", open + 1);
+    if (close === -1) {
+      return out + text.slice(at);
+    }
+    out += text.slice(at, open);
+    at = close + 1;
+  }
 }
 
 // Text outside CDATA sections is decoded; text inside them is kept as written.
 function bodyText(raw: string): string {
   return raw
     .split(/(<!\[CDATA\[[\s\S]*?\]\]>)/)
-    .map((part) => (part.startsWith("<![CDATA[") ? part.slice(9, -3) : decodeXml(part.replace(/<[^>]*>/g, ""))))
+    .map((part) => (part.startsWith("<![CDATA[") ? part.slice(9, -3) : decodeXml(stripTags(part))))
     .join("");
 }
 
