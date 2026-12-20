@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-export type PromptName = "triage" | "reproduce" | "retry";
-export type SchemaName = "triage" | "reproduce";
+export type PromptName = "triage" | "reproduce" | "retry" | "fix" | "fix-retry" | "fix-gate";
+export type SchemaName = "triage" | "reproduce" | "fix";
 
 export const promptPath = (name: PromptName) => fileURLToPath(new URL(`./prompts/${name}.md`, import.meta.url));
 export const schemaPath = (name: SchemaName) => fileURLToPath(new URL(`./schemas/${name}.json`, import.meta.url));

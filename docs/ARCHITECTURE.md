@@ -50,10 +50,10 @@ Models are used only where judgement is needed. Anything that can be decided by 
 | **Triage** | Tirion, read-only, own session (D21) | Reads one report. Bug, not a bug, needs info, out of scope, or suspicious? Which area of code? | JSON verdict; anything but `bug` stops the bug, with the question to ask the reporter for `needs_info` |
 | **Reproducer** | Tirion | Writes one test that fails because of this bug | JSON: test path, expected symptom |
 | **Verifier** | Plain code | Runs the test. Accepts only if it fails **with the reported symptom**, not an import or setup error. Then records the test file's hash: the test is frozen from here on | Verified test, or retry with feedback (max 2) |
-| **Locator** | Plain code | Runs `git bisect run` with a wrapper script: pass = good, fails with the symptom = bad, cannot run = skip (exit 125). Only when some older release passes | Culprit commit, or "not a regression" |
-| **Fixer** | Tirion, same session | Writes the fix. Gets the report, the frozen test and the culprit diff | JSON fix report |
-| **Publisher** | Plain code | Checks: test passes, full suite green, test count not lower, frozen test unchanged, protected paths untouched. Then pushes a branch and opens a PR (journaled) | PR number |
-| **Gatekeeper** | Plain code | Polls CI and the SonarQube gate for every open PR, with a time limit. Pass → ready for a person. Fail → SonarQube findings become a new work item for the Fixer, same session | Gate result per PR |
+| **Locator** | Plain code | Tries up to 6 release tags, newest first, for one where the frozen test passes; then `git bisect run` with a wrapper script: pass = good, fails with the symptom = bad, cannot run (or cannot import black) = skip (exit 125). Only when some older release passes (`src/roles/locator.ts`) | Culprit commit, or "not a regression" |
+| **Fixer** | Tirion, same session, then plain code | Tirion writes the fix from the report, the frozen test's failure and the culprit diff. Plain code checks it: frozen test unchanged, only `src/` changed, frozen test passes, no full-suite failure beyond the night's baseline, passed count not lower. A rejection goes back to Tirion at most 2 more times; an accepted fix is committed as Hindsight (`src/roles/fixer.ts`) | Fix commit |
+| **Publisher** | Plain code | Pushes the bug's branch (`push-<round>`) and opens a PR into the fork's default branch (`open-pr`), both journaled, after looking up an open PR for the branch (`src/roles/publisher.ts`) | PR number |
+| **Gatekeeper** | Plain code | Polls CI (`hindsight-ci`, up to 40 minutes) and then the SonarQube gate (up to 15 minutes) for every open PR (`src/lanes/gate.ts`). Pass → one PR comment with the conditions, then ready for a person. Fail → CI's failed job and log tail, or SonarQube's failed conditions, new issues and coverage, become a new work item for the Fixer, same session | Gate result per PR |
 | **Reporter** | Plain code + Omega agent | Builds the morning report. Numbers come only from the ledger; the model writes only a labelled short summary | `runs/<night-id>/morning-report.md` |
 
 ## 3. One bug's journey
@@ -72,6 +72,7 @@ Every state change is written to the ledger before the next step starts. `stoppe
 - **Work lane:** one bug at a time through Triage → Publisher. This is where Tirion runs, so it is serial, which keeps model use and cost predictable.
 - **Gate lane:** a polling loop over all open PRs. CI and SonarQube take minutes per PR; the work lane moves on to the next bug meanwhile.
 - **Failed gate:** becomes a high-priority work item for the same bug, so the Fixer resumes the same Tirion session with SonarQube's findings.
+- **Alternation** (`src/night-runner.ts`): after each work-lane bug, the gate lane gets one non-blocking pass. The work order is gate rounds, interrupted bugs, untouched bugs, then deferred bugs whose wait is over. When the work queue is empty, the night polls the gate lane every 30 seconds until every PR is final or its time limits expire, and waits out any deferred bug.
 - **Backtest lane:** fills the night when the live queue is empty (section 8).
 
 ## 5. Crash safety: how the pull-the-plug test passes
@@ -83,6 +84,8 @@ Kill the process at any moment, run `npm run night` again, and it carries on:
 3. **Journal for outside effects.** Push, open PR and comment are journaled steps with idempotency keys (`runOmegaDurableTaskEpoch` with `SqliteOmegaDurableTaskJournalStore`). A finished effect is read back, never repeated, so a kill during "open PR" never makes two PRs. The Publisher also looks up an existing PR for the branch before opening one.
 4. **Leftover Tirion processes.** A killed crew can leave a Tirion child running *(verify)*. Before every launch, the runner scans `/proc/*/cmdline` for a `tirion` process with `--session-id <this session>` and kills it, so a crashed night never blocks its own resume. What it kills is logged.
 5. **Every step is safe to run twice.** The interrupted step may run again, so no step depends on running exactly once.
+6. **An effect a dead run still holds is deferred, not failed.** When the crew died inside push or "open PR", Omega's claim on that journal step refuses a rerun until its lease ends. The step then marks the bug `deferred_until` the lease's end and leaves it in its state; the night runner retries deferred bugs after the rest of the queue (D30). Push, open-PR and the gate comment use a 3-minute lease; the open-PR lookup (before the effect and again inside it) prevents a duplicate PR.
+7. **What later steps need is in the ledger.** The verified reproduction, the Locator's result, the fix summary, the pushed head and the gate findings are `bug_notes` rows, so a gate round or a restart never depends on data passed between workflow steps (D32).
 
 ## 6. How Omega runs Tirion
 
@@ -118,6 +121,8 @@ Strangers write bug reports, and Tirion can run shell commands. A report saying 
 - **No secrets in Tirion's environment.** Omega's sandbox does not pass our environment on (`inheritEnv: false`). Tirion gets only what it needs: its own model login and the SonarQube read token for its MCP tools. It never gets the GitHub token. Only the Publisher pushes.
 - **Tirion's sandbox stays on.** Workspace-only file access; network closed to shell commands except package registries (Tirion's default); `allow-and-record` without `--allow-network` (D22).
 - **Least-privilege tokens.** The GitHub token is fine-grained to the fork only. The SonarQube MCP server has read tools only; tools that change issue status are never enabled.
+- **The token goes to git as a header.** The Publisher passes `GITHUB_TOKEN` to `git push` only as `-c http.extraheader=...`, never in a remote URL or a file, and masks it in any error. `.env` is loaded with Node's `process.loadEnvFile` at startup.
+- **Never a mention of upstream.** GitHub turns `psf/black#<n>` and links to upstream issues or PRs into a visible cross-reference on the real issue. Every title, body, comment, commit message and branch name goes through `assertNoUpstreamMention` before it is sent, which throws on `psf/black#`, `github.com/psf/black/issues/` and `github.com/psf/black/pull/`. Text we did not write (a report title, a model's summary) is first rewritten to plain `upstream issue <n>` (D28).
 
 ## 8. Environment for the target's tests
 
@@ -132,13 +137,19 @@ For a Python target (`src/target/`):
 
 Measured on 20 Dec at black `27ded0d` (WSL2): `tests/test_format.py` 366 passed in 32 s; the whole suite 774 passed and 4 skipped in 40 s.
 
-For bisect, older commits may need their own dependencies. The wrapper installs per commit with a cache, and treats an install failure as "skip".
+- **`hs-test` isolates black's cache.** Each run sets `BLACK_CACHE_DIR` and `XDG_CACHE_HOME` to a temp dir of its own and removes it after, so a cache written by one commit's code is never read by another's. Bisect depends on this.
+- **Target tests never see our secrets.** `runTests` and the Locator's import check pass our environment without any variable that looks like a token, key or password (`withoutSecrets`), since the tests run code written from a stranger's report.
+- **Baseline per base commit** (`src/target/baseline.ts`). After `ensureEnv`, the full suite runs once at the base in a clean detached worktree, `.omega/worktrees/baseline-<base12>`, with a 15-minute limit. The passed, failed and skipped counts and the ids of tests already failing are kept in the ledger's `baselines` table, keyed by target and base, so a resumed night reuses them. If the suite cannot run, the night stops with that reason. The Fixer's checks compare against it (D29).
+
+For bisect, the Locator uses a detached worktree `.omega/worktrees/<night>/<bug>-bisect`, the night's environment, and a copy of the frozen test kept beside it. The `git bisect run` script runs `src/roles/bisect-step.ts` with Node, which copies the test in, checks that `import black` loads the commit's own code (otherwise skip), runs it with `hs-test` and removes the copy. Older commits are not given their own dependencies: a commit that cannot run in the night's environment is a skip (D31). `git bisect reset` and removing the worktree happen after every run, after errors too, and before a run in case a killed one left them.
 
 ## 9. SonarQube on the free plan
 
 - **No Vortex.** Sonar confirmed participants don't get it ([tirion discussion #4](https://github.com/tirioncode/tirion/discussions/4)).
 - **The gate is the PR quality gate** into the fork's default branch. That branch is whatever upstream calls it, `main` or `master`; the free plan analyses the default branch and PRs into it. The Gatekeeper polls `api/qualitygates/project_status?projectKey=<key>&pullRequest=<n>`.
 - **Analysis runs in our own GitHub Actions workflow** on the fork, with coverage, so a fix without a test fails the coverage condition. Actions are off by default on forks, so we turn them on, and turn off upstream's own workflows on the fork.
+- **The gate is read for the PR's head.** The Gatekeeper waits for the `hindsight-ci` run on the head commit, then polls `api/project_pull_requests/list` until the PR's latest analysis is of that head (its commit, or, since a `pull_request` run analyses GitHub's merge commit, an analysis dated after that CI run started), and only then reads the gate (D33).
+- **A failed gate goes back to the Fixer** in the same Tirion session with the findings in the prompt; the round's fix is checked like the first one, must change something since the commit that failed, and is pushed as `push-<round>`. After round 3 fails, the bug stops with `gate failed 3 times`.
 - **Tirion reads SonarQube's findings itself** through the SonarQube MCP server, added in Tirion's user settings with one allow rule per read tool.
 - **We never change the quality gate.** The default "Sonar way" stays on both projects.
 
@@ -187,7 +198,7 @@ From the environment or a local `.env` that Git ignores. Never in code, prompts,
 | Omega's cookbook imports `@omega/core`, a name owned by an unrelated npm package | Import only `@future-agi/omega-*` |
 | Omega 1.4.2 has a security bug fixed in 1.5.0 | Use 1.5.0 or later (1.5.0 checked 19 Dec) |
 | Omega file stores give up on a lock after 15 s | SQLite stores only |
-| Durable-task claims expire after 10 minutes *(verify)* | Journal only short effects (push, PR); Tirion runs are workflow steps, not journal claims |
+| Durable-task claims expire after 10 minutes (Omega 1.5.0 default, checked 20 Dec) | Journal only short effects (push, PR, comment) with a 3-minute lease; a rerun inside a dead attempt's lease defers the bug (section 5); Tirion runs are workflow steps, not journal claims |
 | Tirion ignores allow rules for MCP servers passed with `--mcp-config` | Add the SonarQube MCP server in Tirion's user settings |
 | SonarQube checks sometimes stay "Expected" | Gate polling has a time limit; on timeout the bug stops with that reason |
 | Forked repos have issues and Actions turned off | Read issues from upstream; turn Actions on in the fork |

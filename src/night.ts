@@ -1,17 +1,30 @@
-import { realpathSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseArgs, USAGE, type NightArgs } from "./args.js";
+import { isEntryPoint } from "./entry.js";
 import { DEMO_BASE_SHA, demoBugs, demoSteps } from "./demo.js";
-import { bugCostMicros, closeLedger, currentNight, DEFAULT_LEDGER_PATH, listBugs, openLedger } from "./ledger/index.js";
+import { gateLane } from "./lanes/gate.js";
+import {
+  bugCostMicros,
+  closeLedger,
+  currentNight,
+  DEFAULT_LEDGER_PATH,
+  listBugs,
+  openLedger,
+  type Baseline,
+  type Ledger,
+} from "./ledger/index.js";
 import { formatLine, log, type Clock, type Writer } from "./log.js";
 import { runNight } from "./night-runner.js";
 import { fetchOpenBugs, takeBugs } from "./roles/dispatcher.js";
 import { realSteps } from "./roles/steps.js";
 import { openRunLog, type RunLogOptions } from "./run-log.js";
+import { ensureBaseline } from "./target/baseline.js";
 import { getTarget, type TargetConfig } from "./target/config.js";
 import { ensureEnv } from "./target/env.js";
 import { baseCommit, ensureClone } from "./target/git.js";
+
+export { isEntryPoint };
 
 export const EXIT_OK = 0;
 export const EXIT_FAILED = 1;
@@ -69,33 +82,64 @@ export async function main(argv: readonly string[], deps: MainDeps = {}): Promis
   return EXIT_OK;
 }
 
+/** The tokens a real night needs, from the environment (or `.env`). Throws, naming what is missing, never a value. */
+export function requireTokens(env: NodeJS.ProcessEnv = process.env): { github: string; sonar: string } {
+  const missing = ["GITHUB_TOKEN", "SONAR_TOKEN"].filter((name) => !env[name]?.trim());
+  if (missing.length > 0) {
+    throw new Error(`${missing.join(" and ")} must be set, in the environment or in .env`);
+  }
+  return { github: (env.GITHUB_TOKEN as string).trim(), sonar: (env.SONAR_TOKEN as string).trim() };
+}
+
 /**
  * A real night: clone and fetch the fork, take the night's base (kept from the ledger when the night
- * resumes), build the environment, queue upstream's open bugs (new nights only), and run the work lane.
+ * resumes), build the environment, run the baseline suite (once per base), queue upstream's open
+ * bugs (new nights only), and run the work lane and the gate lane.
  */
 export async function runRealNight(args: NightArgs, config: TargetConfig, logOptions: RunLogOptions): Promise<void> {
   const say = (message: string) => log(message, logOptions);
+  const tokens = requireTokens();
   const clone = await ensureClone(config);
-  const existing = peekNight(config.key);
+  const existing = withLedger((ledger) => currentNight(ledger, config.key));
   const base = existing?.baseSha ?? (await baseCommit(clone));
   say(`${existing === undefined ? "new night at" : "resuming the night at"} base ${base}`);
   const env = await ensureEnv(config, clone, base, { log: say });
+  let baseline: Baseline;
+  try {
+    baseline = await withLedgerAsync((ledger) => ensureBaseline(ledger, config, clone, env, base, { log: say }));
+  } catch (error) {
+    throw new Error(`baseline: ${(error as Error).message}`, { cause: error });
+  }
   // A resumed night keeps its queue: bugs reported during the night wait for the next one (D11).
-  const bugs =
-    existing === undefined
-      ? takeBugs(await fetchOpenBugs(config, { token: process.env.GITHUB_TOKEN }), args.limit)
-      : [];
+  const bugs = existing === undefined ? takeBugs(await fetchOpenBugs(config, { token: tokens.github }), args.limit) : [];
   if (existing === undefined) {
     say(`read ${bugs.length} open bug(s) from ${config.upstream}`);
   }
-  const summary = await runNight({ target: config.key, baseSha: base, bugs, steps: realSteps({ config, clone, env }), log: logOptions });
+  const github = { repo: config.fork, token: tokens.github };
+  const summary = await runNight({
+    target: config.key,
+    baseSha: base,
+    bugs,
+    steps: realSteps({ config, clone, env, baseline, github }),
+    gate: gateLane({ github, sonar: { projectKey: config.sonarProjectKey, token: tokens.sonar } }),
+    log: logOptions,
+  });
   logOutcomes(summary.nightId, logOptions);
 }
 
-function peekNight(target: string): { baseSha: string } | undefined {
+function withLedger<T>(work: (ledger: Ledger) => T): T {
   const ledger = openLedger(DEFAULT_LEDGER_PATH);
   try {
-    return currentNight(ledger, target);
+    return work(ledger);
+  } finally {
+    closeLedger(ledger);
+  }
+}
+
+async function withLedgerAsync<T>(work: (ledger: Ledger) => Promise<T>): Promise<T> {
+  const ledger = openLedger(DEFAULT_LEDGER_PATH);
+  try {
+    return await work(ledger);
   } finally {
     closeLedger(ledger);
   }
@@ -129,18 +173,16 @@ async function runDemo(args: NightArgs, n: number, deps: MainDeps): Promise<void
   });
 }
 
-/** True when `entry` (usually process.argv[1]) is this module's file. */
-export function isEntryPoint(entry: string | undefined, moduleUrl: string): boolean {
-  if (entry === undefined) {
+/** Loads `.env` into the environment when the file exists, with Node's own parser. Never logs a value. */
+export function loadDotEnv(path = ".env"): boolean {
+  if (!existsSync(path)) {
     return false;
   }
-  try {
-    return realpathSync(entry) === realpathSync(fileURLToPath(moduleUrl));
-  } catch {
-    return false;
-  }
+  process.loadEnvFile(path);
+  return true;
 }
 
 if (isEntryPoint(process.argv[1], import.meta.url)) {
+  loadDotEnv();
   process.exitCode = await main(process.argv.slice(2));
 }

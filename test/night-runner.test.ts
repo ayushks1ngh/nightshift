@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { closeLedger, getBug, openLedger } from "../src/ledger/index.js";
 import { runNight, type NightOptions } from "../src/night-runner.js";
 import type { StepFns } from "../src/omega/bug-workflow.js";
+import { EffectClaimedError } from "../src/omega/effects.js";
 import { recordingSteps, tempDir } from "./helpers.js";
 
 const fixed = () => new Date("2026-12-20T21:30:00.000Z");
@@ -94,6 +95,54 @@ describe("runNight", () => {
     expect(first.states).toEqual({ "1": "stopped", "2": "stopped" });
     const second = await runNight(options(recordingSteps().steps, { baseSha: "def456" }));
     expect(second).toMatchObject({ nightId: "2026-12-20-octocat-hello-world-2", baseSha: "def456", resumed: false });
+  });
+
+  it("defers a bug whose effect is still claimed, runs the rest first, and retries it once the lease is over", async () => {
+    let clock = Date.parse("2026-12-20T21:30:00.000Z");
+    let claimed = true;
+    const { steps, calls } = recordingSteps((name, bugId) => {
+      if (bugId === "1" && name === "publish" && claimed) {
+        claimed = false;
+        throw new EffectClaimedError("effect open-pr of n/1 failed: claimed", new Date(clock + 180_000).toISOString());
+      }
+      return undefined;
+    });
+    const sleeps: number[] = [];
+    const summary = await runNight(
+      options(steps, {
+        now: () => new Date(clock),
+        sleep: async (ms) => {
+          sleeps.push(ms);
+          clock += ms;
+        },
+      }),
+    );
+    expect(summary.states).toEqual({ "1": "pr_open", "2": "pr_open" });
+    // Bug 1 waited at `fixed` while bug 2 ran, then only its publish step ran again.
+    expect(calls.slice(5)).toEqual(["1:publish", ...["triage", "reproduce", "verify", "locate", "fix", "publish"].map((s) => `2:${s}`), "1:publish"]);
+    // The wait is in steps of at most the poll interval, until the lease is over.
+    expect(sleeps.every((ms) => ms <= 30_000)).toBe(true);
+    expect(sleeps.reduce((a, b) => a + b, 0)).toBe(180_000);
+    expect(out.join("")).toContain("[1] deferred until 2026-12-20T21:33:00.000Z, staying fixed");
+    expect(out.join("")).toContain("[1] retrying after a deferral");
+    const ledger = openLedger(join(temp.dir, "night.sqlite"));
+    try {
+      expect(getBug(ledger, summary.nightId, "1")?.deferredUntil).toBeUndefined();
+    } finally {
+      closeLedger(ledger);
+    }
+  });
+
+  it("stops a bug the work lane cannot move", async () => {
+    const { steps } = recordingSteps(() => ({ skipped: true }));
+    const summary = await runNight(options(steps, { bugs: [{ id: "1", title: "one" }] }));
+    const ledger = openLedger(join(temp.dir, "night.sqlite"));
+    try {
+      expect(summary.states).toEqual({ "1": "stopped" });
+      expect(getBug(ledger, summary.nightId, "1")?.stopReason).toBe("error: the work lane made no progress at queued");
+    } finally {
+      closeLedger(ledger);
+    }
   });
 
   it("logs a night without bugs", async () => {

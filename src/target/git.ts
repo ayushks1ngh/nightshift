@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { assertNoUpstreamMention } from "../github/mentions.js";
 import { repoName, type TargetConfig } from "./config.js";
 import { exec as realExec, execOk, type Exec } from "./exec.js";
 
@@ -135,8 +136,18 @@ export const HINDSIGHT_AUTHOR = "Hindsight <hindsight@users.noreply.github.com>"
 
 /** Commits one file on the worktree's branch as Hindsight. Does nothing when it is already committed. */
 export async function commitFile(worktree: string, path: string, message: string, exec: Exec = realExec): Promise<string> {
-  await git(exec, worktree, ["add", "--", path]);
-  const staged = await git(exec, worktree, ["diff", "--cached", "--name-only", "--", path]);
+  return commitPaths(worktree, [path], message, exec);
+}
+
+/**
+ * Commits every change (added, changed, deleted) under `paths` on the worktree's branch as Hindsight,
+ * and returns HEAD. Does nothing but return HEAD when there is nothing to commit, so it is safe to
+ * run again. The message is checked for upstream mentions first.
+ */
+export async function commitPaths(worktree: string, paths: readonly string[], message: string, exec: Exec = realExec): Promise<string> {
+  assertNoUpstreamMention(message, "a commit message");
+  await git(exec, worktree, ["add", "--all", "--", ...paths]);
+  const staged = await git(exec, worktree, ["diff", "--cached", "--name-only", "--", ...paths]);
   if (staged.trim() !== "") {
     await git(exec, worktree, [
       "-c",
@@ -149,8 +160,30 @@ export async function commitFile(worktree: string, path: string, message: string
       "-m",
       message,
       "--",
-      path,
+      ...paths,
     ]);
   }
   return (await git(exec, worktree, ["rev-parse", "HEAD"])).trim();
+}
+
+/**
+ * Makes `path` a fresh worktree of the clone with `commit` checked out detached (no branch), removing
+ * whatever was there first, such as one left behind by a killed run. Returns the absolute path.
+ */
+export async function freshDetachedWorktree(clone: Clone, path: string, commit: string, exec: Exec = realExec): Promise<string> {
+  const absolute = resolve(path);
+  await removeWorktree(clone, absolute, exec);
+  mkdirSync(dirname(absolute), { recursive: true });
+  await git(exec, clone.dir, ["worktree", "add", "--detach", "--force", absolute, commit]);
+  return absolute;
+}
+
+/** Removes a worktree and its records. Safe when it is not there. */
+export async function removeWorktree(clone: Clone, path: string, exec: Exec = realExec): Promise<void> {
+  const absolute = resolve(path);
+  if (existsSync(join(absolute, ".git"))) {
+    await exec("git", ["worktree", "remove", "--force", absolute], { cwd: clone.dir, timeoutMs: GIT_MS });
+  }
+  rmSync(absolute, { recursive: true, force: true });
+  await git(exec, clone.dir, ["worktree", "prune"]);
 }

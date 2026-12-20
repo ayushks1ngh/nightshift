@@ -1,10 +1,20 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { demoBugs } from "../src/demo.js";
 import { closeLedger, enqueueBugs, moveBug, openLedger, recordTirionRun, startOrResumeNight } from "../src/ledger/index.js";
-import { EXIT_BAD_ARGS, EXIT_FAILED, EXIT_OK, isEntryPoint, logOutcomes, main, type RealNight } from "../src/night.js";
+import {
+  EXIT_BAD_ARGS,
+  EXIT_FAILED,
+  EXIT_OK,
+  isEntryPoint,
+  loadDotEnv,
+  logOutcomes,
+  main,
+  requireTokens,
+  type RealNight,
+} from "../src/night.js";
 import { tempDir } from "./helpers.js";
 
 const fixed = () => new Date("2026-12-20T01:02:03.004Z");
@@ -92,6 +102,27 @@ describe("main", () => {
       const log = readFileSync(join(temp.dir, "runs", "2026-12-20-octocat-hello-world", "night-shift.log"), "utf8");
       expect(log).toContain("[demo-1] triage started");
     } finally {
+      temp.remove();
+    }
+  });
+});
+
+describe("tokens and .env", () => {
+  it("names the missing tokens and never their values", () => {
+    expect(() => requireTokens({})).toThrow("GITHUB_TOKEN and SONAR_TOKEN must be set, in the environment or in .env");
+    expect(() => requireTokens({ GITHUB_TOKEN: "gh-secret", SONAR_TOKEN: " " })).toThrow(/^SONAR_TOKEN must be set/);
+    expect(requireTokens({ GITHUB_TOKEN: " gh ", SONAR_TOKEN: "sq" })).toEqual({ github: "gh", sonar: "sq" });
+  });
+
+  it("loads .env with Node's parser when it exists", () => {
+    const temp = tempDir("dotenv-");
+    try {
+      expect(loadDotEnv(join(temp.dir, ".env"))).toBe(false);
+      writeFileSync(join(temp.dir, ".env"), "HINDSIGHT_TEST_VALUE=from-dotenv\n");
+      expect(loadDotEnv(join(temp.dir, ".env"))).toBe(true);
+      expect(process.env.HINDSIGHT_TEST_VALUE).toBe("from-dotenv");
+    } finally {
+      delete process.env.HINDSIGHT_TEST_VALUE;
       temp.remove();
     }
   });

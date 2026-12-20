@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS bugs (
   url TEXT,
   test_path TEXT,
   frozen_test_sha TEXT,
+  pr_number INTEGER,
+  deferred_until TEXT,
   PRIMARY KEY (night_id, bug_id)
 );
 
@@ -69,6 +71,29 @@ CREATE TRIGGER IF NOT EXISTS tirion_runs_no_update BEFORE UPDATE ON tirion_runs
 BEGIN SELECT RAISE(ABORT, 'tirion runs are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS tirion_runs_no_delete BEFORE DELETE ON tirion_runs
 BEGIN SELECT RAISE(ABORT, 'tirion runs are append-only'); END;
+
+-- What a step learned about a bug that later steps or the gate lane need (repro, culprit, fix, findings).
+CREATE TABLE IF NOT EXISTS bug_notes (
+  night_id TEXT NOT NULL,
+  bug_id TEXT NOT NULL,
+  key TEXT NOT NULL,
+  value TEXT NOT NULL,
+  at TEXT NOT NULL,
+  PRIMARY KEY (night_id, bug_id, key),
+  FOREIGN KEY (night_id, bug_id) REFERENCES bugs (night_id, bug_id)
+);
+
+-- The full suite at a base commit, run once and reused by every night at that base.
+CREATE TABLE IF NOT EXISTS baselines (
+  target TEXT NOT NULL,
+  base_sha TEXT NOT NULL,
+  passed INTEGER NOT NULL,
+  failed INTEGER NOT NULL,
+  skipped INTEGER NOT NULL,
+  failing_ids TEXT NOT NULL,
+  at TEXT NOT NULL,
+  PRIMARY KEY (target, base_sha)
+);
 `;
 
 /** Columns `bugs` gained after the first ledgers were made; added to an older file when missing. */
@@ -77,4 +102,6 @@ export const ADDED_BUG_COLUMNS: Readonly<Record<string, string>> = {
   url: "TEXT",
   test_path: "TEXT",
   frozen_test_sha: "TEXT",
+  pr_number: "INTEGER",
+  deferred_until: "TEXT",
 };

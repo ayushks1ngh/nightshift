@@ -42,7 +42,7 @@ All crew code is written with Tirion. If you use another AI tool, add it to the 
 - [ ] Tirion runner: session id per bug, output schema, `fail-on-ask`, `--in-process`, timeout, retry on exit 75, PID recorded.
 - [ ] Verify: kill the crew while Tirion runs; does a Tirion process survive, and does `--resume-existing` work after cleanup?
 - [ ] Verify: Tirion's sandbox can run `./hs-test` and has no GitHub token in its environment.
-- [ ] Reproducer + Verifier working on one real bug.
+- [x] Reproducer + Verifier working on one real bug. (Tirion; the reviewer's real night on 20 Dec verified and froze a reproduction for upstream issue 5691)
 - [x] Timestamped log to `runs/<night-id>/night-shift.log`. (Tirion)
 
 ### Pivot gate: 18:00 IST
@@ -55,13 +55,13 @@ All crew code is written with Tirion. If you use another AI tool, add it to the 
 
 ## Sat 20 Dec: the full loop, then official run 1
 
-- [ ] Locator: `git bisect run` with a good / bad / skip wrapper, culprit recorded.
-- [ ] Fixer: fix in the same Tirion session; full suite green; test count not lower; frozen test unchanged; protected paths untouched.
-- [ ] Publisher: push and open a PR into the fork's default branch (journaled, existing PR looked up first, no duplicates).
-- [ ] Gate lane: poll CI and the gate for all open PRs with a time limit; a failed gate sends findings back to the Fixer, up to 3 rounds.
+- [x] Locator: `git bisect run` with a good / bad / skip wrapper, culprit recorded. (Tirion)
+- [x] Fixer: fix in the same Tirion session; full suite green; test count not lower; frozen test unchanged; protected paths untouched. (Tirion)
+- [x] Publisher: push and open a PR into the fork's default branch (journaled, existing PR looked up first, no duplicates). (Tirion)
+- [x] Gate lane: poll CI and the gate for all open PRs with a time limit; a failed gate sends findings back to the Fixer, up to 3 rounds. (Tirion)
 - [ ] Prompt-injection test: a planted bug report that tries to give orders is stopped at Triage.
 - [ ] Morning report v1, numbers from saved records.
-- [ ] Scripted pull-the-plug test: kill during a step and during "open PR"; restart; no duplicate PR, no repeated finished step.
+- [x] Scripted pull-the-plug test: kill during a step and during "open PR"; restart; no duplicate PR, no repeated finished step. (Tirion)
 - [ ] 1-hour daytime dry run.
 - [ ] **Pre-flight checklist** (below), then **official run 1** from about 21:30, aiming for 7–8 hours.
 

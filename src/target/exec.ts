@@ -60,6 +60,17 @@ export async function execOk(run: Exec, command: string, args: readonly string[]
   throw new Error(`"${what}" failed with exit ${result.code}: ${tail(result.stderr || result.stdout)}`);
 }
 
+// Names of variables that may hold a secret: tokens, keys, passwords.
+const SECRET_NAME = /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|(^|_)KEY$|_KEY_/i;
+
+/**
+ * Our environment without anything that looks like a secret, for the target's code: the tests run
+ * code that Tirion wrote from a stranger's report, so they never see `GITHUB_TOKEN` or `SONAR_TOKEN`.
+ */
+export function withoutSecrets(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !SECRET_NAME.test(name)));
+}
+
 /** The last few lines of a program's output, for an error message. */
 export function tail(text: string, lines = 5): string {
   return text.trim().split("\n").slice(-lines).join("\n");
