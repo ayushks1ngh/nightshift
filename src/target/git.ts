@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { assertNoUpstreamMention } from "../github/mentions.js";
+import { byCodeUnit } from "../order.js";
 import { repoName, type TargetConfig } from "./config.js";
 import { exec as realExec, execOk, withoutSecrets, type Exec } from "./exec.js";
 
@@ -127,14 +128,6 @@ export async function changedFiles(worktree: string, base: string, exec: Exec = 
     .map((line) => unquote(line.slice(3)));
   const all = new Set([...tracked.split("\n"), ...untracked].filter((line) => line !== ""));
   return [...all].sort(byCodeUnit);
-}
-
-// Plain UTF-16 code-unit order, as git lists paths; localeCompare would change with the locale.
-function byCodeUnit(a: string, b: string): number {
-  if (a < b) {
-    return -1;
-  }
-  return a > b ? 1 : 0;
 }
 
 // Git quotes paths with unusual characters; such a path never matches our expected test path anyway.

@@ -61,6 +61,18 @@ export interface RealStepDeps {
   push?: typeof pushBranch;
   /** The claim lease for push and open-PR effects. */
   claimLeaseMs?: number;
+  /**
+   * Where a bug's work happens and the commit it starts from. By default, a worktree of the clone at
+   * the night's base; the backtest gives each bug a workspace with no history (D36).
+   */
+  workspace?: (context: StepContext) => Promise<{ worktree: string; base: string }>;
+}
+
+/** The fix note: Tirion's answer, the round, and the diffstat of the accepted fix against the base. */
+export interface FixNote extends FixAnswer {
+  round: number;
+  commit?: string;
+  diffstat?: string;
 }
 
 /** The bug's Tirion session; triage gets its own, so the Reproducer starts clean. */
@@ -86,7 +98,10 @@ export function realSteps(deps: RealStepDeps): StepFns {
   const tirion = deps.runTirion ?? realRunTirion;
   const runTests = deps.runTests ?? realRunTests;
 
-  async function prepare(context: StepContext): Promise<{ worktree: string; base: string; bug: Bug }> {
+  async function where(context: StepContext): Promise<{ worktree: string; base: string }> {
+    if (deps.workspace !== undefined) {
+      return deps.workspace(context);
+    }
     const night = getNight(context.ledger, context.nightId);
     if (night === undefined) {
       throw new Error(`night ${context.nightId} is not in the ledger`);
@@ -95,8 +110,13 @@ export function realSteps(deps: RealStepDeps): StepFns {
       root: deps.worktreesRoot,
       exec,
     });
+    return { worktree, base: night.baseSha };
+  }
+
+  async function prepare(context: StepContext): Promise<{ worktree: string; base: string; bug: Bug }> {
+    const { worktree, base } = await where(context);
     await writeHsTest(worktree, deps.env.python, exec);
-    return { worktree, base: night.baseSha, bug: getBug(context.ledger, context.nightId, context.bug.id) as Bug };
+    return { worktree, base, bug: getBug(context.ledger, context.nightId, context.bug.id) as Bug };
   }
 
   async function ask<T>(context: StepContext, worktree: string, how: Ask, values: Record<string, string>): Promise<T> {
@@ -200,7 +220,8 @@ export function realSteps(deps: RealStepDeps): StepFns {
     if (!outcome.accepted) {
       return { stop: `verify: ${outcome.reason}` };
     }
-    setNote(context.ledger, context.nightId, context.bug.id, "repro", outcome.repro);
+    const failure = outcome.failure === undefined ? {} : { failure: outcome.failure };
+    setNote(context.ledger, context.nightId, context.bug.id, "repro", { ...outcome.repro, ...failure });
     const data: JsonObject = {
       repro: { ...outcome.repro },
       testPath: expectedPath,
@@ -319,10 +340,13 @@ export function realSteps(deps: RealStepDeps): StepFns {
         }
         return verdict;
       },
-      commit: () => {
-        const summary = getNote<FixAnswer>(context.ledger, context.nightId, bug.id, "fix")?.summary ?? "";
-        const message = `Hindsight fix for upstream issue ${upstreamIssueNumber(bug.id)} (round ${round})\n\n${scrubUpstreamMentions(summary)}`;
-        return commitPaths(worktree, [FIX_DIR], message, exec);
+      commit: async () => {
+        const note = getNote<FixNote>(context.ledger, context.nightId, bug.id, "fix");
+        const message = `Hindsight fix for upstream issue ${upstreamIssueNumber(bug.id)} (round ${round})\n\n${scrubUpstreamMentions(note?.summary ?? "")}`;
+        const commit = await commitPaths(worktree, [FIX_DIR], message, exec);
+        const diffstat = (await git(exec, worktree, ["diff", "--stat", base, commit, "--", FIX_DIR])).trimEnd();
+        setNote(context.ledger, context.nightId, bug.id, "fix", { summary: "", filesChanged: [], ...note, round, commit, diffstat });
+        return commit;
       },
       log: say,
     });

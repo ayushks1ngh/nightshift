@@ -61,7 +61,7 @@ All crew code is written with Tirion. If you use another AI tool, add it to the 
 - [x] Publisher: push and open a PR into the fork's default branch (journaled, existing PR looked up first, no duplicates). (Tirion)
 - [x] Gate lane: poll CI and the gate for all open PRs with a time limit; a failed gate sends findings back to the Fixer, up to 3 rounds. (Tirion)
 - [ ] Prompt-injection test: a planted bug report that tries to give orders is stopped at Triage.
-- [ ] Morning report v1, numbers from saved records.
+- [x] Morning report v1, numbers from saved records: `runs/<night-id>/morning-report.md`, `npm run report -- --night <id>`. (Tirion)
 - [x] Scripted pull-the-plug test: kill during a step and during "open PR"; restart; no duplicate PR, no repeated finished step. (Tirion)
 - [ ] 1-hour daytime dry run.
 - [ ] **Pre-flight checklist** (below), then **official run 1** from about 21:30, aiming for 7–8 hours.
@@ -70,6 +70,10 @@ All crew code is written with Tirion. If you use another AI tool, add it to the 
 
 - [ ] Read run 1's log and report. Fix what broke.
 - [ ] Backtest mode: past bugs, hidden scorer, scorecard committed.
+  - [x] Code: miner, history-free workspace, hidden scorer, scorecard, `--backtest`. (Tirion)
+  - [ ] A real backtest run, with its scorecard committed.
+- [x] A night that fills its window: `--until` / `--hours`, backtest batches, heartbeat, deadline kept across restarts. (Tirion)
+- [x] `npm run preflight`: the checks below that code can make. (Tirion)
 - [ ] Record the pull-the-plug clip for the demo.
 - [ ] Polish the morning report; decide on Slack or Discord delivery.
 - [ ] **Pre-flight checklist**, then **run 2**: a retry if run 1 fell short, otherwise a second night.
@@ -91,6 +95,8 @@ All crew code is written with Tirion. If you use another AI tool, add it to the 
 - [ ] **Submitted by 18:00 IST.**
 
 ## Pre-flight checklist (before every official run)
+
+Run `npm run preflight -- --target ayushks1ngh/black` first: it checks Node, Tirion and its model login, both tokens, the fork's workflows, disk space and other running nights, and prints how to keep the machine awake. The items below are still for a person.
 
 - [ ] Machine plugged in; sleep and hibernate off; Windows Update paused.
 - [ ] Tirion and Omega model logins valid for the whole night; usage limits checked; a fallback model set.

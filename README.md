@@ -49,6 +49,34 @@ npm run night -- --target octocat/hello-world
 
 Copy `.env.example` to `.env` and fill in the tokens. `.env` is ignored by Git; never commit it.
 
+## How to run
+
+Run `nvm use` first. Every command is safe to kill and run again: a night resumes where it stopped.
+
+```sh
+# Before an official night: checklist, ✓ or ✗ with the reason. Exits 1 if a must-pass check fails.
+npm run preflight -- --target ayushks1ngh/black
+
+# A live night: up to 10 open bugs, then wait for the gate on their PRs.
+npm run night -- --target ayushks1ngh/black --limit 10
+
+# A night that fills a window: live bugs first, then backtest batches, until 06:30 local time
+# (or --hours 7). No new work starts in the last 20 minutes; the deadline survives a restart.
+systemd-inhibit --what=sleep:idle:handle-lid-switch npm run night -- --target ayushks1ngh/black --until 06:30
+
+# Backtest only: past bugs the maintainers fixed, worked without history, graded by a hidden scorer.
+# Writes runs/backtest-<date>/scorecard.md and scorecard.json. Opens no PR.
+npm run night -- --target ayushks1ngh/black --backtest --limit 20
+
+# Rebuild a night's morning report from the ledger (runs/<night-id>/morning-report.md).
+npm run report -- --night 2026-12-21-ayushks1ngh-black
+
+# A fake night with demo bugs, no tokens needed.
+npm run night -- --target octocat/hello-world --demo 3
+```
+
+The night writes `runs/<night-id>/night-shift.log` as it goes, with a heartbeat line every 10 minutes, and `morning-report.md` when it ends.
+
 ## Working rules
 
 - Tirion is the main build tool. If you use another AI tool, add it under "Tools used".

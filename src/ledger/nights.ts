@@ -8,6 +8,15 @@ export interface Night {
   baseSha: string;
   startedAt: string;
   status: NightStatus;
+  /** When the night must be done (ISO), set once by `--until` or `--hours` and kept across restarts. */
+  deadline?: string;
+}
+
+export type NightEventKind = "start" | "resume" | "end";
+
+export interface NightEvent {
+  kind: NightEventKind;
+  at: string;
 }
 
 export interface NightStart {
@@ -22,6 +31,7 @@ interface NightRow {
   base_sha: string;
   started_at: string;
   status: NightStatus;
+  deadline: string | null;
 }
 
 const toNight = (row: NightRow): Night => ({
@@ -30,11 +40,12 @@ const toNight = (row: NightRow): Night => ({
   baseSha: row.base_sha,
   startedAt: row.started_at,
   status: row.status,
+  ...(row.deadline === null ? {} : { deadline: row.deadline }),
 });
 
-/** `<YYYY-MM-DD>-<owner>-<repo>` from the night's start time (UTC). */
+/** `<YYYY-MM-DD>-<owner>-<repo>` from the night's start time (UTC); a backtest target gives `<date>-backtest-<owner>-<repo>`. */
 export function nightIdFor(target: string, startedAt: string): string {
-  return `${startedAt.slice(0, 10)}-${target.replace("/", "-")}`;
+  return `${startedAt.slice(0, 10)}-${target.replace(/[/:]/g, "-")}`;
 }
 
 /** The unfinished night for `target`, if there is one. */
@@ -70,6 +81,46 @@ export function startOrResumeNight(ledger: Ledger, target: string, baseSha: stri
 /** Marks a night finished, so the next run for its target starts a new one. */
 export function finishNight(ledger: Ledger, nightId: string): void {
   ledger.db.prepare("UPDATE nights SET status = 'finished' WHERE id = ?").run(nightId);
+}
+
+/**
+ * Sets the night's deadline unless it already has one, and returns the deadline in force. A restarted
+ * night keeps the deadline it was first given, whatever the new command line says.
+ */
+export function keepDeadline(ledger: Ledger, nightId: string, deadline: Date | undefined): string | undefined {
+  return inTransaction(ledger, () => {
+    const current = getNight(ledger, nightId)?.deadline;
+    if (current !== undefined || deadline === undefined) {
+      return current;
+    }
+    const value = deadline.toISOString();
+    ledger.db.prepare("UPDATE nights SET deadline = ? WHERE id = ?").run(value, nightId);
+    return value;
+  });
+}
+
+/** Records that a process started, resumed or cleanly ended the night. */
+export function recordNightEvent(ledger: Ledger, nightId: string, kind: NightEventKind): void {
+  ledger.db.prepare("INSERT INTO night_events (night_id, kind, at) VALUES (?, ?, ?)").run(nightId, kind, timestamp(ledger));
+}
+
+/** The night's process events, oldest first. */
+export function listNightEvents(ledger: Ledger, nightId: string): NightEvent[] {
+  return ledger.db
+    .prepare("SELECT kind, at FROM night_events WHERE night_id = ? ORDER BY id")
+    .all(nightId)
+    .map((row) => ({ kind: row.kind as NightEventKind, at: row.at as string }));
+}
+
+/** How many times the night was resumed after a process died: a `resume` with no `end` since the event before it. */
+export function crashResumes(events: readonly NightEvent[]): number {
+  let crashes = 0;
+  events.forEach((event, i) => {
+    if (event.kind === "resume" && i > 0 && events[i - 1]?.kind !== "end") {
+      crashes++;
+    }
+  });
+  return crashes;
 }
 
 // A second night for the same target on the same day gets `-2`, `-3`, ...

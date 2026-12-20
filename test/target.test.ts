@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { byCodeUnit } from "../src/order.js";
 import { getTarget, knownTargets, repoName, type TargetConfig } from "../src/target/config.js";
 import { ENV_MARKER, envDir, ensureEnv, installCommands } from "../src/target/env.js";
 import { exec, execOk, onPath, tail, withoutSecrets, type Exec } from "../src/target/exec.js";
@@ -100,7 +101,7 @@ describe("clone, worktrees and commits", () => {
 
   it("clones the fork with an upstream remote, and is idempotent", async () => {
     expect(clone.dir).toBe(join(temp.dir, "targets", "black"));
-    expect(run(clone.dir, "remote").split("\n").sort()).toEqual(["origin", "upstream"]);
+    expect(run(clone.dir, "remote").split("\n").sort(byCodeUnit)).toEqual(["origin", "upstream"]);
     expect(run(clone.dir, "rev-parse", "upstream/main")).toMatch(/^[0-9a-f]{40}$/);
     expect(base).toBe(run(url("ayushks1ngh/black"), "rev-parse", "HEAD"));
     expect(existsSync(`${clone.dir}.partial`)).toBe(false);

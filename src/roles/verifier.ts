@@ -15,7 +15,8 @@ export interface Reproduction {
   expectedSymptom: string;
 }
 
-export type Verdict = { ok: true } | { ok: false; reason: string };
+/** A check's result. An accepted reproduction carries the failure output, for the morning report. */
+export type Verdict = { ok: true; failure?: string } | { ok: false; reason: string };
 
 /** How many times a rejected reproduction goes back to Tirion. */
 export const MAX_VERIFY_RETRIES = 2;
@@ -99,7 +100,7 @@ export async function checkReproduction(input: CheckInput): Promise<Verdict> {
   if (!normalizeSpace(failure).includes(symptom)) {
     return reject(`the failure output does not contain the expected symptom "${repro.expectedSymptom}". It was:\n${failure.slice(-2000)}`);
   }
-  return { ok: true };
+  return { ok: true, failure };
 }
 
 export interface VerifyInput extends Omit<CheckInput, "repro"> {
@@ -117,7 +118,7 @@ export interface VerifyInput extends Omit<CheckInput, "repro"> {
 }
 
 export type VerifyOutcome =
-  | { accepted: true; repro: Reproduction; sha256: string; commit: string }
+  | { accepted: true; repro: Reproduction; sha256: string; commit: string; failure?: string }
   | { accepted: false; reason: string };
 
 export const sha256File = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
@@ -131,9 +132,11 @@ export async function verifyReproduction(input: VerifyInput): Promise<VerifyOutc
   const check = input.check ?? ((repro: Reproduction) => checkReproduction({ ...input, repro }));
   let repro = input.first;
   let retries = input.retriesUsed;
+  let failure: string | undefined;
   for (;;) {
     const verdict = await check(repro);
     if (verdict.ok) {
+      failure = verdict.failure;
       break;
     }
     input.log(`reproduction rejected: ${verdict.reason.split("\n")[0]}`);
@@ -153,5 +156,5 @@ export async function verifyReproduction(input: VerifyInput): Promise<VerifyOutc
     input.exec ?? realExec,
   );
   input.log(`reproduction accepted and frozen: ${input.expectedPath} sha256 ${sha256.slice(0, 12)}, commit ${commit.slice(0, 12)}`);
-  return { accepted: true, repro, sha256, commit };
+  return { accepted: true, repro, sha256, commit, ...(failure === undefined ? {} : { failure }) };
 }

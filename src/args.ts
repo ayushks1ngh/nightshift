@@ -4,17 +4,27 @@ export interface NightArgs {
   repo: string;
   /** Run this many fake bugs instead of real ones. */
   demo?: number;
-  /** How many open bugs a new night queues. */
+  /** How many open bugs a new night queues; with `backtest`, how many past bugs it mines. */
   limit: number;
+  /** Run the backtest lane instead of a live night. */
+  backtest?: boolean;
+  /** `HH:MM` local time: the night ends at the next such time. */
+  until?: string;
+  /** The night ends this many hours after it starts. */
+  hours?: number;
 }
 
 export type ParseResult = { ok: true; args: NightArgs } | { ok: false; error: string };
 
-export const USAGE = "usage: npm run night -- --target <owner>/<repo> [--limit <n>] [--demo <n>]";
+export const USAGE =
+  "usage: npm run night -- --target <owner>/<repo> [--limit <n>] [--until <HH:MM> | --hours <n>] [--backtest] [--demo <n>]";
 
 export const MAX_DEMO_BUGS = 100;
 export const DEFAULT_LIMIT = 10;
 export const MAX_LIMIT = 100;
+export const MAX_HOURS = 24;
+
+const HH_MM = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 // GitHub owners: letters, digits and single hyphens, up to 39 characters, no leading hyphen.
 const OWNER = /^[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}$/;
@@ -26,7 +36,12 @@ const FLAGS: Readonly<Record<string, string>> = {
   "--target": "a value like owner/repo",
   "--demo": "a number of bugs",
   "--limit": "a number of bugs",
+  "--until": "a local time like 06:30",
+  "--hours": "a number of hours",
 };
+
+/** Flags without a value. */
+const SWITCHES = new Set(["--backtest"]);
 
 function wholeNumber(flag: string, value: string | undefined, max: number, fallback?: number): number | string {
   if (value === undefined) {
@@ -38,11 +53,18 @@ function wholeNumber(flag: string, value: string | undefined, max: number, fallb
   return Number(value);
 }
 
-/** Parses `--target owner/repo [--limit <n>] [--demo <n>]` from argv (without the node and script entries). */
+/** Parses the night's flags (see `USAGE`) from argv, without the node and script entries. */
 export function parseArgs(argv: readonly string[]): ParseResult {
   const values = new Map<string, string>();
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] as string;
+    if (SWITCHES.has(arg)) {
+      if (values.has(arg)) {
+        return fail(`${arg} was given more than once`);
+      }
+      values.set(arg, "");
+      continue;
+    }
     const needs = FLAGS[arg];
     if (needs === undefined) {
       return fail(`unknown argument "${arg}"`);
@@ -68,15 +90,67 @@ export function parseArgs(argv: readonly string[]): ParseResult {
   if (typeof limit === "string") {
     return fail(limit);
   }
+  const window = parseWindow(values);
+  if (typeof window === "string") {
+    return fail(window);
+  }
+  const backtest = values.has("--backtest");
+  if (backtest && (window.until !== undefined || window.hours !== undefined)) {
+    return fail("--backtest runs until every past bug is scored; --until and --hours are for a live night");
+  }
+  const args: NightArgs = { ...parsed.args, limit, ...window, ...(backtest ? { backtest } : {}) };
   const demo = values.get("--demo");
   if (demo === undefined) {
-    return { ok: true, args: { ...parsed.args, limit } };
+    return { ok: true, args };
+  }
+  if (backtest) {
+    return fail("--demo and --backtest cannot be used together");
   }
   const demoCount = wholeNumber("--demo", demo, MAX_DEMO_BUGS);
   if (typeof demoCount === "string") {
     return fail(demoCount);
   }
-  return { ok: true, args: { ...parsed.args, limit, demo: demoCount } };
+  return { ok: true, args: { ...args, demo: demoCount } };
+}
+
+/** `--until HH:MM` or `--hours <n>` (0 < n <= 24, decimals allowed), never both. */
+function parseWindow(values: ReadonlyMap<string, string>): { until?: string; hours?: number } | string {
+  const until = values.get("--until");
+  const hours = values.get("--hours");
+  if (until !== undefined && hours !== undefined) {
+    return "give --until or --hours, not both";
+  }
+  if (until !== undefined) {
+    return HH_MM.test(until) ? { until } : `--until "${until}" must be a 24-hour local time like 06:30`;
+  }
+  if (hours !== undefined) {
+    const n = Number(hours);
+    if (!/^\d+(\.\d+)?$/.test(hours) || n <= 0 || n > MAX_HOURS) {
+      return `--hours "${hours}" must be a number of hours above 0 and at most ${MAX_HOURS}`;
+    }
+    return { hours: n };
+  }
+  return {};
+}
+
+/**
+ * When a night started at `now` must end: the next local `HH:MM` after `now` (tomorrow when it has
+ * passed today), or `hours` from `now`. Undefined without either.
+ */
+export function deadlineFrom(window: { until?: string; hours?: number }, now: Date): Date | undefined {
+  if (window.hours !== undefined) {
+    return new Date(now.getTime() + window.hours * 3_600_000);
+  }
+  const match = window.until === undefined ? null : HH_MM.exec(window.until);
+  if (match === null) {
+    return undefined;
+  }
+  const at = new Date(now.getTime());
+  at.setHours(Number(match[1]), Number(match[2]), 0, 0);
+  if (at.getTime() <= now.getTime()) {
+    at.setDate(at.getDate() + 1);
+  }
+  return at;
 }
 
 function parseTarget(target: string): ParseResult {

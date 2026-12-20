@@ -1,0 +1,229 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { backtestFill, BATCH_SIZE, openBacktestNight, queueCases, runBacktest, runBatch, type BacktestDeps } from "../src/backtest/lane.js";
+import type { BacktestCase } from "../src/backtest/miner.js";
+import { buildScorecard, scorecardMarkdown } from "../src/backtest/scorecard.js";
+import type { Score } from "../src/backtest/scorer.js";
+import { closeLedger, getBug, getNote, listNightEvents, moveBug, openLedger, recordTirionRun, setNote, type Ledger } from "../src/ledger/index.js";
+import { openJournal } from "../src/omega/effects.js";
+import { getTarget } from "../src/target/config.js";
+import { recordingSteps, tempDir } from "./helpers.js";
+
+const config = getTarget("ayushks1ngh/black");
+const fixed = () => new Date("2026-12-20T21:30:00.000Z");
+const NIGHT = "2026-12-20-backtest-ayushks1ngh-black";
+
+const kase = (n: number): BacktestCase => ({
+  issue: { number: n, title: `Past bug ${n}`, body: "body", url: `https://github.com/psf/black/issues/${n}`, closedAt: "2026-06-01T00:00:00Z" },
+  pr: 1000 + n,
+  mergeSha: "m".repeat(40),
+  baseSha: `${n}`.padEnd(40, "0"),
+  testFiles: ["tests/test_x.py"],
+});
+
+const VERDICT_OF: Record<number, Score> = {
+  1: { verdict: "matches maintainers", detail: "pass", oracle: ["t"], ourTestAgrees: "yes", agreeDetail: "" },
+  2: { verdict: "differs", detail: "1 fails", oracle: ["t"], ourTestAgrees: "no", agreeDetail: "" },
+  3: { verdict: "no fix", detail: "our checks accepted no fix", oracle: ["t"], ourTestAgrees: "n/a", agreeDetail: "" },
+  4: { verdict: "invalid oracle", detail: "passes at the base", oracle: [], ourTestAgrees: "yes", agreeDetail: "" },
+  5: { verdict: "cannot score", detail: "cannot run", oracle: ["t"], ourTestAgrees: "n/a", agreeDetail: "" },
+};
+
+let temp: ReturnType<typeof tempDir>;
+let out: string[];
+let scored: string[];
+let order: string[];
+
+beforeEach(() => {
+  temp = tempDir("backtest-");
+  out = [];
+  scored = [];
+  order = [];
+});
+
+afterEach(() => {
+  temp.remove();
+});
+
+/** Fake deps: bug 3 stops at triage, bug 2's steps record a Tirion cost; the scorer gives VERDICT_OF. */
+function deps(cases: BacktestCase[], extra: Partial<BacktestDeps> = {}): BacktestDeps {
+  return {
+    config,
+    runsDir: join(temp.dir, "runs"),
+    mine: async (limit) => cases.slice(0, limit),
+    stepsFor: async (context, night, bug) => {
+      const { steps } = recordingSteps((name, bugId) => {
+        order.push(`${bugId}:${name}`);
+        if (bugId === "bt-black-3" && name === "triage") {
+          return { stop: "triage: not_bug: a feature request" };
+        }
+        if (name === "triage") {
+          setNote(context.ledger, night.id, bugId, "triage", { kind: "bug", reason: "r" });
+        }
+        if (bugId === "bt-black-2" && name === "fix") {
+          recordTirionRun(context.ledger, night.id, { bugId, step: "fix-1", sessionId: "s", exitCode: 0, exitClassification: "success", costUsdMicros: 2_000_000, permissionDecisions: 0 });
+        }
+        return undefined;
+      });
+      expect(bug.id).toMatch(/^bt-black-/);
+      return steps;
+    },
+    score: async (_context, _night, bug) => {
+      // The agent is done with the bug before the scorer runs.
+      expect(["fixed", "stopped"]).toContain(bug.state);
+      order.push(`${bug.id}:score`);
+      scored.push(bug.id);
+      return VERDICT_OF[Number(bug.id.split("-").at(-1))] as Score;
+    },
+    ...extra,
+  };
+}
+
+const options = (d: BacktestDeps, limit = 10) => ({
+  deps: d,
+  limit,
+  ledgerPath: join(temp.dir, "night.sqlite"),
+  journalPath: join(temp.dir, "journal.sqlite"),
+  log: { runsDir: join(temp.dir, "runs"), now: fixed, write: (text: string) => out.push(text) },
+});
+
+function withLedger<T>(fn: (ledger: Ledger) => T): T {
+  const ledger = openLedger(join(temp.dir, "night.sqlite"));
+  try {
+    return fn(ledger);
+  } finally {
+    closeLedger(ledger);
+  }
+}
+
+describe("runBacktest", () => {
+  it("works each past bug without locate or publish, scores it after, and writes the scorecard", async () => {
+    const result = await runBacktest(options(deps([1, 2, 3, 4].map(kase))));
+    expect(result).toEqual({ nightId: NIGHT, scorecard: join(temp.dir, "runs", "backtest-2026-12-20", "scorecard.md"), finished: true });
+    expect(order.filter((c) => c.startsWith("bt-black-1:"))).toEqual(["bt-black-1:triage", "bt-black-1:reproduce", "bt-black-1:verify", "bt-black-1:fix", "bt-black-1:score"]);
+    expect(order.filter((c) => c.startsWith("bt-black-3:"))).toEqual(["bt-black-3:triage", "bt-black-3:score"]);
+    expect(order.some((c) => c.endsWith(":locate") || c.endsWith(":publish"))).toBe(false);
+    withLedger((ledger) => {
+      expect(getBug(ledger, NIGHT, "bt-black-1")?.state).toBe("fixed");
+      expect(getNote(ledger, NIGHT, "bt-black-1", "locate")).toEqual({ located: false, reason: "backtest: the workspace has no history to bisect" });
+      expect(getNote<Score>(ledger, NIGHT, "bt-black-2", "score")?.verdict).toBe("differs");
+      expect(listNightEvents(ledger, NIGHT).map((e) => e.kind)).toEqual(["start", "end"]);
+    });
+    const json = JSON.parse(readFileSync(join(temp.dir, "runs", "backtest-2026-12-20", "scorecard.json"), "utf8"));
+    expect(json.totals).toEqual({
+      attempted: 4,
+      triagedAsBug: { count: 3, of: 4, percent: 75 },
+      reproduced: { count: 3, of: 4, percent: 75 },
+      fixed: { count: 3, of: 4, percent: 75 },
+      matches: { count: 1, of: 2, percent: 50 },
+      verdicts: { "matches maintainers": 1, differs: 1, "cannot score": 0, "invalid oracle": 1, "no fix": 1 },
+      ourTestAgrees: { count: 2, of: 3, percent: 67 },
+      costUsd: 2,
+    });
+    const md = readFileSync(result.scorecard, "utf8");
+    expect(md).toContain("- Our fix passes the maintainers' own tests: 1 of 2 (50%) of the fixes the scorer could grade");
+    expect(md).toContain("| bt-black-3 | [3](https://github.com/psf/black/issues/3) Past bug 3 | not_bug | no | no | no fix: our checks accepted no fix | n/a | $0.0000 |");
+    expect(md).toContain("| bt-black-2 | [2](https://github.com/psf/black/issues/2) Past bug 2 | bug | yes | yes | differs: 1 fails | no | $2.0000 |");
+    expect(md).toContain("The model may have seen some of these upstream fixes in training.");
+  });
+
+  it("goes on after a kill without running a scored bug again, and a new backtest skips bugs already scored", async () => {
+    // The first process scored bug 1, got bug 2 to `fixed`, and was killed before scoring it.
+    const ledger = openLedger(join(temp.dir, "night.sqlite"), { now: fixed });
+    const journal = await openJournal(join(temp.dir, "journal.sqlite"));
+    try {
+      const context = { ledger, journal, log: () => undefined };
+      const { night } = openBacktestNight(ledger, config.key);
+      queueCases(ledger, config, night.id, [1, 2, 3, 4].map(kase));
+      expect(await runBatch(context, deps([]), night.id, () => true, 1)).toBe(1);
+      for (const state of ["triaged", "reproduced", "verified", "fixed"] as const) {
+        moveBug(ledger, night.id, "bt-black-2", state);
+      }
+    } finally {
+      journal.close();
+      closeLedger(ledger);
+    }
+    expect(scored).toEqual(["bt-black-1"]);
+    order.length = 0;
+    const again = await runBacktest(options(deps([1, 2, 3, 4].map(kase))));
+    expect(again.finished).toBe(true);
+    // Bug 2 was done before the kill, so only its scorer ran again; bug 1 was not touched.
+    expect(order.filter((c) => c.startsWith("bt-black-2:"))).toEqual(["bt-black-2:score"]);
+    expect(order.some((c) => c.startsWith("bt-black-1:"))).toBe(false);
+    withLedger((ledger) => expect(listNightEvents(ledger, NIGHT).map((e) => e.kind)).toEqual(["start", "resume", "end"]));
+
+    order.length = 0;
+    const third = await runBacktest(options(deps([1, 2, 3, 4, 5].map(kase)), 2));
+    expect(third.nightId).toBe(`${NIGHT}-2`);
+    expect(new Set(order.map((c) => c.split(":")[0]))).toEqual(new Set(["bt-black-5"]));
+    expect(third.scorecard).toBe(join(temp.dir, "runs", "backtest-2026-12-20-2", "scorecard.md"));
+  });
+
+  it("stops a bug whose steps fail and still scores it; a failing scorer is cannot score", async () => {
+    const d = deps([1, 2].map(kase), {
+      stepsFor: async () => {
+        throw new Error("no venv");
+      },
+      score: async (_c, _n, bug) => {
+        if (bug.id === "bt-black-2") {
+          throw new Error("disk full");
+        }
+        return VERDICT_OF[3] as Score;
+      },
+    });
+    await runBacktest(options(d));
+    withLedger((ledger) => {
+      expect(getBug(ledger, NIGHT, "bt-black-1")?.stopReason).toBe("error: no venv");
+      expect(getNote<Score>(ledger, NIGHT, "bt-black-2", "score")).toMatchObject({ verdict: "cannot score", detail: "the scorer failed: disk full" });
+    });
+    expect(out.join("")).toContain("[bt-black-2] backtest: stopped; hidden scorer: cannot score (the scorer failed: disk full)");
+  });
+
+  it("stops a bug that makes no progress", async () => {
+    const d = deps([kase(1)], { stepsFor: async () => recordingSteps(() => ({ skipped: true })).steps });
+    await runBacktest(options(d, 1));
+    withLedger((ledger) => expect(getBug(ledger, NIGHT, "bt-black-1")?.stopReason).toBe("error: the backtest made no progress at queued"));
+  });
+});
+
+describe("backtestFill", () => {
+  it("runs one batch per call, stops starting bugs at the cutoff, and says when everything is scored", async () => {
+    const ledger = openLedger(join(temp.dir, "night.sqlite"), { now: fixed });
+    const journal = await openJournal(join(temp.dir, "journal.sqlite"));
+    try {
+      const log = (message: string, bugId?: string) => out.push(`[${bugId ?? "night"}] ${message}`);
+      const context = { ledger, journal, log, nightId: "the-live-night" };
+      const fill = backtestFill(deps([1, 2, 3, 4, 5].map(kase)), 5);
+      expect(await fill(context, () => true)).toBe(true);
+      expect(scored).toHaveLength(BATCH_SIZE);
+      let budget = 1;
+      expect(await fill(context, () => budget-- > 0)).toBe(true);
+      expect(scored).toHaveLength(4);
+      expect(await fill(context, () => true)).toBe(false);
+      expect(scored).toEqual(["bt-black-1", "bt-black-2", "bt-black-3", "bt-black-4", "bt-black-5"]);
+      expect(out).toContain(`[night] backtest night ${NIGHT}: every bug is scored`);
+      expect(out[0]).toBe(`[night] starting backtest night ${NIGHT} to fill the time`);
+      const card = buildScorecard(ledger, NIGHT);
+      expect(card.totals.attempted).toBe(5);
+      expect(scorecardMarkdown(card)).toContain("# Backtest scorecard: ayushks1ngh/black");
+    } finally {
+      journal.close();
+      closeLedger(ledger);
+    }
+  });
+
+  it("returns false when there is nothing to mine", async () => {
+    const ledger = openLedger(join(temp.dir, "night.sqlite"), { now: fixed });
+    const journal = await openJournal(join(temp.dir, "journal.sqlite"));
+    try {
+      const fill = backtestFill(deps([]), 5);
+      expect(await fill({ ledger, journal, log: () => undefined, nightId: "the-live-night" }, () => true)).toBe(false);
+      expect(buildScorecard(ledger, NIGHT).totals.matches).toEqual({ count: 0, of: 0, percent: null });
+      expect(() => buildScorecard(ledger, "nope")).toThrow("night nope is not in the ledger");
+    } finally {
+      journal.close();
+      closeLedger(ledger);
+    }
+  });
+});

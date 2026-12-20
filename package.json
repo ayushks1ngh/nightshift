@@ -12,7 +12,9 @@
     "build": "tsc -p tsconfig.json",
     "test": "vitest run --coverage",
     "lint": "eslint . && tsc --noEmit -p tsconfig.test.json",
-    "night": "tsx src/night.ts"
+    "night": "tsx src/night.ts",
+    "report": "tsx src/report/cli.ts",
+    "preflight": "tsx src/preflight.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

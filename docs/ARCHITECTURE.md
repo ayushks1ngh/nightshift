@@ -155,12 +155,15 @@ For bisect, the Locator uses a detached worktree `.omega/worktrees/<night>/<bug>
 
 ## 10. Backtest mode
 
-Measures accuracy. It opens no PRs and touches no gate.
+Measures accuracy. It opens no PRs and touches no gate. Code: `src/backtest/`.
 
-1. Pick a date D. Take bugs that were open on D and later closed by a PR that added a test.
-2. Check out the target at D in a separate worktree and run Triage → Fixer.
-3. Score each bug with the maintainers' own test from their real fix, which the agents never see. If that test cannot run against our fix, for example because it calls a function only their fix added, record "cannot score". It is never counted as a fail or a pass.
-4. Publish the scorecard as it comes out.
+1. **Miner** (`miner.ts`): upstream issues with the target's bug labels, closed in the last 12 months (or `since`), that a merged PR closed, found through the issue's timeline. Only PRs that add or change files under the target's test folder are kept. Each case records the issue, the PR's merge commit, its first parent (the **base**) and the maintainers' test files. Read-only, paginated, with a timeout per call.
+2. **No peeking** (`workspace.ts`, D36): each bug is worked in `.omega/backtest/<night>/<bug>/work`, made with `git archive <base> | tar -x`, `git init` and one commit. It has no history, so the fix cannot be found in it. The venv is one per base (`ensureEnvAt`).
+3. **Pipeline** (`lane.ts`): triage → reproduce → verify → fix, with the same roles and checks as a live night. Locate, publish and the gate are skipped. Bugs run in batches of 3, in a ledger night with target `backtest:<fork>`.
+4. **Hidden scorer** (`scorer.ts`, D37): once the agent is done with a bug, a second history-free workspace at the base gets the maintainers' tests. They must fail at the base (else `invalid oracle`); with our fix's `src/` diff applied they all pass (`matches maintainers`), some fail (`differs`), or they cannot run (`cannot score`); with no accepted fix it is `no fix`. Our frozen test is also run on the maintainers' real `src/` change: `our test agrees with the real fix: yes/no`.
+5. **Scorecard** (`scorecard.ts`): `runs/backtest-<date>/scorecard.md` and `scorecard.json`, rewritten after every bug, every rate with its raw counts, and a note that the model may have seen some upstream fixes in training.
+
+Run it alone with `npm run night -- --target <fork> --backtest --limit 20`, or let a night with `--until`/`--hours` fill its spare time with it (D38): live queue first, then the gate lane, then backtest batches, no new work 20 minutes before the deadline, a heartbeat every 10 minutes, and the deadline kept in the ledger across restarts.
 
 ## 11. Planned layout of this repo
 
@@ -174,7 +177,9 @@ src/
   tirion/             runner, process cleanup, prompts, schemas/
   sonar/              gate polling, MCP readiness check
   target/             fork sync, worktrees, hs-test wrapper, bisect script
-  report/             morning report builder
+  report/             morning report builder; npm run report
+  backtest/           miner, history-free workspaces, hidden scorer, scorecard
+  preflight.ts        npm run preflight
 test/                 unit tests; the pull-the-plug test
 runs/<night-id>/      night-shift.log, events.jsonl, morning-report.md (committed)
 .omega/               local state (not committed)
