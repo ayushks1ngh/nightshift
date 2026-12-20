@@ -1,8 +1,6 @@
 # Hindsight
 
-<!-- TODO(badge): replace PROJECT_KEY with sonar.projectKey from sonar-project.properties, then uncomment:
-[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=PROJECT_KEY&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=PROJECT_KEY)
--->
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=ayushks1ngh_nightshift&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=ayushks1ngh_nightshift)
 
 Our entry for the [WeMakeDevs Night Shift hackathon](https://www.wemakedevs.org/hackathons/nightshift), 17 to 23 December 2026.
 
