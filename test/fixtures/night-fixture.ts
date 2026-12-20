@@ -1,11 +1,12 @@
 // A night with 3 fake bugs for the pull-the-plug test. Run as a child process with one JSON
 // argument (FixtureOptions), or call runFixtureNight in-process.
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isEntryPoint } from "../../src/night.js";
+import { isEntryPoint } from "../../src/entry.js";
 import { runNight, type NightSummary } from "../../src/night-runner.js";
 import { STEP_NAMES, type StepFn, type StepFns, type StepName, type StepResult } from "../../src/omega/bug-workflow.js";
-import { runEffectOnce } from "../../src/omega/effects.js";
+import { openPullRequest } from "../../src/roles/publisher.js";
+import { emptyState, fakeApi, type FakeState } from "../fakes/api.js";
 
 export const FIXTURE_TARGET = "octocat/hello-world";
 export const FIXTURE_BUGS = ["bug-1", "bug-2", "bug-3"].map((id) => ({ id, title: `Fixture ${id}` }));
@@ -17,7 +18,13 @@ export interface FixtureOptions {
   hang?: { bug: string; step: StepName };
   /** SIGKILL this process as soon as this bug's publish effect succeeds. */
   killAfterEffect?: string;
+  /** Never return from this bug's "create PR" call to the fake GitHub, before or after the PR is made. */
+  hangInOpenPr?: { bug: string; when: "before" | "after" };
+  /** The open-PR claim lease; short, so a rerun's wait for a dead attempt's claim stays short. */
+  claimLeaseMs?: number;
 }
+
+export const FIXTURE_LEASE_MS = 3000;
 
 /** One JSON line per step call (`{ bug, step }`) and per effect run (`{ bug, effect }`). */
 export interface EffectLine {
@@ -31,11 +38,32 @@ export const paths = (dir: string) => ({
   ledger: join(dir, "night.sqlite"),
   journal: join(dir, "journal.sqlite"),
   runs: join(dir, "runs"),
+  api: join(dir, "github.json"),
 });
+
+/** The fake GitHub's state, kept in a file so it outlives a killed process. */
+export function loadApi(dir: string): FakeState {
+  const file = paths(dir).api;
+  return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as FakeState) : emptyState("octocat");
+}
 
 function fixtureSteps(options: FixtureOptions): StepFns {
   const file = paths(options.dir).effects;
   const append = (line: EffectLine) => appendFileSync(file, `${JSON.stringify(line)}\n`);
+  const bugOf = (head: string) => head.split("/").at(-1) as string;
+  const hang = (head: string, when: "before" | "after") =>
+    options.hangInOpenPr?.bug === bugOf(head) && options.hangInOpenPr.when === when
+      ? new Promise<void>(() => setInterval(() => undefined, 60_000))
+      : undefined;
+  const api = fakeApi({
+    load: () => loadApi(options.dir),
+    save: (state) => writeFileSync(paths(options.dir).api, JSON.stringify(state)),
+    beforeCreate: (head) => hang(head, "before"),
+    afterCreate: (head) => {
+      append({ bug: bugOf(head), effect: "open-pr" });
+      return hang(head, "after");
+    },
+  });
   const step =
     (name: StepName): StepFn =>
     async ({ nightId, bug, journal }): Promise<StepResult> => {
@@ -46,18 +74,20 @@ function fixtureSteps(options: FixtureOptions): StepFns {
       if (name !== "publish") {
         return { data: {} };
       }
-      const { result } = await runEffectOnce(journal, {
+      const pr = await openPullRequest({
+        journal,
         taskId: `${nightId}/${bug.id}`,
-        stepId: "open-pr",
-        handler: () => {
-          append({ bug: bug.id, effect: "open-pr" });
-          return { pr: bug.id };
-        },
+        github: { repo: "octocat/hello-world", token: "fixture-token", fetch: api.fetch },
+        branch: `hindsight/${nightId}/${bug.id}`,
+        base: "main",
+        title: `Hindsight: ${bug.title}`,
+        body: "fixture",
+        claimLeaseMs: options.claimLeaseMs ?? FIXTURE_LEASE_MS,
       });
       if (options.killAfterEffect === bug.id) {
         process.kill(process.pid, "SIGKILL");
       }
-      return { data: { pr: result } };
+      return { data: { pr: pr.number } };
     };
   return Object.fromEntries(STEP_NAMES.map((name) => [name, step(name)])) as Record<StepName, StepFn>;
 }

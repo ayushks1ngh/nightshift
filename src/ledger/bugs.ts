@@ -19,6 +19,10 @@ export interface Bug extends BugInput {
   testPath?: string;
   /** The sha256 of that test file when it was verified (D14). */
   frozenTestSha?: string;
+  /** The fork PR the Publisher opened. */
+  prNumber?: number;
+  /** Set while an outside effect is blocked by an earlier attempt's claim: retry after this time. */
+  deferredUntil?: string;
 }
 
 export interface BugEvent {
@@ -43,6 +47,8 @@ interface BugRow {
   url: string | null;
   test_path: string | null;
   frozen_test_sha: string | null;
+  pr_number: number | null;
+  deferred_until: string | null;
 }
 
 interface EventRow {
@@ -67,6 +73,8 @@ const toBug = (row: BugRow): Bug => ({
   ...(row.url === null ? {} : { url: row.url }),
   ...(row.test_path === null ? {} : { testPath: row.test_path }),
   ...(row.frozen_test_sha === null ? {} : { frozenTestSha: row.frozen_test_sha }),
+  ...(row.pr_number === null ? {} : { prNumber: row.pr_number }),
+  ...(row.deferred_until === null ? {} : { deferredUntil: row.deferred_until }),
 });
 
 /** Adds bugs to a night's queue as `queued`. Bugs already queued are left as they are. Returns how many were added. */
@@ -156,6 +164,18 @@ export function freezeTest(ledger: Ledger, nightId: string, bugId: string, testP
       .prepare("UPDATE bugs SET test_path = ?, frozen_test_sha = ? WHERE night_id = ? AND bug_id = ?")
       .run(testPath, sha256, nightId, bugId);
   });
+}
+
+/** Records the fork PR opened for the bug. */
+export function setPrNumber(ledger: Ledger, nightId: string, bugId: string, prNumber: number): void {
+  ledger.db.prepare("UPDATE bugs SET pr_number = ? WHERE night_id = ? AND bug_id = ?").run(prNumber, nightId, bugId);
+}
+
+/** Marks the bug to be retried no earlier than `until` (an ISO time), or clears the mark with undefined. */
+export function deferBug(ledger: Ledger, nightId: string, bugId: string, until: string | undefined): void {
+  ledger.db
+    .prepare("UPDATE bugs SET deferred_until = ? WHERE night_id = ? AND bug_id = ?")
+    .run(until ?? null, nightId, bugId);
 }
 
 /** The night's state changes, oldest first. */

@@ -226,6 +226,70 @@ Format: **Decision**, then why, then what we gave up.
 
 **Gave up:** Treating every non-zero Tirion exit as a failure; a run Tirion itself calls unfinished can now move a bug on, but only into the Verifier.
 
+## D28. Nothing the crew writes to GitHub mentions upstream (20 Dec 2026)
+
+**Decision:** No PR title, body, comment, commit message or branch name may contain `psf/black#`, `github.com/psf/black/issues/` or `github.com/psf/black/pull/`. `assertNoUpstreamMention` (`src/github/mentions.ts`) throws on any of them and runs on every one of those before it is sent, inside `createPr`, `createComment`, `commitPaths` and `pushBranch`. Text we did not write (a report title, Tirion's fix summary, the triage reason) is first rewritten by `scrubUpstreamMentions` to plain `upstream issue <n>`, and `@` mentions are broken, so a bug never stops just because its report linked itself. Upstream issues are named as plain text, `upstream issue 5691`. AGENTS.md rule 11.
+
+**Why:** GitHub turns those strings into a visible cross-reference on the real upstream issue, which is writing to upstream (D4) in all but name.
+
+**Gave up:** Clickable links from our PRs to the reports they fix.
+
+## D29. The Fixer is judged against a baseline of the full suite at the base (20 Dec 2026)
+
+**Decision:** Once per base commit, after the environment is built, the full suite runs in a clean detached worktree (15-minute limit) and its passed, failed and skipped counts and failing test ids go into the ledger's `baselines` table. A fix passes only if: the frozen test's sha256 is unchanged; every other changed path is under `src/` (and something there changed); the frozen test passes; the full suite has no failed or errored test outside the baseline's failing ids; and the passed count is not lower than the baseline's. A rejection quotes the exact reason back to the same Tirion session at most 2 more times per round; the tries already spent are counted from `tirion_runs` (`fix-<round>` rows), so a restart grants no more. An accepted fix is committed on `hindsight/<night>/<bug>` as Hindsight. If the baseline cannot run, the night stops.
+
+**Why:** "Full suite green" is wrong for a project with tests that already fail or are flaky at the base; comparing to the base is what "no new failures" means. Keying by base commit makes a resumed night reuse it.
+
+**Gave up:** 15 minutes at the start of a new night, and catching a fix that turns a test that already failed into a different failure.
+
+## D30. An effect still claimed by a dead run defers the bug (20 Dec 2026)
+
+**Decision:** When `runEffectOnce` is refused because an earlier attempt's claim is still held (the crew died mid-effect), it throws `EffectClaimedError` with the lease's end. The workflow step that hit it marks the bug `deferred_until` that time, without changing its state, and does not keep the failed checkpoint. The night runner retries deferred bugs after the rest of the queue, waiting for their time when nothing else is left. Push, open-PR and the gate comment use a 3-minute `claimLeaseMs`; open-PR looks up an open PR for the branch before the effect and again inside it.
+
+**Why:** This closes the gap left in D18: stopping the bug would throw away a verified fix because the crew crashed at the wrong second. Three minutes is longer than any one push or API call, and the lookup makes a takeover after the lease safe.
+
+**Gave up:** An immediate retry after a crash during an effect.
+
+## D31. The Locator searches release tags and never installs old dependencies (20 Dec 2026)
+
+**Decision:** The Locator tries release tags matching `^\d+\.\d+(\.\d+)?$`, newest first, at most 6, in a detached worktree `<night>/<bug>-bisect`, with the frozen test copied in. The first tag where the test passes is the good point; if none passes, the bug is "not a regression: fails at <oldest tag tried>" and the bug stays `verified`. Otherwise `git bisect run` between the base and that tag, 20 minutes in all, with a script that runs `src/roles/bisect-step.ts`: exit 0 when the test passes, 1 when it fails with the frozen symptom, 125 otherwise. Every commit is tested in the night's environment, with no per-commit install; a commit whose own `black` cannot be imported, or whose test cannot run, is a skip (D16). A Locator error never stops a bug: the culprit is extra evidence. This replaces the per-commit install in `ARCHITECTURE.md` section 8.
+
+**Why:** Installs per commit would cost minutes each and need the network; most regressions in black are recent enough to run in today's environment, and a skip is the honest answer when they are not.
+
+**Gave up:** Culprits for regressions old enough to need other dependencies.
+
+## D32. Steps keep what later steps need in a `bug_notes` table; a gate round runs outside the workflow (20 Dec 2026)
+
+**Decision:** The verified reproduction, the Locator's result, the fix answer, the pushed head and the gate findings are rows in `bug_notes` (night, bug, key). A failed gate's round is not a new Omega workflow: the night runner runs the fix step (from `gate_failed`) and then the publish step (from `fixed`), chosen by the bug's state in the ledger, in the bug's Tirion session. Round `r` records its Tirion launches as `fix-<r>`, pushes as `push-<r>`, and must change something since the commit the gate failed on.
+
+**Why:** The bug's workflow has finished by the time a gate fails, and Omega's checkpoint holds the first round's step outputs. Deciding by state is safe to run twice, like every step.
+
+**Gave up:** Omega checkpoints for gate rounds; a crash mid-round re-runs that round's step, which is safe.
+
+## D33. The gate is read only for an analysis of the PR's head (20 Dec 2026)
+
+**Decision:** The Gatekeeper waits up to 40 minutes after a push for the `hindsight-ci` run on the head commit. A failed run becomes findings (the failed job's name and the last 80 lines of its log). After CI passes, it polls `api/project_pull_requests/list` for up to 15 minutes until the PR's analysis is of the head: the same commit, or dated after the passing CI run started, since a `pull_request` run analyses GitHub's merge commit. Only then does it read `api/qualitygates/project_status`: `OK` goes to `gate_passed`, one journaled comment, then `ready_for_review`; `ERROR` goes to `gate_failed` with the failed conditions, the new issues and the new-code coverage. An API error waits for the next pass until both time limits are over.
+
+**Why:** Reading the gate before the new analysis lands would report the previous round's result.
+
+**Gave up:** A faster pass that trusts whatever gate status is there.
+
+## D34. No SonarQube MCP in Tirion for now (20 Dec 2026)
+
+**Decision:** The Tirion runner does not pass `SONARQUBE_TOKEN`: the user-level Tirion settings on the crew's machine have no `sonarqube_ci` MCP server yet. The gate findings in the fix prompt are what Tirion gets. Tirion's environment stays `HOME`, `PATH` and `LANG`.
+
+**Why:** Task 04 asked for it only if it was cheap, and it is not wired on this machine; findings in the prompt are enough to act on.
+
+**Gave up:** Tirion looking up rule descriptions and more issue detail itself.
+
+## D35. The Locator reads the culprit from bisect refs, and runs git in a controlled environment (20 Dec 2026)
+
+**Decision:** After `git bisect run`, the culprit is `refs/bisect/bad`, and only when it is the one commit left that no `refs/bisect/good-*` reaches (`git rev-list bad --not <goods>` lists exactly one commit). The exit code and stdout of `git bisect run` only go into the reason when nothing is located. The Locator's git calls get `gitEnv()`: no secrets, no inherited `GIT_*` variables, `GIT_CONFIG_NOSYSTEM=1`, plus an explicit `-c user.name/-c user.email`. The bisect script is run as `sh <script>`.
+
+**Why:** The Locator test passed locally (git 2.43) and failed in GitHub Actions with `located: false`. Parsing `<sha> is the first bad commit` from human-readable output, and trusting the exit code, depend on the git version; the other machine-dependent inputs (inherited `GIT_DIR` from a hook, system config, a missing identity, a `noexec` mount) are removed at the same time.
+
+**Gave up:** Parsing `git bisect run` output, which is cheaper but not stable across git versions.
+
 ---
 
 ## Open decisions

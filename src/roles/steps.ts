@@ -1,20 +1,38 @@
 import type { JsonObject } from "@future-agi/omega-core";
-import { getNight, listTirionRuns, recordTirionRun } from "../ledger/index.js";
+import { MAX_GATE_ROUNDS } from "../bug/states.js";
+import type { GitHub } from "../github/api.js";
+import { scrubUpstreamMentions, upstreamIssueNumber } from "../github/mentions.js";
+import {
+  getBug,
+  getNight,
+  getNote,
+  listTirionRuns,
+  recordTirionRun,
+  setNote,
+  setPrNumber,
+  type Baseline,
+  type Bug,
+} from "../ledger/index.js";
 import type { StepContext, StepFn, StepFns, StepResult } from "../omega/bug-workflow.js";
 import type { TargetConfig } from "../target/config.js";
 import type { TargetEnv } from "../target/env.js";
-import { exec as realExec, type Exec } from "../target/exec.js";
-import { ensureWorktree, type Clone } from "../target/git.js";
+import { exec as realExec, tail, type Exec } from "../target/exec.js";
+import { bugBranch, changedFiles, commitPaths, ensureWorktree, git, type Clone } from "../target/git.js";
 import { writeHsTest } from "../target/hs-test.js";
+import { isNode } from "../target/junit.js";
 import { runTests as realRunTests } from "../target/run-tests.js";
 import { buildPrompt, schemaPath, type PromptName, type SchemaName } from "../tirion/prompts.js";
 import { INCOMPLETE, runTirion as realRunTirion, type TirionAnswer, type TirionRunOptions } from "../tirion/runner.js";
-import { reproTestPath, verifyReproduction, type Reproduction, type Verdict } from "./verifier.js";
-
-export const NOT_BUILT = "not built yet (task 04)";
+import { checkFix as realCheckFix, FIX_DIR, runFixer, type FixAnswer, type FixCheckInput } from "./fixer.js";
+import { locate as realLocate, type LocateInput, type LocateResult } from "./locator.js";
+import { openPullRequest, prText, pushBranch } from "./publisher.js";
+import { reproTestPath, VERIFY_TEST_MS, verifyReproduction, type Reproduction, type Verdict } from "./verifier.js";
 
 /** Tirion's `--timeout` per step, in seconds. */
-export const TIRION_TIMEOUT_SEC = { triage: 600, reproduce: 1200, verify: 900 } as const;
+export const TIRION_TIMEOUT_SEC = { triage: 600, reproduce: 1200, verify: 900, fix: 2400 } as const;
+
+/** How much of the culprit's diff goes into the fix prompt. */
+export const CULPRIT_DIFF_LINES = 300;
 
 export interface TriageVerdict {
   kind: "bug" | "not_bug" | "needs_info" | "out_of_scope" | "suspicious";
@@ -27,12 +45,22 @@ export interface RealStepDeps {
   config: TargetConfig;
   clone: Clone;
   env: TargetEnv;
+  /** The full suite at the night's base; the Fixer's checks compare against it. */
+  baseline: Baseline;
+  /** The fork and a token that may push and open PRs; the publish step needs it. */
+  github?: GitHub;
   worktreesRoot?: string;
   exec?: Exec;
   runTirion?: <T>(options: TirionRunOptions) => Promise<TirionAnswer<T>>;
   runTests?: typeof realRunTests;
   /** Replaces the Verifier's test run; for tests. */
   check?: (repro: Reproduction) => Promise<Verdict>;
+  /** Replace the Locator, the Fixer's checks and the push; for tests. */
+  locate?: (input: LocateInput) => Promise<LocateResult>;
+  checkFix?: (input: FixCheckInput) => Promise<Verdict>;
+  push?: typeof pushBranch;
+  /** The claim lease for push and open-PR effects. */
+  claimLeaseMs?: number;
 }
 
 /** The bug's Tirion session; triage gets its own, so the Reproducer starts clean. */
@@ -41,12 +69,24 @@ export const sessionFor = (nightId: string, bugId: string, step?: "triage") =>
 
 const formatUsd = (micros: number) => `$${(micros / 1_000_000).toFixed(4)}`;
 
-/** The real work-lane steps: Tirion triages and reproduces, plain code verifies. */
+type TirionStep = keyof typeof TIRION_TIMEOUT_SEC;
+
+interface Ask {
+  /** Which timeout and session: triage has its own session; the others share the bug's. */
+  kind: TirionStep;
+  /** The name the launch is recorded under in `tirion_runs`, such as `fix-2`. */
+  recordAs: string;
+  prompt: PromptName;
+  schema: SchemaName;
+}
+
+/** The real work-lane steps: Tirion triages, reproduces and fixes; plain code verifies, locates and publishes. */
 export function realSteps(deps: RealStepDeps): StepFns {
   const exec = deps.exec ?? realExec;
   const tirion = deps.runTirion ?? realRunTirion;
+  const runTests = deps.runTests ?? realRunTests;
 
-  async function prepare(context: StepContext): Promise<{ worktree: string; base: string }> {
+  async function prepare(context: StepContext): Promise<{ worktree: string; base: string; bug: Bug }> {
     const night = getNight(context.ledger, context.nightId);
     if (night === undefined) {
       throw new Error(`night ${context.nightId} is not in the ledger`);
@@ -56,33 +96,26 @@ export function realSteps(deps: RealStepDeps): StepFns {
       exec,
     });
     await writeHsTest(worktree, deps.env.python, exec);
-    return { worktree, base: night.baseSha };
+    return { worktree, base: night.baseSha, bug: getBug(context.ledger, context.nightId, context.bug.id) as Bug };
   }
 
-  async function ask<T>(
-    context: StepContext,
-    worktree: string,
-    step: keyof typeof TIRION_TIMEOUT_SEC,
-    prompt: PromptName,
-    schema: SchemaName,
-    values: Record<string, string>,
-  ): Promise<T> {
+  async function ask<T>(context: StepContext, worktree: string, how: Ask, values: Record<string, string>): Promise<T> {
     const { bug, nightId, ledger, log } = context;
-    const sessionId = sessionFor(nightId, bug.id, step === "triage" ? "triage" : undefined);
+    const sessionId = sessionFor(nightId, bug.id, how.kind === "triage" ? "triage" : undefined);
     const result = await tirion<T>({
       cwd: worktree,
       sessionId,
-      prompt: buildPrompt(prompt, { project: deps.config.upstream, ...values }),
-      schemaPath: schemaPath(schema),
-      timeoutSec: TIRION_TIMEOUT_SEC[step],
-      // A reproduction is checked by the Verifier running it, so an `incomplete` run's valid answer
-      // is safe to use (D27). A triage verdict is not checked by code, so it is never taken that way.
-      acceptIncomplete: step !== "triage",
+      prompt: buildPrompt(how.prompt, { project: deps.config.upstream, ...values }),
+      schemaPath: schemaPath(how.schema),
+      timeoutSec: TIRION_TIMEOUT_SEC[how.kind],
+      // A reproduction or a fix is checked by our code running the tests, so an `incomplete` run's
+      // valid answer is safe to use (D27). A triage verdict is not checked by code, so never for triage.
+      acceptIncomplete: how.kind !== "triage",
       log: (message) => log(message, bug.id),
       onLaunch: (launch) => {
         recordTirionRun(ledger, nightId, {
           bugId: bug.id,
-          step,
+          step: how.recordAs,
           sessionId,
           exitCode: launch.exitCode,
           exitClassification: launch.exitClassification,
@@ -90,7 +123,7 @@ export function realSteps(deps: RealStepDeps): StepFns {
           permissionDecisions: launch.permissionDecisions,
         });
         log(
-          `tirion ${step} session ${sessionId}: ${launch.exitClassification}, ` +
+          `tirion ${how.recordAs} session ${sessionId}: ${launch.exitClassification}, ` +
             `${launch.permissionDecisions} permission decision(s), est. ${formatUsd(launch.costUsdMicros)}`,
           bug.id,
         );
@@ -99,26 +132,37 @@ export function realSteps(deps: RealStepDeps): StepFns {
     return result.answer;
   }
 
+  // Launches of one recorded step whose answer may have been used: they ended well, or `incomplete` (D27).
+  const triesUsed = (context: StepContext, recordAs: string) =>
+    listTirionRuns(context.ledger, context.nightId, context.bug.id).filter(
+      (run) => run.step === recordAs && (run.exitCode === 0 || run.exitClassification === INCOMPLETE),
+    ).length;
+
   const report = (context: StepContext) => ({
     title: context.bug.title,
     body: context.bug.body ?? "",
     url: context.bug.url ?? "",
   });
 
+  // The verified reproduction: kept in the ledger by the verify step; older nights passed it along only.
+  const reproOf = (context: StepContext) =>
+    getNote<Reproduction>(context.ledger, context.nightId, context.bug.id, "repro") ?? (context.previous.repro as Reproduction | undefined);
+
   const triage: StepFn = async (context) => {
     const { worktree } = await prepare(context);
-    const verdict = await ask<TriageVerdict>(context, worktree, "triage", "triage", "triage", report(context));
+    const verdict = await ask<TriageVerdict>(context, worktree, { kind: "triage", recordAs: "triage", prompt: "triage", schema: "triage" }, report(context));
     if (verdict.kind !== "bug") {
       const question = verdict.question?.trim() ? ` (ask: ${verdict.question.trim()})` : "";
       return { stop: `triage: ${verdict.kind}: ${verdict.reason}${question}` };
     }
+    setNote(context.ledger, context.nightId, context.bug.id, "triage", verdict);
     return { data: { triage: { ...verdict } } };
   };
 
   const reproduce: StepFn = async (context) => {
     const { worktree } = await prepare(context);
     const testPath = reproTestPath(deps.config, context.bug.id);
-    const repro = await ask<Reproduction>(context, worktree, "reproduce", "reproduce", "reproduce", {
+    const repro = await ask<Reproduction>(context, worktree, { kind: "reproduce", recordAs: "reproduce", prompt: "reproduce", schema: "reproduce" }, {
       ...report(context),
       testPath,
     });
@@ -132,11 +176,7 @@ export function realSteps(deps: RealStepDeps): StepFns {
     }
     const { worktree, base } = await prepare(context);
     const expectedPath = reproTestPath(deps.config, context.bug.id);
-    // Retries already spent survive a restart: each is a `verify` launch in the ledger that ended
-    // successfully, or as `incomplete`, whose answer may have been used (D27).
-    const retriesUsed = listTirionRuns(context.ledger, context.nightId, context.bug.id).filter(
-      (run) => run.step === "verify" && (run.exitCode === 0 || run.exitClassification === INCOMPLETE),
-    ).length;
+    // Retries already spent survive a restart (D23, D27).
     const outcome = await verifyReproduction({
       ledger: context.ledger,
       nightId: context.nightId,
@@ -145,13 +185,13 @@ export function realSteps(deps: RealStepDeps): StepFns {
       base,
       expectedPath,
       first,
-      retriesUsed,
+      retriesUsed: triesUsed(context, "verify"),
       exec,
       runTests: deps.runTests,
       check: deps.check,
       log: (message) => context.log(message, context.bug.id),
       retry: (reason) =>
-        ask<Reproduction>(context, worktree, "verify", "retry", "reproduce", {
+        ask<Reproduction>(context, worktree, { kind: "verify", recordAs: "verify", prompt: "retry", schema: "reproduce" }, {
           reason,
           testPath: expectedPath,
           testId: first.testId,
@@ -160,6 +200,7 @@ export function realSteps(deps: RealStepDeps): StepFns {
     if (!outcome.accepted) {
       return { stop: `verify: ${outcome.reason}` };
     }
+    setNote(context.ledger, context.nightId, context.bug.id, "repro", outcome.repro);
     const data: JsonObject = {
       repro: { ...outcome.repro },
       testPath: expectedPath,
@@ -169,6 +210,167 @@ export function realSteps(deps: RealStepDeps): StepFns {
     return { data };
   };
 
-  const notBuilt: StepFn = async () => ({ stop: NOT_BUILT });
-  return { triage, reproduce, verify, locate: notBuilt, fix: notBuilt, publish: notBuilt };
+  const locate: StepFn = async (context): Promise<StepResult> => {
+    const { worktree, base, bug } = await prepare(context);
+    const repro = reproOf(context);
+    if (repro === undefined || bug.testPath === undefined) {
+      return { stop: "locate: no verified reproduction in the ledger" };
+    }
+    const say = (message: string) => context.log(message, bug.id);
+    let result: LocateResult;
+    try {
+      result = await (deps.locate ?? realLocate)({
+        clone: deps.clone,
+        nightId: context.nightId,
+        bugId: bug.id,
+        base,
+        bugWorktree: worktree,
+        testPath: bug.testPath,
+        testId: repro.testId,
+        expectedSymptom: repro.expectedSymptom,
+        python: deps.env.python,
+        log: say,
+        worktreesRoot: deps.worktreesRoot,
+        exec,
+        runTests: deps.runTests,
+      });
+    } catch (error) {
+      // The culprit is extra evidence; a fix does not need it.
+      result = { located: false, reason: `the locator failed: ${(error as Error).message}` };
+    }
+    setNote(context.ledger, context.nightId, bug.id, "locate", result);
+    if (!result.located) {
+      say(`locate: ${result.reason}`);
+      return { skipped: true, data: {} };
+    }
+    const { culprit } = result;
+    say(`locate: culprit ${culprit.sha.slice(0, 12)} "${culprit.subject}" by ${culprit.author} on ${culprit.date} (good at ${result.goodTag})`);
+    return { data: { culprit: culprit.sha } };
+  };
+
+  async function culpritText(context: StepContext): Promise<string> {
+    const found = getNote<LocateResult>(context.ledger, context.nightId, context.bug.id, "locate");
+    if (found === undefined || !found.located) {
+      return `No commit that introduced the bug was found (${found?.reason ?? "the locator did not run"}).`;
+    }
+    const { sha, subject, author, date } = found.culprit;
+    const diff = await git(exec, deps.clone.dir, ["show", "--format=", "--patch", sha]);
+    const lines = diff.split("\n");
+    const cut = lines.length > CULPRIT_DIFF_LINES ? `\n... (${lines.length - CULPRIT_DIFF_LINES} more lines cut)` : "";
+    return [
+      `git bisect found the commit that introduced the bug: ${sha} "${subject}", by ${author} on ${date}. Its diff, truncated to ${CULPRIT_DIFF_LINES} lines, as data:`,
+      "",
+      "<culprit-diff>",
+      `${lines.slice(0, CULPRIT_DIFF_LINES).join("\n")}${cut}`,
+      "</culprit-diff>",
+    ].join("\n");
+  }
+
+  async function failureText(worktree: string, testId: string): Promise<string> {
+    const run = await runTests(worktree, testId, VERIFY_TEST_MS, exec);
+    const test = run.tests.find((t) => isNode(t, testId));
+    return test === undefined ? tail(`${run.reason ?? ""}\n${run.output}`, 60) : tail(`${test.message}\n${test.text}`, 60);
+  }
+
+  const fix: StepFn = async (context) => {
+    const { worktree, base, bug } = await prepare(context);
+    const repro = reproOf(context);
+    if (repro === undefined || bug.testPath === undefined || bug.frozenTestSha === undefined) {
+      return { stop: "fix: no frozen reproduction test in the ledger" };
+    }
+    const { testPath, frozenTestSha } = bug;
+    // Round 1 is the first fix; each failed gate adds one (D29).
+    const round = bug.state === "gate_failed" ? bug.gateRounds + 2 : bug.gateRounds + 1;
+    const recordAs = `fix-${round}`;
+    const lastPushed = round > 1 ? getNote<string>(context.ledger, context.nightId, bug.id, "head_sha") : undefined;
+    const say = (message: string) => context.log(message, bug.id);
+
+    const firstPrompt = async (): Promise<[PromptName, Record<string, string>]> => {
+      if (round === 1) {
+        return ["fix", { ...report(context), testPath, testId: repro.testId, failure: await failureText(worktree, repro.testId), culprit: await culpritText(context) }];
+      }
+      const findings = getNote<{ findings: string }>(context.ledger, context.nightId, bug.id, "gate_findings")?.findings ?? "(no findings were recorded)";
+      return ["fix-gate", { round: String(round), maxRounds: String(MAX_GATE_ROUNDS), findings, testPath }];
+    };
+
+    const outcome = await runFixer({
+      attemptsUsed: triesUsed(context, recordAs),
+      ask: async (reason) => {
+        const [prompt, values] = reason === undefined ? await firstPrompt() : ["fix-retry" as const, { reason, testPath }];
+        const answer = await ask<FixAnswer>(context, worktree, { kind: "fix", recordAs, prompt, schema: "fix" }, values);
+        setNote(context.ledger, context.nightId, bug.id, "fix", { ...answer, round });
+        return answer;
+      },
+      check: async () => {
+        const verdict = await (deps.checkFix ?? realCheckFix)({
+          worktree,
+          base,
+          testPath,
+          testId: repro.testId,
+          frozenSha: frozenTestSha,
+          testDir: deps.config.testDir,
+          baseline: deps.baseline,
+          exec,
+          runTests: deps.runTests,
+        });
+        // A gate round must change something, or the same commit would be pushed and fail again.
+        if (verdict.ok && lastPushed !== undefined && (await changedFiles(worktree, lastPushed, exec)).length === 0) {
+          return { ok: false, reason: `nothing changed since commit ${lastPushed.slice(0, 12)}, the one the gate failed on` };
+        }
+        return verdict;
+      },
+      commit: () => {
+        const summary = getNote<FixAnswer>(context.ledger, context.nightId, bug.id, "fix")?.summary ?? "";
+        const message = `Hindsight fix for upstream issue ${upstreamIssueNumber(bug.id)} (round ${round})\n\n${scrubUpstreamMentions(summary)}`;
+        return commitPaths(worktree, [FIX_DIR], message, exec);
+      },
+      log: say,
+    });
+    if (!outcome.accepted) {
+      return { stop: `fix: ${outcome.reason}` };
+    }
+    return { data: { fixCommit: outcome.commit, round } };
+  };
+
+  const publish: StepFn = async (context) => {
+    if (deps.github === undefined) {
+      throw new Error("publish: no GitHub access; GITHUB_TOKEN must be set");
+    }
+    const github = deps.github;
+    const { worktree, bug } = await prepare(context);
+    const { ledger, nightId, journal } = context;
+    const round = bug.gateRounds + 1;
+    const taskId = `${nightId}/${bug.id}`;
+    const branch = bugBranch(nightId, bug.id);
+    const sha = await (deps.push ?? pushBranch)({ journal, taskId, round, worktree, branch, token: github.token, claimLeaseMs: deps.claimLeaseMs, exec });
+    setNote(ledger, nightId, bug.id, "head_sha", sha);
+    context.log(`pushed ${branch} at ${sha.slice(0, 12)} (push-${round})`, bug.id);
+
+    const located = getNote<LocateResult>(ledger, nightId, bug.id, "locate");
+    const text = prText({
+      bugId: bug.id,
+      bugTitle: bug.title,
+      triageReason: getNote<TriageVerdict>(ledger, nightId, bug.id, "triage")?.reason,
+      testPath: bug.testPath ?? "",
+      testId: reproOf(context)?.testId ?? "",
+      ...(located?.located === true
+        ? { culprit: located.culprit }
+        : { locateReason: located?.reason ?? "the locator did not run" }),
+      fixSummary: getNote<FixAnswer>(ledger, nightId, bug.id, "fix")?.summary ?? "",
+    });
+    const pr = await openPullRequest({
+      journal,
+      taskId,
+      github,
+      branch,
+      base: deps.config.defaultBranch,
+      ...text,
+      claimLeaseMs: deps.claimLeaseMs,
+    });
+    setPrNumber(ledger, nightId, bug.id, pr.number);
+    context.log(`${pr.created ? "opened" : "found the open"} PR #${pr.number} on ${github.repo}`, bug.id);
+    return { data: { pr: pr.number, headSha: sha } };
+  };
+
+  return { triage, reproduce, verify, locate, fix, publish };
 }

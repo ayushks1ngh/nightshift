@@ -12,6 +12,9 @@ export const DEFAULT_JOURNAL_PATH = ".omega/journal.sqlite";
 
 export type Journal = OmegaDurableTaskJournalStore;
 
+/** Omega's claim lease when an effect sets none. */
+export const OMEGA_DEFAULT_CLAIM_LEASE_MS = 10 * 60_000;
+
 export interface EffectContext {
   /**
    * `<taskId>/<stepId>`: the same on every attempt, including retries after a failure. Pass it to the
@@ -36,6 +39,24 @@ export interface EffectResult {
   /** True when the result came from the journal and the handler did not run. */
   replayed: boolean;
 }
+
+/**
+ * An earlier attempt's claim on the effect is still held (the crew died mid-effect): the effect did
+ * not run and may run after `until`. The caller should defer, not give up (D18).
+ */
+export class EffectClaimedError extends Error {
+  constructor(
+    message: string,
+    /** When the claim lease ends, as an ISO time. */
+    readonly until: string,
+  ) {
+    super(message);
+    this.name = "EffectClaimedError";
+  }
+}
+
+// Omega's refusal: "Step <id> is claimed by another driver until <ISO time>; it was not executed. ..."
+const CLAIMED = /is claimed by another driver(?: until (\S+?))?;/;
 
 export async function openJournal(path: string = DEFAULT_JOURNAL_PATH): Promise<SqliteOmegaDurableTaskJournalStore> {
   mkdirSync(dirname(path), { recursive: true });
@@ -67,7 +88,13 @@ export async function runEffectOnce(journal: Journal, effect: Effect): Promise<E
   const step = receipt.steps[0];
   if (receipt.status !== "succeeded" || step === undefined || step.status !== "succeeded") {
     const why = step?.error ?? receipt.summary;
-    throw new Error(`effect ${effect.stepId} of ${effect.taskId} failed: ${why}`);
+    const message = `effect ${effect.stepId} of ${effect.taskId} failed: ${why}`;
+    const claimed = CLAIMED.exec(why);
+    if (claimed !== null) {
+      const lease = effect.claimLeaseMs ?? OMEGA_DEFAULT_CLAIM_LEASE_MS;
+      throw new EffectClaimedError(message, claimed[1] ?? new Date(Date.now() + lease).toISOString());
+    }
+    throw new Error(message);
   }
   return { result: step.result ?? null, replayed: step.replayed };
 }

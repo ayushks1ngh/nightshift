@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { exec as realExec, tail, type Exec } from "./exec.js";
+import { exec as realExec, tail, withoutSecrets, type Exec } from "./exec.js";
 import { HS_TEST } from "./hs-test.js";
 import { parseJunit, type TestCase } from "./junit.js";
 
@@ -56,6 +56,7 @@ export async function runTests(
     const result = await exec(join(worktree, HS_TEST), [...selectors, "-p", "no:cacheprovider", `--junitxml=${xmlPath}`], {
       cwd: worktree,
       timeoutMs,
+      env: withoutSecrets(),
     });
     const durationMs = Date.now() - started;
     const output = tail(`${result.stdout}\n${result.stderr}`, 30);

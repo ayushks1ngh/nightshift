@@ -6,8 +6,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { closeLedger, currentNight, getBug, loadCheckpoint, openLedger } from "../src/ledger/index.js";
 import type { BugState } from "../src/bug/states.js";
 import { nightLogPath } from "../src/run-log.js";
+import { openJournal } from "../src/omega/effects.js";
 import {
   FIXTURE_TARGET,
+  loadApi,
   paths,
   runFixtureNight,
   type EffectLine,
@@ -51,9 +53,9 @@ function startChild(options: FixtureOptions): Started {
   return { child: proc, exited, stderr: () => stderr };
 }
 
-async function waitFor(what: string, check: () => boolean, started: Started): Promise<void> {
+async function waitFor(what: string, check: () => boolean | Promise<boolean>, started: Started): Promise<void> {
   const deadline = Date.now() + WAIT_MS;
-  while (!check()) {
+  while (!(await check())) {
     if (started.child.exitCode !== null) {
       throw new Error(`the fixture exited (${started.child.exitCode}) before ${what}:\n${started.stderr()}`);
     }
@@ -115,6 +117,25 @@ function checkpointed(bugId: string, step: string): boolean {
   }
 }
 
+/** Whether the journal holds a started (claimed, unfinished) `open-pr` step for `bugId`. */
+async function openPrClaimed(bugId: string): Promise<boolean> {
+  if (!existsSync(paths(temp.dir).journal) || !existsSync(paths(temp.dir).ledger)) {
+    return false;
+  }
+  const ledger = openLedger(paths(temp.dir).ledger);
+  const night = currentNight(ledger, FIXTURE_TARGET);
+  closeLedger(ledger);
+  if (night === undefined) {
+    return false;
+  }
+  const journal = await openJournal(paths(temp.dir).journal);
+  try {
+    return (await journal.list({ taskId: `${night.id}/${bugId}`, stepId: "open-pr", status: "started" })).length > 0;
+  } finally {
+    journal.close();
+  }
+}
+
 async function killChild(started: Started): Promise<void> {
   started.child.kill("SIGKILL");
   expect(await withTimeout(started.exited, "the fixture to die")).toBe("SIGKILL");
@@ -168,6 +189,38 @@ describe("pull the plug", () => {
       expect(summary.states).toEqual(ALL_PR_OPEN);
       expect(count("bug-1", "step", "publish")).toBe(2);
       expect(count("bug-1", "effect", "open-pr")).toBe(1);
+    },
+    TEST_MS,
+  );
+
+  it.each(["before", "after"] as const)(
+    "opens exactly one PR when killed during open-pr (%s GitHub made the PR) and run again",
+    async (when) => {
+      const started = startChild({ dir: temp.dir, hangInOpenPr: { bug: "bug-2", when } });
+      await waitFor(
+        "bug-2 to be inside open-pr",
+        async () => stateOf("bug-2") === "fixed" && (await openPrClaimed("bug-2")),
+        started,
+      );
+      await killChild(started);
+      const before = loadApi(temp.dir).pulls.filter((p) => p.head.endsWith("/bug-2")).length;
+      expect(before).toBe(when === "after" ? 1 : 0);
+
+      const summary = await runFixtureNight({ dir: temp.dir });
+
+      expect(summary.states).toEqual(ALL_PR_OPEN);
+      const pulls = loadApi(temp.dir).pulls;
+      for (const bug of ["bug-1", "bug-2", "bug-3"]) {
+        expect(pulls.filter((p) => p.head.endsWith(`/${bug}`)), `${bug} PRs`).toHaveLength(1);
+      }
+      // The killed run, then (before) a deferred try while the dead claim was held, then the one that worked.
+      expect(count("bug-2", "step", "publish")).toBe(when === "before" ? 3 : 2);
+      const log = readFileSync(nightLogPath(summary.nightId, paths(temp.dir).runs), "utf8");
+      if (when === "before") {
+        // The dead attempt's claim was still held: the bug waited, not stopped, and was retried.
+        expect(log).toMatch(/\[bug-2\] deferred until \S+, staying fixed/);
+        expect(log).toContain("[bug-2] retrying after a deferral");
+      }
     },
     TEST_MS,
   );

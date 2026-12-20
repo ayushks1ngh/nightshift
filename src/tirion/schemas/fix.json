@@ -1,0 +1,13 @@
+{
+  "type": "object",
+  "properties": {
+    "summary": { "type": "string", "description": "Two to four sentences: what caused the bug and what the change does." },
+    "filesChanged": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "The files you changed, relative to the repository root."
+    }
+  },
+  "required": ["summary", "filesChanged"],
+  "additionalProperties": false
+}

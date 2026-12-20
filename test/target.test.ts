@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { getTarget, knownTargets, repoName, type TargetConfig } from "../src/target/config.js";
 import { ENV_MARKER, envDir, ensureEnv, installCommands } from "../src/target/env.js";
-import { exec, execOk, onPath, tail, type Exec } from "../src/target/exec.js";
-import { baseCommit, bugBranch, changedFiles, commitFile, ensureClone, ensureWorktree, type Clone } from "../src/target/git.js";
+import { exec, execOk, onPath, tail, withoutSecrets, type Exec } from "../src/target/exec.js";
+import { baseCommit, bugBranch, changedFiles, commitFile, ensureClone, ensureWorktree, gitEnv, type Clone } from "../src/target/git.js";
 import { hsExpectFailScript, hsTestScript, writeHsTest } from "../src/target/hs-test.js";
 import { git as run, makeRepo, tempDir } from "./helpers.js";
 
@@ -34,6 +34,22 @@ describe("target config", () => {
   it("names the repository", () => {
     expect(repoName("psf/black")).toBe("black");
     expect(repoName("black")).toBe("black");
+  });
+});
+
+describe("withoutSecrets", () => {
+  it("drops tokens, keys and passwords from the target's environment", () => {
+    expect(
+      withoutSecrets({ PATH: "/bin", HOME: "/h", GITHUB_TOKEN: "g", SONAR_TOKEN: "s", OPENAI_API_KEY: "k", DB_PASSWORD: "p", KEYBOARD: "us" }),
+    ).toEqual({ PATH: "/bin", HOME: "/h", KEYBOARD: "us" });
+  });
+
+  it("gives git no secrets, no inherited GIT_* variables and no system config", () => {
+    expect(gitEnv({ PATH: "/bin", GIT_DIR: "/elsewhere/.git", GIT_INDEX_FILE: "i", GITHUB_TOKEN: "g", GITHUB_ACTIONS: "true" })).toEqual({
+      PATH: "/bin",
+      GITHUB_ACTIONS: "true",
+      GIT_CONFIG_NOSYSTEM: "1",
+    });
   });
 });
 
@@ -165,7 +181,7 @@ describe("clone, worktrees and commits", () => {
     const fakePython = join(temp.dir, "python");
     writeFileSync(
       fakePython,
-      '#!/bin/sh\nshift 2\nexec python3 -c "import black, sys; print(black.WHERE, black.__file__, sys.argv[1:])" "$@"\n',
+      '#!/bin/sh\nshift 2\nexec python3 -c "import black, os, sys; print(black.WHERE, black.__file__, sys.argv[1:]); print(\'cache\', os.environ[\'BLACK_CACHE_DIR\'] == os.environ[\'XDG_CACHE_HOME\'], os.path.isdir(os.environ[\'BLACK_CACHE_DIR\']))" "$@"\n',
       { mode: 0o755 },
     );
     const script = await writeHsTest(path, fakePython);
@@ -178,6 +194,8 @@ describe("clone, worktrees and commits", () => {
     expect(await changedFiles(path, base)).toEqual(["src/black/__init__.py"]);
     const result = await exec(script, ["tests/x.py"], { cwd: path, timeoutMs: 10_000, env: { PATH: process.env.PATH } });
     expect(result.stdout).toContain(`worktree ${join(path, "src", "black", "__init__.py")} ['tests/x.py']`);
+    // Each run gets its own black cache dir, removed afterwards.
+    expect(result.stdout).toContain("cache True True");
   });
 });
 
@@ -240,8 +258,14 @@ describe("hsTestScript", () => {
         "# Written by Hindsight for this worktree; never committed.",
         "PYTHONPATH='/w/it'\\''s/src'${PYTHONPATH:+:$PYTHONPATH}",
         "PYTHONDONTWRITEBYTECODE=1",
-        "export PYTHONPATH PYTHONDONTWRITEBYTECODE",
-        "exec '/env/bin/python' -m pytest \"$@\"",
+        'cache=$(mktemp -d "${TMPDIR:-/tmp}/hs-cache-XXXXXX") || exit 3',
+        'BLACK_CACHE_DIR="$cache"',
+        'XDG_CACHE_HOME="$cache"',
+        "export PYTHONPATH PYTHONDONTWRITEBYTECODE BLACK_CACHE_DIR XDG_CACHE_HOME",
+        "'/env/bin/python' -m pytest \"$@\"",
+        "status=$?",
+        'rm -rf "$cache"',
+        'exit "$status"',
         "",
       ].join("\n"),
     );

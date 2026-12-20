@@ -11,7 +11,9 @@ const quote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
 /**
  * The `hs-test` script for a worktree. It runs the environment's pytest with the worktree's `src`
  * first on `PYTHONPATH`, so the worktree's code is tested, not the clone the editable install points
- * at. No bytecode is written, so a test run leaves the worktree as it was.
+ * at. No bytecode is written, so a test run leaves the worktree as it was. Black's cache
+ * (`BLACK_CACHE_DIR`, `XDG_CACHE_HOME`) goes to a temp dir of its own per run, so a cache written by
+ * one commit's code is never read by another's (bisect depends on it).
  */
 export function hsTestScript(worktree: string, python: string): string {
   return [
@@ -19,8 +21,14 @@ export function hsTestScript(worktree: string, python: string): string {
     "# Written by Hindsight for this worktree; never committed.",
     `PYTHONPATH=${quote(join(worktree, "src"))}\${PYTHONPATH:+:$PYTHONPATH}`,
     "PYTHONDONTWRITEBYTECODE=1",
-    "export PYTHONPATH PYTHONDONTWRITEBYTECODE",
-    `exec ${quote(python)} -m pytest "$@"`,
+    'cache=$(mktemp -d "${TMPDIR:-/tmp}/hs-cache-XXXXXX") || exit 3',
+    'BLACK_CACHE_DIR="$cache"',
+    'XDG_CACHE_HOME="$cache"',
+    "export PYTHONPATH PYTHONDONTWRITEBYTECODE BLACK_CACHE_DIR XDG_CACHE_HOME",
+    `${quote(python)} -m pytest "$@"`,
+    "status=$?",
+    'rm -rf "$cache"',
+    'exit "$status"',
     "",
   ].join("\n");
 }

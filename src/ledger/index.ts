@@ -10,18 +10,21 @@ export {
   type NightStatus,
 } from "./nights.js";
 export {
+  deferBug,
   enqueueBugs,
   freezeTest,
   getBug,
   listBugs,
   listEvents,
   moveBug,
+  setPrNumber,
   unfinishedBugs,
   type Bug,
   type BugEvent,
   type BugInput,
 } from "./bugs.js";
 export { loadCheckpoint, saveCheckpoint } from "./checkpoints.js";
+export { getBaseline, getNote, saveBaseline, setNote, type Baseline, type NoteKey } from "./notes.js";
 export {
   bugCostMicros,
   listTirionRuns,
