@@ -26,18 +26,71 @@ export interface QuotaFacts {
   kind?: string;
 }
 
-/** `resets in 3h 44m` (or `2h`, `15m`, `45s`) as milliseconds; undefined when the text has none. */
+const PHRASE = "resets in";
+
+/**
+ * `resets in 3h 44m` (or `2h`, `15m`, `45s`) as milliseconds; undefined when the text has none.
+ * The first `resets in` followed by whitespace and at least one `<digits> <unit>` wins. Scanned by
+ * hand rather than with a repeated-group regex, which backtracks super-linearly on long input.
+ */
 export function parseResetsIn(text: string): number | undefined {
-  const match = /resets in\s+((?:\d+\s*[hms]\s*)+)/i.exec(text);
-  if (match === null) {
+  const phrase = /resets in/gi;
+  for (let found = phrase.exec(text); found !== null; found = phrase.exec(text)) {
+    const ms = durationAt(text, found.index + PHRASE.length);
+    if (ms !== undefined) {
+      return ms;
+    }
+  }
+  return undefined;
+}
+
+/** The duration starting with whitespace at `start`, such as ` 3h 44m`; undefined when there is none. */
+function durationAt(text: string, start: number): number | undefined {
+  let i = skipSpace(text, start);
+  if (i === start) {
     return undefined;
   }
-  const unit = { h: 3_600_000, m: 60_000, s: 1000 } as const;
-  let ms = 0;
-  for (const [, n, u] of (match[1] as string).matchAll(/(\d+)\s*([hms])/gi)) {
-    ms += Number(n) * unit[(u as string).toLowerCase() as keyof typeof unit];
+  let ms: number | undefined;
+  for (;;) {
+    const digitsEnd = skipDigits(text, i);
+    const unitAt = skipSpace(text, digitsEnd);
+    const unit = unitMs(text.charAt(unitAt));
+    if (digitsEnd === i || unit === undefined) {
+      return ms;
+    }
+    ms = (ms ?? 0) + Number(text.slice(i, digitsEnd)) * unit;
+    i = skipSpace(text, unitAt + 1);
   }
-  return ms;
+}
+
+function skipSpace(text: string, i: number): number {
+  while (i < text.length && /\s/.test(text.charAt(i))) {
+    i++;
+  }
+  return i;
+}
+
+function skipDigits(text: string, i: number): number {
+  while (i < text.length && text.charAt(i) >= "0" && text.charAt(i) <= "9") {
+    i++;
+  }
+  return i;
+}
+
+function unitMs(ch: string): number | undefined {
+  switch (ch) {
+    case "h":
+    case "H":
+      return 3_600_000;
+    case "m":
+    case "M":
+      return 60_000;
+    case "s":
+    case "S":
+      return 1000;
+    default:
+      return undefined;
+  }
 }
 
 /**

@@ -389,6 +389,27 @@ describe("the model quota", () => {
     expect(quotaError("s", undefined, undefined, now)).toBeUndefined();
   });
 
+  it("parses `resets in` edge cases the same way the old regex did", () => {
+    expect(parseResetsIn("RESETS IN 2H 5S")).toBe(7_205_000);
+    expect(parseResetsIn("resets in\t1 h\n2 m 3s")).toBe(3_723_000);
+    expect(parseResetsIn("resets in 3h44m")).toBe(13_440_000);
+    expect(parseResetsIn("resets in 0m")).toBe(0);
+    expect(parseResetsIn("resets in 3h 44 (soon)")).toBe(10_800_000);
+    expect(parseResetsIn("resets in 3hm")).toBe(10_800_000);
+    expect(parseResetsIn("resets in soon; resets in 45s")).toBe(45_000);
+    expect(parseResetsIn("resets in3h")).toBeUndefined();
+    expect(parseResetsIn("resets  in 3h")).toBeUndefined();
+    expect(parseResetsIn("resets in 12 3h")).toBeUndefined();
+    expect(parseResetsIn("resets in h")).toBeUndefined();
+    expect(parseResetsIn("resets in 5d")).toBeUndefined();
+  });
+
+  it("parses a long `resets in` digit run quickly", () => {
+    const started = Date.now();
+    expect(parseResetsIn(`resets in ${"1".repeat(100_000)}`)).toBeUndefined();
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
   it("reads claude_limit only when it has a numeric reset time", () => {
     const parse = (limit: unknown) => parseTirionResult(JSON.stringify({ claude_limit: limit }), COLOR).quota;
     expect(parse({ resets_at_ms: RESET_MS })).toEqual({ resetsAtMs: RESET_MS });
