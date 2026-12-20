@@ -36,7 +36,7 @@ export interface RecordingSteps {
  * something for that step and bug.
  */
 export function recordingSteps(
-  override: (name: StepName, bugId: string) => StepResult | Promise<StepResult> | undefined = () => undefined,
+  override: (name: StepName, bugId: string) => StepResult | Promise<StepResult | undefined> | undefined = () => undefined,
 ): RecordingSteps {
   const calls: string[] = [];
   const entries = STEP_NAMES.map((name): [StepName, StepFn] => [

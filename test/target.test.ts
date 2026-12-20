@@ -21,9 +21,24 @@ describe("target config", () => {
       bugLabels: ["T: bug"],
       sonarProjectKey: "ayushks1ngh_black",
       python: "python3.12",
+      sourceDir: "src",
       testDir: "tests",
       reproDir: "tests/hindsight",
     });
+  });
+
+  it("states black's stability policy and how to tell its preview tests", () => {
+    expect(BLACK.projectRules).toContain("stable style changes only once a year");
+    expect(BLACK.projectRules).toContain("`Preview` feature in `src/black/mode.py`");
+    expect(BLACK.projectRules).toContain("a crash, output that is not valid Python or whose AST differs");
+    expect(BLACK.projectRules).toContain("is `not_bug`, unless it is one of the exceptions");
+    const preview = BLACK.preview as NonNullable<TargetConfig["preview"]>;
+    for (const text of ["# flags: --preview\n", "black.Mode(preview=True)", "Mode(enabled_features={Preview.hug_parens})", "# flags: --unstable"]) {
+      expect(preview.testText.test(text)).toBe(true);
+    }
+    expect(preview.testText.test("black.format_str(src, mode=black.Mode())")).toBe(false);
+    expect(preview.testId.test("tests.test_format::test_simple_format[preview_long_strings]")).toBe(true);
+    expect(preview.testId.test("tests.test_format::test_simple_format[comments]")).toBe(false);
   });
 
   it("refuses an unknown target clearly", () => {

@@ -7,6 +7,7 @@ import { fencedInstruction, lastJsonBlock, parseFencedAnswer, repairPrompt, type
 import { countPermissions, parseTirionResult } from "../src/tirion/result.js";
 import { runTirion, tirionArgs, tirionEnv, type TirionRunOptions } from "../src/tirion/runner.js";
 import { checkSchema, type Schema } from "../src/tirion/schema-check.js";
+import { parseResetsIn, QuotaExhaustedError, quotaError, UNKNOWN_RESET_WAIT_MS } from "../src/tirion/quota.js";
 import type { TirionResultFile } from "../src/tirion/result.js";
 import { tempDir } from "./helpers.js";
 
@@ -345,5 +346,74 @@ describe("leftover tirion processes", () => {
     expect(result.map((p) => p.pid)).toEqual([101]);
     expect(killed).toEqual([101]);
     expect(log).toEqual(["killed leftover tirion 101 of session hs-1", "could not kill leftover tirion 103: EPERM"]);
+  });
+});
+
+describe("the model quota", () => {
+  const RESET_MS = 1797798600000;
+
+  it("throws QuotaExhaustedError with claude_limit's reset time, after recording the launch", async () => {
+    const options = fencedOrNative("quota", { resetsAtMs: RESET_MS });
+    const error = await runTirion(options).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(QuotaExhaustedError);
+    expect((error as QuotaExhaustedError).resetsAt.toISOString()).toBe("2026-12-20T20:30:00.000Z");
+    expect((error as QuotaExhaustedError).limitKind).toBe("five_hour");
+    expect((error as Error).message).toContain("tirion session hs-night-black-1 hit the model quota");
+    expect(launches).toHaveLength(1);
+    expect(launches[0]?.quota).toEqual({ resetsAtMs: RESET_MS, kind: "five_hour" });
+    expect(logs.join("\n")).toContain("resets at 2026-12-20T20:30:00.000Z");
+  });
+
+  it("falls back to `resets in` counted from the clock when there is no claude_limit", async () => {
+    const options = { ...fencedOrNative("quota"), now: () => new Date("2026-12-20T22:16:00.000Z") };
+    const error = (await runTirion(options).catch((e: unknown) => e)) as QuotaExhaustedError;
+    expect(error).toBeInstanceOf(QuotaExhaustedError);
+    expect(error.resetsAt.toISOString()).toBe("2026-12-21T02:00:00.000Z");
+    expect(error.limitKind).toBeUndefined();
+  });
+
+  it("keeps an ordinary failure an ordinary error", async () => {
+    const error = await runTirion(fencedOrNative("quota", { error: "disk full" })).catch((e: unknown) => e);
+    expect(error).not.toBeInstanceOf(QuotaExhaustedError);
+    expect((error as Error).message).toContain("exited 1 (error): disk full");
+  });
+
+  it("reads the reset time, or waits an hour when the text gives none", () => {
+    const now = new Date("2026-12-20T00:00:00.000Z");
+    expect(parseResetsIn("quota exhausted; resets in 3h 44m (2026-12-21 02:00)")).toBe(13_440_000);
+    expect(parseResetsIn("resets in 15m 30s")).toBe(930_000);
+    expect(parseResetsIn("quota exhausted")).toBeUndefined();
+    expect(quotaError("s", "Quota exhausted", undefined, now)?.resetsAt.getTime()).toBe(now.getTime() + UNKNOWN_RESET_WAIT_MS);
+    expect(quotaError("s", undefined, { resetsAtMs: RESET_MS }, now)?.message).toContain("(claude_limit reached)");
+    expect(quotaError("s", "timed out", undefined, now)).toBeUndefined();
+    expect(quotaError("s", undefined, undefined, now)).toBeUndefined();
+  });
+
+  it("parses `resets in` edge cases the same way the old regex did", () => {
+    expect(parseResetsIn("RESETS IN 2H 5S")).toBe(7_205_000);
+    expect(parseResetsIn("resets in\t1 h\n2 m 3s")).toBe(3_723_000);
+    expect(parseResetsIn("resets in 3h44m")).toBe(13_440_000);
+    expect(parseResetsIn("resets in 0m")).toBe(0);
+    expect(parseResetsIn("resets in 3h 44 (soon)")).toBe(10_800_000);
+    expect(parseResetsIn("resets in 3hm")).toBe(10_800_000);
+    expect(parseResetsIn("resets in soon; resets in 45s")).toBe(45_000);
+    expect(parseResetsIn("resets in3h")).toBeUndefined();
+    expect(parseResetsIn("resets  in 3h")).toBeUndefined();
+    expect(parseResetsIn("resets in 12 3h")).toBeUndefined();
+    expect(parseResetsIn("resets in h")).toBeUndefined();
+    expect(parseResetsIn("resets in 5d")).toBeUndefined();
+  });
+
+  it("parses a long `resets in` digit run quickly", () => {
+    const started = Date.now();
+    expect(parseResetsIn(`resets in ${"1".repeat(100_000)}`)).toBeUndefined();
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  it("reads claude_limit only when it has a numeric reset time", () => {
+    const parse = (limit: unknown) => parseTirionResult(JSON.stringify({ claude_limit: limit }), COLOR).quota;
+    expect(parse({ resets_at_ms: RESET_MS })).toEqual({ resetsAtMs: RESET_MS });
+    expect(parse({ kind: "five_hour", resets_at_ms: "soon" })).toBeUndefined();
+    expect(parse(null)).toBeUndefined();
   });
 });

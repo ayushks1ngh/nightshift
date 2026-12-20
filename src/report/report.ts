@@ -9,7 +9,9 @@ import {
   listBugs,
   listEvents,
   listNightEvents,
+  listQuotaPauses,
   listTirionRuns,
+  pausedMs,
   type Bug,
   type BugEvent,
   type Ledger,
@@ -262,6 +264,9 @@ function nightFacts(ledger: Ledger, facts: Facts): string[] {
   const last = events.at(-1);
   const end = last?.kind === "end" ? last.at : "not ended cleanly yet (still running, or the last run was killed)";
   const sessions = new Set(facts.runs.map((r) => r.sessionId)).size;
+  const pauses = listQuotaPauses(ledger, facts.night.id);
+  const ender = pauses.find((pause) => pause.endsNight);
+  const minutes = Math.round(pausedMs(pauses) / 60_000);
   return [
     "## Night facts",
     "",
@@ -272,6 +277,10 @@ function nightFacts(ledger: Ledger, facts: Facts): string[] {
     `- Base commit: \`${facts.night.baseSha}\``,
     `- Resumes after a crash: ${crashResumes(events)} (of ${events.filter((e) => e.kind === "resume").length} resumes in all)`,
     `- Tirion sessions run: ${sessions} (${facts.runs.length} launches)`,
+    `- Model quota pauses: ${pauses.length} (${minutes} min paused)`,
+    ...(ender === undefined
+      ? []
+      : [`- Ended early: the model quota ran out at ${ender.at} and resets at ${ender.resetsAt}, after the night's stop time, so the night ended there`]),
     `- Status: ${facts.night.status}`,
     "",
     "Every number in this report is counted from the night ledger (`.omega/night.sqlite`) by code. No model wrote any of it.",

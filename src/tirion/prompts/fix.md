@@ -10,6 +10,12 @@ The reproduction test `{{testPath}}` is now frozen. Our checker ran `{{testId}}`
 
 {{culprit}}
 
+The project's own rules for changes are between the `<project-rules>` tags. Your change must follow them: a maintainer would reject a fix that does not.
+
+<project-rules>
+{{projectRules}}
+</project-rules>
+
 Your task: change black's code so that the frozen test passes, without breaking anything else.
 
 Rules:
@@ -20,7 +26,7 @@ Rules:
 4. Run `./hs-test {{testPath}}` and see it pass. Then run the whole suite with `./hs-test tests` and see no new failure. Use `./hs-test`, the project's pytest, rather than `python` or `pytest` directly.
 5. Keep the change small and in the style of the code around it. SonarQube checks the new code in the pull request, so add no dead or duplicated code and keep functions simple.
 
-Our checker then checks, by running code: the frozen test is unchanged, every changed file is under `src/`, the frozen test passes, and the full suite has no failure that it did not already have and no fewer passing tests.
+Our checker then checks, by running code: the frozen test is unchanged, every changed file is under `src/`, the frozen test passes, and the full suite has no failure that it did not already have and no fewer passing tests. When triage called the bug a `style` bug, it also checks that the frozen test turns preview on, and that the rest of the suite without preview has exactly the results it had before (the stable output did not change).
 
 Answer with:
 - `summary`: two to four sentences: what caused the bug and what your change does;

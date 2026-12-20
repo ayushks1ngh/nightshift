@@ -4,6 +4,7 @@ import {
   closeLedger,
   DEFAULT_LEDGER_PATH,
   deferBug,
+  endQuotaPause,
   enqueueBugs,
   finishNight,
   getBug,
@@ -13,19 +14,23 @@ import {
   loadCheckpoint,
   moveBug,
   openLedger,
+  openQuotaPause,
   recordNightEvent,
+  recordQuotaPause,
   setNote,
   startOrResumeNight,
   unfinishedBugs,
   type Bug,
   type BugInput,
   type Ledger,
+  type QuotaPause,
 } from "./ledger/index.js";
 import { inGateRound, resumeBug, runGateRound, type BugRunDeps, type StepFns } from "./omega/bug-workflow.js";
 import { DEFAULT_JOURNAL_PATH, openJournal, type Journal } from "./omega/effects.js";
 import { writeMorningReport } from "./report/report.js";
 import { nightLogPath, openRunLog, type RunLog, type RunLogOptions } from "./run-log.js";
-import type { Clock } from "./log.js";
+import { localTime, type Clock } from "./log.js";
+import { QuotaExhaustedError } from "./tirion/quota.js";
 
 /** How long the night waits between gate passes once the work lane is empty. */
 export const GATE_POLL_MS = 30_000;
@@ -33,6 +38,8 @@ export const GATE_POLL_MS = 30_000;
 export const STOP_BEFORE_MS = 20 * 60_000;
 /** How often the night writes a heartbeat line, so the log has no long silent gaps. */
 export const HEARTBEAT_MS = 10 * 60_000;
+/** After a quota pause, model work starts again this long after the quota's reset time. */
+export const QUOTA_MARGIN_MS = 2 * 60_000;
 
 /** States the gate lane watches. */
 export const GATE_LANE_STATES: readonly BugState[] = ["pr_open", "gate_passed"];
@@ -114,6 +121,11 @@ export interface NightSummary {
  * polling and runs `fill` (backtest batches), starts no new work `STOP_BEFORE_MS` before the
  * deadline, and ends then. A heartbeat line is logged every `HEARTBEAT_MS`. The morning report is
  * written whenever the night runner ends.
+ *
+ * When a step throws `QuotaExhaustedError`, the bug keeps its state and checkpoint and the night
+ * pauses until the reset time plus `QUOTA_MARGIN_MS`, polling the gate lane and logging heartbeats,
+ * then resumes that bug first (D40). The pause is kept in the ledger, so a restart keeps waiting. A
+ * reset after the night's stop time ends the night instead.
  */
 export async function runNight(options: NightOptions): Promise<NightSummary> {
   const now = options.now ?? options.log?.now;
@@ -149,49 +161,120 @@ export async function runNight(options: NightOptions): Promise<NightSummary> {
       }
     };
     const canStart = () => cutoff === undefined || clock().getTime() < cutoff;
+    const gateWaiting = () =>
+      options.gate === undefined ? [] : unfinishedBugs(ledger, night.id).filter((bug) => GATE_LANE_STATES.includes(bug.state));
+    let paused: QuotaPause | undefined;
     const stopHeartbeat = (options.every ?? realEvery)(options.heartbeatMs ?? HEARTBEAT_MS, () => {
       const left = deadline === undefined ? "" : `; ${Math.max(0, Math.round((Date.parse(deadline) - clock().getTime()) / 60_000))} min to the deadline`;
-      log(`heartbeat: ${describe(statesOf(ledger, night.id))}${left}`);
+      const pause = paused === undefined ? "" : `; paused for the model quota until ${localTime(new Date(paused.resumeAt))}`;
+      log(`heartbeat: ${describe(statesOf(ledger, night.id))}${left}${pause}`);
     });
-    let filling = options.fill !== undefined && cutoff !== undefined;
-    try {
-      for (;;) {
-        let ran = 0;
-        for (const bug of workOrder(ledger, night.id, clock())) {
-          if (!canStart()) {
-            break;
-          }
-          await runOne(deps, bug);
-          ran++;
-          await gatePass();
-        }
-        if (!canStart()) {
-          log(`less than ${Math.round((options.stopBeforeMs ?? STOP_BEFORE_MS) / 60_000)} min to the deadline: starting no new work`);
-          break;
-        }
-        if (ran > 0) {
-          continue;
-        }
-        const unfinished = unfinishedBugs(ledger, night.id);
-        const waiting = options.gate === undefined ? [] : unfinished.filter((bug) => GATE_LANE_STATES.includes(bug.state));
-        const deferred = unfinished.flatMap((bug) => (bug.deferredUntil === undefined ? [] : [Date.parse(bug.deferredUntil)]));
-        if (filling) {
-          filling = await (options.fill as Fill)({ ledger, journal, nightId: night.id, log }, canStart);
-          await gatePass();
-          if (filling) {
-            continue;
-          }
-          log("nothing left to fill the night with");
-        }
-        // A night with a deadline lasts its window: idle, with heartbeats, until the cutoff.
-        if (waiting.length === 0 && deferred.length === 0 && cutoff === undefined) {
-          break;
-        }
-        const untilDeferred = deferred.length === 0 ? pollMs : Math.min(...deferred) - clock().getTime();
+
+    // The bug whose step hit the quota goes first once the pause is over.
+    let resumeFirst: string | undefined;
+    // Waits out a quota pause in steps of at most `pollMs`, polling the gate lane, which uses no model.
+    const waitOut = async (pause: QuotaPause) => {
+      paused = pause;
+      const resumeAt = Date.parse(pause.resumeAt);
+      while (clock().getTime() < resumeAt && canStart()) {
         const untilCutoff = cutoff === undefined ? pollMs : cutoff - clock().getTime();
-        await sleep(Math.max(0, Math.min(pollMs, untilDeferred, untilCutoff)));
-        if (waiting.length > 0) {
+        await sleep(Math.max(0, Math.min(pollMs, resumeAt - clock().getTime(), untilCutoff)));
+        if (gateWaiting().length > 0) {
           await gatePass();
+        }
+      }
+      paused = undefined;
+      endQuotaPause(ledger, pause.id);
+      resumeFirst = pause.bugId;
+      log(`model quota pause over${pause.bugId === undefined ? "" : `; resuming bug ${pause.bugId}`}`);
+    };
+    // Records the pause; returns false when the quota comes back after the night's stop time.
+    const pauseFor = async (error: QuotaExhaustedError, bugId: string | undefined): Promise<boolean> => {
+      const resumeAt = new Date(error.resetsAt.getTime() + QUOTA_MARGIN_MS);
+      const endsNight = cutoff !== undefined && resumeAt.getTime() >= cutoff;
+      const pause = recordQuotaPause(ledger, night.id, {
+        ...(bugId === undefined ? {} : { bugId }),
+        resetsAt: error.resetsAt.toISOString(),
+        resumeAt: resumeAt.toISOString(),
+        endsNight,
+      });
+      if (endsNight) {
+        log(
+          `model quota exhausted; it resets at ${localTime(error.resetsAt)}, after the night's stop time ` +
+            `${localTime(new Date(cutoff as number))}: ending the night`,
+          bugId,
+        );
+        return false;
+      }
+      log(`model quota exhausted; pausing until ${localTime(resumeAt)}`, bugId);
+      await waitOut(pause);
+      return true;
+    };
+
+    let running: string | undefined;
+    let filling = options.fill !== undefined && cutoff !== undefined;
+    // One pass of the work lane, then the filler or a wait; says whether the night goes on.
+    const round = async (): Promise<boolean> => {
+      let ran = 0;
+      for (const bug of workOrder(ledger, night.id, clock(), resumeFirst)) {
+        if (!canStart()) {
+          break;
+        }
+        running = bug.id;
+        resumeFirst = bug.id === resumeFirst ? undefined : resumeFirst;
+        await runOne(deps, bug);
+        running = undefined;
+        ran++;
+        await gatePass();
+      }
+      if (!canStart()) {
+        log(`less than ${Math.round((options.stopBeforeMs ?? STOP_BEFORE_MS) / 60_000)} min to the deadline: starting no new work`);
+        return false;
+      }
+      if (ran > 0) {
+        return true;
+      }
+      const waiting = gateWaiting();
+      const deferred = unfinishedBugs(ledger, night.id).flatMap((bug) => (bug.deferredUntil === undefined ? [] : [Date.parse(bug.deferredUntil)]));
+      if (filling) {
+        filling = await (options.fill as Fill)({ ledger, journal, nightId: night.id, log }, canStart);
+        await gatePass();
+        if (filling) {
+          return true;
+        }
+        log("nothing left to fill the night with");
+      }
+      // A night with a deadline lasts its window: idle, with heartbeats, until the cutoff.
+      if (waiting.length === 0 && deferred.length === 0 && cutoff === undefined) {
+        return false;
+      }
+      const untilDeferred = deferred.length === 0 ? pollMs : Math.min(...deferred) - clock().getTime();
+      const untilCutoff = cutoff === undefined ? pollMs : cutoff - clock().getTime();
+      await sleep(Math.max(0, Math.min(pollMs, untilDeferred, untilCutoff)));
+      if (waiting.length > 0) {
+        await gatePass();
+      }
+      return true;
+    };
+
+    try {
+      // A process killed during a pause left it open: keep waiting for the stored time.
+      const open = openQuotaPause(ledger, night.id);
+      if (open !== undefined) {
+        log(`resuming a model quota pause; waiting until ${localTime(new Date(open.resumeAt))}`, open.bugId);
+        await waitOut(open);
+      }
+      let goOn = true;
+      while (goOn) {
+        try {
+          goOn = await round();
+        } catch (error) {
+          if (!(error instanceof QuotaExhaustedError)) {
+            throw error;
+          }
+          const bugId = running;
+          running = undefined;
+          goOn = await pauseFor(error, bugId);
         }
       }
     } finally {
@@ -217,9 +300,10 @@ export async function runNight(options: NightOptions): Promise<NightSummary> {
 /**
  * The work lane's order: gate rounds (a failed gate is high priority), bugs with a checkpoint (they
  * were interrupted), the untouched ones, and last the deferred bugs whose wait is over; each group
- * in queue order. Deferred bugs still waiting are left out.
+ * in queue order. Deferred bugs still waiting are left out. `first`, the bug a quota pause
+ * interrupted, goes before all of them.
  */
-function workOrder(ledger: Ledger, nightId: string, now: Date): Bug[] {
+function workOrder(ledger: Ledger, nightId: string, now: Date, first?: string): Bug[] {
   const work = unfinishedBugs(ledger, nightId).filter(
     (bug) => WORK_LANE_STATES.includes(bug.state) || bug.state === "gate_failed",
   );
@@ -229,7 +313,8 @@ function workOrder(ledger: Ledger, nightId: string, now: Date): Bug[] {
   const rounds = rest.filter((bug) => inGateRound(bug));
   const started = rest.filter((bug) => !rounds.includes(bug) && loadCheckpoint(ledger, nightId, bug.id) !== undefined);
   const untouched = rest.filter((bug) => !rounds.includes(bug) && !started.includes(bug));
-  return [...rounds, ...started, ...untouched, ...deferred];
+  const order = [...rounds, ...started, ...untouched, ...deferred];
+  return [...order.filter((bug) => bug.id === first), ...order.filter((bug) => bug.id !== first)];
 }
 
 const statesOf = (ledger: Ledger, nightId: string) => Object.fromEntries(listBugs(ledger, nightId).map((bug) => [bug.id, bug.state]));
@@ -255,6 +340,10 @@ async function runOne(deps: BugRunDeps, bug: Bug): Promise<void> {
       moveBug(deps.ledger, deps.nightId, bug.id, "stopped", `error: the work lane made no progress at ${state}`);
     }
   } catch (error) {
+    // The quota is not the bug's fault: it keeps its state and checkpoint while the night pauses.
+    if (error instanceof QuotaExhaustedError) {
+      throw error;
+    }
     const message = error instanceof Error ? error.message : String(error);
     const now = getBug(deps.ledger, deps.nightId, bug.id);
     if (now?.deferredUntil !== undefined && now.state !== "stopped") {

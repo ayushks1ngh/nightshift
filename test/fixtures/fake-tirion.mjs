@@ -5,7 +5,9 @@
 // Scenarios: "success" (plain answer), "schema" (answer from fake-tirion.json), "75-then-success",
 // "143", "bad-answer" (answer that breaks the schema), "no-result" (exit 1, no file), "hang",
 // "fenced" (no structured_output; final_text is `texts[n]` on the n-th call, the last one after that),
-// "incomplete" (exit 1 classified `incomplete`, final_text is `texts[0]`).
+// "incomplete" (exit 1 classified `incomplete`, final_text is `texts[0]`),
+// "quota" (exit 1, quota error and `claude_limit` with `resetsAtMs`; without it, only the error text),
+// "quota-then-success" ("quota" on the first call, "success" after).
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
 import { setInterval } from "node:timers";
@@ -34,7 +36,11 @@ const write = (exitCode, extra) =>
     }),
   );
 
-if (scenario === "hang") {
+if (scenario === "quota" || (scenario === "quota-then-success" && calls === 1)) {
+  const limit = config.resetsAtMs === undefined ? {} : { claude_limit: { kind: "five_hour", resets_at_ms: config.resetsAtMs } };
+  write(1, { exit_classification: "error", error: config.error ?? "quota exhausted; resets in 3h 44m (2026-12-21 02:00)", ...limit });
+  process.exit(1);
+} else if (scenario === "hang") {
   setInterval(() => undefined, 60_000);
 } else if (scenario === "no-result") {
   process.stderr.write("fake tirion broke\n");

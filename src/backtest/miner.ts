@@ -9,7 +9,7 @@ export const DEFAULT_SINCE_MONTHS = 12;
 // A hard stop per listing, so a broken `Link` header can never loop forever.
 const MAX_PAGES = 20;
 
-/** One past bug the maintainers fixed with a merged PR that added or changed tests. */
+/** One past bug the maintainers fixed with a merged PR that changed both code and tests. */
 export interface BacktestCase {
   issue: { number: number; title: string; body: string; url: string; closedAt: string };
   /** The upstream PR that closed it. */
@@ -73,7 +73,8 @@ export function monthsBefore(now: Date, months: number): string {
 /**
  * Finds past bugs to backtest on, read-only: upstream issues with the target's bug labels, closed
  * since `since`, newest first, each closed by a merged PR found through the issue's timeline, and
- * only when that PR adds or changes files under the target's test folder. Stops at `limit`.
+ * only when that PR adds or changes files under the target's test folder and changes files under its
+ * source folder (a PR that only adds tests is not a fix). Stops at `limit`.
  */
 export async function mineBacktestBugs(config: TargetConfig, options: MineOptions): Promise<BacktestCase[]> {
   const gh = reader(config.upstream, options);
@@ -114,6 +115,10 @@ async function caseFor(gh: Reader, config: TargetConfig, issue: RawIssue): Promi
     .sort(byCodeUnit);
   if (testFiles.length === 0) {
     return `PR ${pr.number} adds or changes no file under ${config.testDir}/`;
+  }
+  // A PR that only adds tests did not fix the bug; an earlier change did (D41).
+  if (!files.some((file) => file.filename.startsWith(`${config.sourceDir}/`))) {
+    return `PR ${pr.number} changes no file under ${config.sourceDir}/, so it only changes tests and is not the fix`;
   }
   const merge = await gh.get<{ parents: { sha: string }[] }>(`/commits/${pr.mergeSha}`, `commit ${pr.mergeSha.slice(0, 12)}`);
   const base = merge.parents[0]?.sha;

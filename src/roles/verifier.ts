@@ -15,8 +15,11 @@ export interface Reproduction {
   expectedSymptom: string;
 }
 
-/** A check's result. An accepted reproduction carries the failure output, for the morning report. */
-export type Verdict = { ok: true; failure?: string } | { ok: false; reason: string };
+/**
+ * A check's result. An accepted reproduction carries the failure output, for the morning report. A
+ * `final` rejection is one no further try can fix, so no try is spent on it.
+ */
+export type Verdict = { ok: true; failure?: string } | { ok: false; reason: string; final?: boolean };
 
 /** How many times a rejected reproduction goes back to Tirion. */
 export const MAX_VERIFY_RETRIES = 2;

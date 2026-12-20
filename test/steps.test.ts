@@ -20,6 +20,7 @@ import { getTarget } from "../src/target/config.js";
 import { baseCommit, ensureClone, type Clone } from "../src/target/git.js";
 import type { TirionAnswer, TirionRunOptions } from "../src/tirion/runner.js";
 import type { Reproduction, Verdict } from "../src/roles/verifier.js";
+import type { FixCheckInput } from "../src/roles/fixer.js";
 import { git, makeRepo, tempDir } from "./helpers.js";
 import { memoryApi } from "./fakes/api.js";
 
@@ -126,9 +127,16 @@ describe("real steps", () => {
     const tirion = fakeTirion((bugId) =>
       bugId === "black-1"
         ? { kind: "not_bug", reason: "a feature request", area: "", question: "" }
-        : { kind: "bug", reason: "crash", area: "linegen", question: "" },
+        : { kind: "bug", reason: "crash", area: "crash", question: "" },
     );
-    const { summary, api, pushed } = await night(tirion);
+    const fixChecks: FixCheckInput[] = [];
+    const { summary, api, pushed } = await night(tirion, {
+      checkFix: async (input) => {
+        fixChecks.push(input);
+        return { ok: true };
+      },
+    });
+    expect(fixChecks.map((c) => c.stableStyle)).toEqual([undefined]);
     expect(summary.states).toEqual({ "black-1": "stopped", "black-2": "pr_open" });
     expect(pushed).toEqual([`hindsight/${summary.nightId}/black-2 push-1`]);
     expect(api.state.pulls).toHaveLength(1);
@@ -190,9 +198,26 @@ describe("real steps", () => {
     expect(reproduce?.prompt).toContain("./hs-expect-fail tests/hindsight/test_black_2.py");
     expect(readFileSync(join(worktree, "hs-expect-fail"), "utf8")).toContain(`'${join(worktree, "hs-test")}' "$@"`);
     expect(reproduce?.prompt).toContain("one bug in psf/black, the Python code formatter");
+    expect(reproduce?.prompt).toContain("Triage put this bug in the area `crash`");
+    for (const prompt of [reproduce?.prompt, fixPrompt?.prompt, tirion.prompts[0]?.prompt]) {
+      expect(prompt).toContain(`<project-rules>\n${BLACK.projectRules}\n</project-rules>`);
+    }
     const log = readFileSync(join(temp.dir, "runs", summary.nightId, "night-shift.log"), "utf8");
     expect(log).toContain("[black-2] tirion reproduce session");
     expect(log).toContain("est. $0.2500");
+  });
+
+  it("holds a style bug's fix to the stable-output check, and tells the Reproducer the area", async () => {
+    const tirion = fakeTirion(() => ({ kind: "bug", reason: "tuples are not wrapped", area: "style", question: "" }));
+    const fixChecks: FixCheckInput[] = [];
+    await night(tirion, {
+      checkFix: async (input) => {
+        fixChecks.push(input);
+        return { ok: true };
+      },
+    });
+    expect(fixChecks.map((c) => c.stableStyle)).toEqual([BLACK.preview, BLACK.preview]);
+    expect(tirion.prompts.find((p) => p.schema === "reproduce")?.prompt).toContain("Triage put this bug in the area `style`");
   });
 
   it("sends a rejection back to the same session, and keeps the question for needs_info", async () => {

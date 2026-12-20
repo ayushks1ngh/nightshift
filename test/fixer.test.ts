@@ -136,6 +136,65 @@ describe("checkFix", () => {
   });
 });
 
+describe("checkFix for a style bug", () => {
+  const PREVIEW = { testText: /--preview|preview=True/, testId: /preview/ };
+  const PREVIEW_ID = "tests.test_format::test_simple_format[preview_x]";
+  const baseline = { passed: 2, failed: 2, skipped: 0, failingIds: ["tests.test_old::test_known", PREVIEW_ID] };
+
+  function styleInput(suite: TestRun, test = "def test_bug():\n    assert format(mode=Mode(preview=True))\n") {
+    writeFileSync(join(worktree, TEST_PATH), test);
+    const fix = input(PASSING_TEST, suite);
+    return { ...fix, frozenSha: sha256File(join(worktree, TEST_PATH)), baseline, stableStyle: PREVIEW };
+  }
+
+  it("accepts a fix behind preview: the stable tests keep their results, a preview test may start passing", async () => {
+    const suite = testRun("fail", [...GOOD_SUITE.tests, tc(PREVIEW_ID, "passed")]);
+    expect(await checkFix(styleInput(suite))).toEqual({ ok: true });
+    const unchanged = testRun("fail", [...GOOD_SUITE.tests, tc(PREVIEW_ID, "failed", "still")]);
+    expect(await checkFix(styleInput(unchanged))).toEqual({ ok: true });
+  });
+
+  it("rejects, as final, a frozen test that does not turn preview on, before running anything", async () => {
+    const fix = styleInput(GOOD_SUITE, "def test_bug():\n    assert format(mode=Mode())\n");
+    const verdict = await checkFix(fix);
+    expect(verdict).toEqual({
+      ok: false,
+      final: true,
+      reason:
+        `this is a formatting style bug, but the frozen test ${TEST_PATH} does not turn preview on, ` +
+        "so a fix that makes it pass changes the stable style, which the project's rules forbid",
+    });
+    expect(fix.runs).toEqual([]);
+    // The same test is fine for a bug that is not about style.
+    expect(await checkFix({ ...fix, stableStyle: undefined, baseline: BASELINE })).toEqual({ ok: true });
+  });
+
+  it("rejects a fix that makes a stable test pass that failed at the base", async () => {
+    const suite = testRun("pass", [
+      tc("tests.test_a::test_a", "passed"),
+      tc("tests.test_b::test_b", "passed"),
+      tc("tests.test_old::test_known", "passed"),
+      tc(PREVIEW_ID, "passed"),
+      tc("tests.hindsight.test_black_7::test_bug", "passed"),
+    ]);
+    expect(await checkFix(styleInput(suite))).toEqual({
+      ok: false,
+      reason:
+        "without preview, tests that failed at the base now pass: tests.test_old::test_known; " +
+        "a style fix must not change the stable output; put it behind a preview feature",
+    });
+  });
+
+  it("rejects a suite with more passing tests than the base, besides the frozen test and preview fixes", async () => {
+    const suite = testRun("fail", [...GOOD_SUITE.tests, tc(PREVIEW_ID, "failed", "still"), tc("tests.test_new::test_new", "passed")]);
+    const verdict = await checkFix(styleInput(suite));
+    expect((verdict as { reason: string }).reason).toBe(
+      "without preview and the frozen test, the full suite passed 3 tests, not the 2 expected from the base; " +
+        "a style fix must not change the stable output; put it behind a preview feature",
+    );
+  });
+});
+
 describe("runFixer", () => {
   function fixer(verdicts: Verdict[], attemptsUsed = 0) {
     const asked: (string | undefined)[] = [];
@@ -171,6 +230,12 @@ describe("runFixer", () => {
     expect(run.asked).toEqual([undefined, no.reason, no.reason]);
     expect(run.commits()).toBe(0);
     expect(MAX_FIX_ATTEMPTS).toBe(3);
+  });
+
+  it("stops at a final rejection without spending another try", async () => {
+    const run = fixer([{ ok: false, reason: "the frozen test does not turn preview on", final: true }]);
+    expect(await run.outcome).toEqual({ accepted: false, reason: "fix rejected after 1 tries: the frozen test does not turn preview on" });
+    expect(run.asked).toEqual([undefined]);
   });
 
   it("after a restart, checks the worktree before asking again and grants no extra tries", async () => {

@@ -5,6 +5,7 @@ import { CommandSubagentRunner, createShellSubagentProfile, LocalSandbox } from 
 import { tail } from "../target/exec.js";
 import { type AnswerMode, fencedInstruction, repairPrompt } from "./fenced.js";
 import { killLeftoverTirion } from "./procs.js";
+import { quotaError } from "./quota.js";
 import { parseTirionResult, type TirionResultFile } from "./result.js";
 import type { Schema } from "./schema-check.js";
 
@@ -46,6 +47,8 @@ export interface TirionRunOptions {
   procRoot?: string;
   /** The environment the passed variables are read from; `process.env` by default. */
   hostEnv?: NodeJS.ProcessEnv;
+  /** The clock a `resets in …` quota message is counted from; the system clock by default. */
+  now?: () => Date;
 }
 
 export interface TirionAnswer<T> {
@@ -142,10 +145,28 @@ async function launchOnce(options: TirionRunOptions, mode: AnswerMode, schema: S
       launch.result = parseTirionResult(readFileSync(resultFile, "utf8"), schema, mode);
       options.onLaunch?.(launch.result);
     }
+    throwOnQuota(options, launch);
     return launch;
   } finally {
     await sandbox.dispose();
     rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+/**
+ * A run that did not end well and whose result says the model quota is used up throws
+ * `QuotaExhaustedError`, so the night pauses instead of failing the bug. A run that exited 0 keeps
+ * its answer.
+ */
+function throwOnQuota(options: TirionRunOptions, launch: Launch): void {
+  const result = launch.result;
+  if (result === undefined || (launch.exitCode === 0 && !launch.timedOut)) {
+    return;
+  }
+  const quota = quotaError(options.sessionId, result.error, result.quota, (options.now ?? (() => new Date()))());
+  if (quota !== undefined) {
+    options.log(quota.message);
+    throw quota;
   }
 }
 
@@ -184,7 +205,8 @@ const usableIncomplete = (launch: Launch) =>
  * and exit code. In `fenced` mode an unusable answer gets one repair turn in the same session,
  * quoting the exact error; if that answer is unusable too, it throws with the session and error.
  * With `acceptIncomplete`, a run that exits non-zero as `incomplete` but whose answer validates is
- * returned, marked `incomplete: true`, and logged.
+ * returned, marked `incomplete: true`, and logged. A run stopped by the model quota throws
+ * `QuotaExhaustedError` with the reset time (`src/tirion/quota.ts`).
  */
 export async function runTirion<T>(options: TirionRunOptions): Promise<TirionAnswer<T>> {
   const schema = JSON.parse(readFileSync(options.schemaPath, "utf8")) as Schema;
