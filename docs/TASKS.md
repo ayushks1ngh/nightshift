@@ -56,6 +56,7 @@ All crew code is written with Tirion. If you use another AI tool, add it to the 
 ## Sat 20 Dec: the full loop, then official run 1
 
 - [x] Locator: `git bisect run` with a good / bad / skip wrapper, culprit recorded. (Tirion)
+- [x] Locator test fails only in GitHub Actions: culprit read from `refs/bisect/*`, git run in a controlled environment, script run through `sh` (D35). (Tirion)
 - [x] Fixer: fix in the same Tirion session; full suite green; test count not lower; frozen test unchanged; protected paths untouched. (Tirion)
 - [x] Publisher: push and open a PR into the fork's default branch (journaled, existing PR looked up first, no duplicates). (Tirion)
 - [x] Gate lane: poll CI and the gate for all open PRs with a time limit; a failed gate sends findings back to the Fixer, up to 3 rounds. (Tirion)

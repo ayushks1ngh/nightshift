@@ -159,13 +159,13 @@ describe("locate", () => {
       git(clone.dir, "worktree", "add", "--detach", bisectWorktreePath(join(temp.dir, "worktrees"), "night-1", "black-9"), base);
       const logs: string[] = [];
       const result = await locate(input(base, logs));
-      expect(result).toMatchObject({
+      // The whole result, so a failure shows the reason when nothing was located.
+      expect(result).toEqual({
         located: true,
         goodTag: "1.0",
-        culprit: { sha: shas[2], subject: "three: the culprit", author: "Ann" },
+        culprit: { sha: shas[2], subject: "three: the culprit", author: "Ann", date: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) },
+        bisectLog: expect.stringContaining("git bisect start"),
       });
-      expect(result.located && result.culprit.date).toMatch(/^\d{4}-\d\d-\d\dT/);
-      expect(result.bisectLog).toContain("git bisect start");
       expect(logs).toEqual([
         "locate: at release 2.0 the frozen test fails with the symptom",
         "locate: at release 1.0 the frozen test passes",
@@ -173,6 +173,27 @@ describe("locate", () => {
       expect(existsSync(bisectWorktreePath(join(temp.dir, "worktrees"), "night-1", "black-9"))).toBe(false);
       expect(git(clone.dir, "worktree", "list").split("\n")).toHaveLength(1);
       expect(git(clone.dir, "status", "--porcelain")).toBe("");
+    },
+    60_000,
+  );
+
+  it(
+    "says the bisect named no single commit when only skipped commits are left",
+    async () => {
+      const shas = history([
+        ["good", "one", "1.0"],
+        ["broken", "two"],
+        ["bad", "three", "2.0"],
+        ["bad", "four"],
+      ]);
+      const result = await locate(input(shas.at(-1) as string, []));
+      expect(result).toEqual({
+        located: false,
+        reason: expect.stringMatching(/^bisect named no single commit \(git bisect run exited \d+\)/),
+        goodTag: "1.0",
+        bisectLog: expect.stringContaining(`# skip: [${shas[1]}]`),
+      });
+      expect(git(clone.dir, "worktree", "list").split("\n")).toHaveLength(1);
     },
     60_000,
   );

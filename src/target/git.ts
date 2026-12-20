@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { assertNoUpstreamMention } from "../github/mentions.js";
 import { repoName, type TargetConfig } from "./config.js";
-import { exec as realExec, execOk, type Exec } from "./exec.js";
+import { exec as realExec, execOk, withoutSecrets, type Exec } from "./exec.js";
 
 export const DEFAULT_TARGETS_ROOT = ".omega/targets";
 export const DEFAULT_WORKTREES_ROOT = ".omega/worktrees";
@@ -24,6 +24,16 @@ export interface CloneOptions {
 }
 
 const githubUrl = (ownerRepo: string) => `https://github.com/${ownerRepo}.git`;
+
+/**
+ * A controlled environment for git: no secrets, no inherited `GIT_*` variables (such as `GIT_DIR` or
+ * `GIT_INDEX_FILE` from a hook that runs us), and no system-wide git config, so git behaves the same
+ * on every machine.
+ */
+export function gitEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const kept = Object.entries(withoutSecrets(env)).filter(([name]) => !name.startsWith("GIT_"));
+  return { ...Object.fromEntries(kept), GIT_CONFIG_NOSYSTEM: "1" };
+}
 
 export function git(run: Exec, cwd: string, args: readonly string[], timeoutMs = GIT_MS): Promise<string> {
   return execOk(run, "git", args, { cwd, timeoutMs });

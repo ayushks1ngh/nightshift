@@ -282,6 +282,14 @@ Format: **Decision**, then why, then what we gave up.
 
 **Gave up:** Tirion looking up rule descriptions and more issue detail itself.
 
+## D35. The Locator reads the culprit from bisect refs, and runs git in a controlled environment (20 Dec 2026)
+
+**Decision:** After `git bisect run`, the culprit is `refs/bisect/bad`, and only when it is the one commit left that no `refs/bisect/good-*` reaches (`git rev-list bad --not <goods>` lists exactly one commit). The exit code and stdout of `git bisect run` only go into the reason when nothing is located. The Locator's git calls get `gitEnv()`: no secrets, no inherited `GIT_*` variables, `GIT_CONFIG_NOSYSTEM=1`, plus an explicit `-c user.name/-c user.email`. The bisect script is run as `sh <script>`.
+
+**Why:** The Locator test passed locally (git 2.43) and failed in GitHub Actions with `located: false`. Parsing `<sha> is the first bad commit` from human-readable output, and trusting the exit code, depend on the git version; the other machine-dependent inputs (inherited `GIT_DIR` from a hook, system config, a missing identity, a `noexec` mount) are removed at the same time.
+
+**Gave up:** Parsing `git bisect run` output, which is cheaper but not stable across git versions.
+
 ---
 
 ## Open decisions

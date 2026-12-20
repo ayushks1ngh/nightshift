@@ -2,8 +2,8 @@ import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "no
 import { createRequire } from "node:module";
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { exec as realExec, tail, withoutSecrets, type Exec } from "../target/exec.js";
-import { DEFAULT_WORKTREES_ROOT, freshDetachedWorktree, git, removeWorktree, type Clone } from "../target/git.js";
+import { exec as realExec, execOk, tail, withoutSecrets, type Exec } from "../target/exec.js";
+import { DEFAULT_WORKTREES_ROOT, freshDetachedWorktree, gitEnv, removeWorktree, type Clone } from "../target/git.js";
 import { writeHsTest } from "../target/hs-test.js";
 import { isNode } from "../target/junit.js";
 import { runTests as realRunTests, type TestRun } from "../target/run-tests.js";
@@ -207,7 +207,7 @@ export async function locate(input: LocateInput): Promise<LocateResult> {
       timeoutMs: Math.min(VERIFY_TEST_MS, left()),
     });
 
-    const tags = releaseTags((await git(exec, input.clone.dir, ["tag", "--list", "--merged", input.base])).split("\n")).slice(0, MAX_TAGS);
+    const tags = releaseTags((await cleanGit(exec, input.clone.dir, ["tag", "--list", "--merged", input.base])).split("\n")).slice(0, MAX_TAGS);
     if (tags.length === 0) {
       return { located: false, reason: "not a regression: no release tag to compare with" };
     }
@@ -230,18 +230,20 @@ export async function locate(input: LocateInput): Promise<LocateResult> {
     }
 
     writeFileSync(files.args, JSON.stringify({ ...args(path), timeoutMs: VERIFY_TEST_MS }));
-    writeFileSync(files.script, bisectScript(files.args), { mode: 0o755 });
-    await git(exec, path, ["bisect", "start", input.base, goodTag]);
-    const run = await exec("git", ["bisect", "run", files.script], { cwd: path, timeoutMs: left() });
-    const bisectLog = await git(exec, path, ["bisect", "log"]);
-    const first = /^([0-9a-f]{40}) is the first bad commit/m.exec(run.stdout);
+    writeFileSync(files.script, bisectScript(files.args));
+    await cleanGit(exec, path, ["bisect", "start", input.base, goodTag]);
+    // Through `sh`, so neither the script's executable bit nor a `noexec` mount matters.
+    const run = await exec("git", [...IDENTITY, "bisect", "run", "sh", files.script], { cwd: path, timeoutMs: left(), env: gitEnv() });
+    const bisectLog = await cleanGit(exec, path, ["bisect", "log"]);
     if (run.timedOut) {
       return { located: false, reason: "bisect timed out", goodTag, bisectLog };
     }
-    if (run.code !== 0 || first === null) {
-      return { located: false, reason: `bisect named no single commit: ${tail(`${run.stdout}\n${run.stderr}`, 3)}`, goodTag, bisectLog };
+    const first = await firstBadCommit(exec, path);
+    if (first === undefined) {
+      const output = tail(`${run.stdout}\n${run.stderr}`, 3);
+      return { located: false, reason: `bisect named no single commit (git bisect run exited ${run.code}): ${output}`, goodTag, bisectLog };
     }
-    const shown = await git(exec, input.clone.dir, ["show", "-s", "--format=%H%n%s%n%an%n%aI", first[1] as string]);
+    const shown = await cleanGit(exec, input.clone.dir, ["show", "-s", "--format=%H%n%s%n%an%n%aI", first]);
     const [sha = "", subject = "", author = "", date = ""] = shown.trim().split("\n");
     return { located: true, culprit: { sha, subject, author, date }, goodTag, bisectLog };
   } finally {
@@ -249,10 +251,40 @@ export async function locate(input: LocateInput): Promise<LocateResult> {
   }
 }
 
+const GIT_MS = 60_000;
+
+// Bisect writes refs and reflogs, which want an identity; a CI machine may have none configured.
+const IDENTITY = ["-c", "user.name=Hindsight", "-c", "user.email=hindsight@users.noreply.github.com"];
+
+/** git with a controlled environment (`gitEnv`) and an explicit identity, so it behaves the same on every machine. */
+function cleanGit(exec: Exec, cwd: string, args: readonly string[]): Promise<string> {
+  return execOk(exec, "git", [...IDENTITY, ...args], { cwd, timeoutMs: GIT_MS, env: gitEnv() });
+}
+
+/**
+ * The bisect's first bad commit, read from its refs rather than from git's human-readable output,
+ * which changes between git versions: the bisect has found it when `refs/bisect/bad` is the only
+ * commit left that is not reachable from a good commit. Undefined when the bisect ended without one,
+ * such as when only skipped commits are left, or when it was cut short.
+ */
+export async function firstBadCommit(exec: Exec, worktree: string): Promise<string | undefined> {
+  const bad = await exec("git", ["rev-parse", "--verify", "--quiet", "refs/bisect/bad^{commit}"], { cwd: worktree, timeoutMs: GIT_MS, env: gitEnv() });
+  if (bad.code !== 0 || bad.timedOut) {
+    return undefined;
+  }
+  const lines = (text: string) => text.split("\n").filter((line) => line !== "");
+  const goods = lines(await cleanGit(exec, worktree, ["for-each-ref", "--format=%(objectname)", "refs/bisect/good-*"]));
+  if (goods.length === 0) {
+    return undefined;
+  }
+  const candidates = lines(await cleanGit(exec, worktree, ["rev-list", bad.stdout.trim(), "--not", ...goods]));
+  return candidates.length === 1 ? candidates[0] : undefined;
+}
+
 // `git bisect reset` and removing the bisect worktree; never throws, so it can run in `finally`.
 async function cleanUp(clone: Clone, path: string, files: Record<string, string>, exec: Exec): Promise<void> {
   try {
-    await exec("git", ["bisect", "reset"], { cwd: path, timeoutMs: 60_000 });
+    await exec("git", [...IDENTITY, "bisect", "reset"], { cwd: path, timeoutMs: GIT_MS, env: gitEnv() });
   } catch {
     // No worktree, so no bisect to reset.
   }

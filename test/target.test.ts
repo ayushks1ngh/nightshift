@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { getTarget, knownTargets, repoName, type TargetConfig } from "../src/target/config.js";
 import { ENV_MARKER, envDir, ensureEnv, installCommands } from "../src/target/env.js";
 import { exec, execOk, onPath, tail, withoutSecrets, type Exec } from "../src/target/exec.js";
-import { baseCommit, bugBranch, changedFiles, commitFile, ensureClone, ensureWorktree, type Clone } from "../src/target/git.js";
+import { baseCommit, bugBranch, changedFiles, commitFile, ensureClone, ensureWorktree, gitEnv, type Clone } from "../src/target/git.js";
 import { hsExpectFailScript, hsTestScript, writeHsTest } from "../src/target/hs-test.js";
 import { git as run, makeRepo, tempDir } from "./helpers.js";
 
@@ -42,6 +42,14 @@ describe("withoutSecrets", () => {
     expect(
       withoutSecrets({ PATH: "/bin", HOME: "/h", GITHUB_TOKEN: "g", SONAR_TOKEN: "s", OPENAI_API_KEY: "k", DB_PASSWORD: "p", KEYBOARD: "us" }),
     ).toEqual({ PATH: "/bin", HOME: "/h", KEYBOARD: "us" });
+  });
+
+  it("gives git no secrets, no inherited GIT_* variables and no system config", () => {
+    expect(gitEnv({ PATH: "/bin", GIT_DIR: "/elsewhere/.git", GIT_INDEX_FILE: "i", GITHUB_TOKEN: "g", GITHUB_ACTIONS: "true" })).toEqual({
+      PATH: "/bin",
+      GITHUB_ACTIONS: "true",
+      GIT_CONFIG_NOSYSTEM: "1",
+    });
   });
 });
 
