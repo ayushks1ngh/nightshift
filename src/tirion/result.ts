@@ -1,4 +1,5 @@
-import { checkSchema, type Schema } from "./schema-check.js";
+import { type AnswerMode, checkAnswer, parseFencedAnswer, type Checked } from "./fenced.js";
+import type { Schema } from "./schema-check.js";
 
 /** What we read from Tirion's `result-json` file. */
 export interface TirionResultFile {
@@ -7,8 +8,11 @@ export interface TirionResultFile {
   exitClassification: string;
   costUsdMicros: number;
   permissionDecisions: number;
-  /** The schema-checked answer (`structured_output`); undefined when there is none. */
-  structuredOutput?: unknown;
+  /**
+   * The schema-checked answer: `structured_output` in `native` mode, the last fenced `json` block
+   * of `final_text` in `fenced` mode. Undefined when there is none.
+   */
+  answer?: unknown;
   /** Why there is no valid answer, from Tirion (`structured_output_error`) or our own check. */
   answerError?: string;
   error?: string;
@@ -35,11 +39,19 @@ export function countPermissions(permissions: unknown): number {
   return typeof record.count === "number" ? record.count : 0;
 }
 
+function nativeAnswer(raw: Record<string, unknown>, schema: Schema): Checked {
+  if (raw.structured_output === undefined || raw.structured_output === null) {
+    return { error: text(raw.structured_output_error) ?? "no structured_output in the result" };
+  }
+  return checkAnswer(raw.structured_output, schema);
+}
+
 /**
- * Parses Tirion's `result-json` text. The answer is `structured_output`, checked against `schema`
- * by our own code as well, since the answer decides what the crew does next.
+ * Parses Tirion's `result-json` text. The answer (`structured_output`, or the last fenced `json`
+ * block of `final_text`) is checked against `schema` by our own code, since it decides what the
+ * crew does next.
  */
-export function parseTirionResult(json: string, schema: Schema): TirionResultFile {
+export function parseTirionResult(json: string, schema: Schema, mode: AnswerMode = "native"): TirionResultFile {
   let raw: Record<string, unknown>;
   try {
     raw = asRecord(JSON.parse(json));
@@ -59,15 +71,11 @@ export function parseTirionResult(json: string, schema: Schema): TirionResultFil
   if (error !== undefined) {
     result.error = error;
   }
-  if (raw.structured_output === undefined || raw.structured_output === null) {
-    result.answerError = text(raw.structured_output_error) ?? "no structured_output in the result";
-    return result;
+  const checked = mode === "fenced" ? parseFencedAnswer(text(raw.final_text) ?? "", schema) : nativeAnswer(raw, schema);
+  if (checked.error !== undefined) {
+    result.answerError = checked.error;
+  } else {
+    result.answer = checked.answer;
   }
-  const problems = checkSchema(raw.structured_output, schema);
-  if (problems.length > 0) {
-    result.answerError = `the answer does not match the schema: ${problems.join("; ")}`;
-    return result;
-  }
-  result.structuredOutput = raw.structured_output;
   return result;
 }

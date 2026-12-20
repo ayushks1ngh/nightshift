@@ -90,7 +90,6 @@ Omega launches Tirion as a supervised command (`CommandSubagentRunner`, with `cr
 
 ```sh
 tirion --prompt - --session-id hs-<night>-<bug> --resume-existing --in-process \
-  --output-schema @src/tirion/schemas/<step>.json \
   --format result-json --result-file <tmp>/result.json \
   --prompt-permission-mode allow-and-record \
   --timeout <sec> -q
@@ -100,13 +99,15 @@ There is no `--allow-network`, so Tirion's shell keeps its default network (pack
 
 | Behaviour | Rule |
 |---|---|
-| Typed answers | `--output-schema` makes Tirion return JSON in `structured_output` of the result file; our code checks it against the same schema again |
+| Typed answers | Default `fenced` mode (D25): no `--output-schema`, since Tirion on the `claude_code` provider does not support it. The prompt ends with an instruction to finish with one fenced `json` block matching `src/tirion/schemas/<step>.json`, shown inline; our code takes the last `json` block of the result's `final_text`, parses it and checks it against that schema (`src/tirion/fenced.ts`, `schema-check.ts`) |
+| Unusable answer | A missing, unparsable or invalid block gets one repair turn in the same session, quoting the exact error and asking for only the corrected block; if that fails too, the step throws, naming the session id and the error |
+| `native` mode | `answerMode: "native"` adds `--output-schema @src/tirion/schemas/<step>.json` and reads `structured_output`, checked against the same schema again; for providers that support it |
 | Never waits for a person | `allow-and-record` allows each local request once and records it; the result's `permissions` are counted per run |
 | Exit code `75` | Model connection lost; rerun once with the same session id, which is safe |
 | Exit code `143` and other failures | The step throws, naming the session id and exit code; the bug stops with that reason |
 | Omega's default subagent limit | 2 minutes, which is too short: `timeoutMs` is `(--timeout + 60) * 1000` |
 | Environment | Only `HOME`, `PATH` and `LANG`; never `GITHUB_TOKEN` or `SONAR_TOKEN` |
-| Cost | Each launch's session id, exit classification, estimated cost (`usage.session.estimated_usd_micros`) and permission count go to the ledger's `tirion_runs` table, so the report can sum cost per bug |
+| Cost | Each launch's (a retry or repair turn included) session id, exit classification, estimated cost (`usage.session.estimated_usd_micros`) and permission count go to the ledger's `tirion_runs` table, so the report can sum cost per bug |
 | Running the target's tests | Tirion uses a `./hs-test` wrapper in the worktree, the same one the Verifier uses, so both see the same environment |
 
 ## 7. Security: bug reports are untrusted input

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { findLeftoverTirion, killLeftoverTirion } from "../src/tirion/procs.js";
+import { fencedInstruction, lastJsonBlock, parseFencedAnswer, repairPrompt, type AnswerMode } from "../src/tirion/fenced.js";
 import { countPermissions, parseTirionResult } from "../src/tirion/result.js";
 import { runTirion, tirionArgs, tirionEnv, type TirionRunOptions } from "../src/tirion/runner.js";
 import { checkSchema, type Schema } from "../src/tirion/schema-check.js";
@@ -30,13 +31,14 @@ beforeEach(() => {
 
 afterEach(() => temp.remove());
 
-function options(scenario: string, extra: Record<string, unknown> = {}): TirionRunOptions {
+function fencedOrNative(scenario: string, extra: Record<string, unknown> = {}, answerMode?: AnswerMode): TirionRunOptions {
   writeFileSync(join(temp.dir, "fake-tirion.json"), JSON.stringify({ scenario, ...extra }));
   return {
     cwd: temp.dir,
     sessionId: "hs-night-black-1",
     prompt: "the prompt",
     schemaPath: join(temp.dir, "schema.json"),
+    ...(answerMode === undefined ? {} : { answerMode }),
     timeoutSec: 30,
     log: (message) => logs.push(message),
     onLaunch: (launch) => launches.push(launch),
@@ -59,7 +61,11 @@ const calls = (): Call[] =>
     .split("\n")
     .map((line) => JSON.parse(line) as Call);
 
-describe("runTirion", () => {
+const fence = (body: string) => `\`\`\`json\n${body}\n\`\`\``;
+
+describe("runTirion in native mode", () => {
+  const options = (scenario: string, extra: Record<string, unknown> = {}) => fencedOrNative(scenario, extra, "native");
+
   it("returns the schema answer, the cost and the permission count", async () => {
     const result = await runTirion<{ color: string }>(options("success"));
     expect(result).toEqual({
@@ -77,6 +83,7 @@ describe("runTirion", () => {
     await runTirion(options("schema", { answer: { color: "red" } }));
     const [call] = calls();
     expect(call?.stdin).toBe("the prompt");
+    expect(call?.argv).toContain("--output-schema");
     expect(call?.argv).toContain("allow-and-record");
     expect(call?.argv).not.toContain("--allow-network");
     expect(call?.argv.slice(0, 6)).toEqual(["--prompt", "-", "--session-id", "hs-night-black-1", "--resume-existing", "--in-process"]);
@@ -110,7 +117,87 @@ describe("runTirion", () => {
   });
 });
 
+describe("runTirion in fenced mode", () => {
+  const options = (texts: string[]) => fencedOrNative("fenced", { texts });
+
+  it("is the default, sends no --output-schema and shows the schema in the prompt", async () => {
+    const result = await runTirion<{ color: string }>(options([`Looked.\n\n${fence('{"color":"green"}')}\n`]));
+    expect(result).toEqual({
+      answer: { color: "green" },
+      sessionId: "hs-night-black-1",
+      exitClassification: "success",
+      costUsdMicros: 1500,
+      permissionDecisions: 1,
+      launches: 1,
+    });
+    const [call] = calls();
+    expect(call?.argv).not.toContain("--output-schema");
+    expect(call?.stdin).toBe(`the prompt\n${fencedInstruction(COLOR)}`);
+    expect(call?.stdin).toContain('"additionalProperties": false');
+  });
+
+  it("uses the last of two json blocks", async () => {
+    const text = `First try:\n${fence('{"color":"red"}')}\nBetter:\n${fence('{"color":"teal"}')}`;
+    const result = await runTirion<{ color: string }>(options([text]));
+    expect(result.answer).toEqual({ color: "teal" });
+  });
+
+  it("repairs a missing block once in the same session, recording both launches", async () => {
+    const result = await runTirion<{ color: string }>(options(["I forgot the block.", fence('{"color":"gold"}')]));
+    expect(result.answer).toEqual({ color: "gold" });
+    expect(result.launches).toBe(2);
+    const [first, second] = calls();
+    expect(second?.argv[3]).toBe(first?.argv[3]);
+    expect(second?.argv).toContain("--resume-existing");
+    expect(second?.stdin).toBe(repairPrompt("the answer has no fenced code block tagged json"));
+    expect(launches.map((l) => l.costUsdMicros)).toEqual([1500, 1500]);
+    expect(logs.join("\n")).toContain("asking once for a repair");
+  });
+
+  it("throws naming the session and the error when the repair is invalid too", async () => {
+    await expect(runTirion(options([fence('{"colour":"red"}'), fence("{nope")]))).rejects.toThrow(
+      /^tirion session hs-night-black-1 gave no usable answer after a repair turn: the json block does not parse/,
+    );
+    expect(calls()[1]?.stdin).toContain("answer.color is missing; answer.colour is not allowed");
+    expect(launches).toHaveLength(2);
+  });
+
+  it("does not ask for a repair when Tirion itself failed", async () => {
+    await expect(runTirion(fencedOrNative("143"))).rejects.toThrow("exited 143 (terminated)");
+    expect(calls()).toHaveLength(1);
+  });
+});
+
+describe("fenced answers", () => {
+  it("finds the last json block, ignoring other languages", () => {
+    expect(lastJsonBlock("```python\nx = 1\n```")).toBeUndefined();
+    expect(lastJsonBlock(`${fence("1")}\n\`\`\`JSON  \n2\n\`\`\`\n\`\`\`text\n3\n\`\`\``)).toBe("2\n");
+  });
+
+  it("names why an answer cannot be used", () => {
+    expect(parseFencedAnswer("no block", COLOR)).toEqual({ error: "the answer has no fenced code block tagged json" });
+    expect(parseFencedAnswer(fence("[1,"), COLOR).error).toMatch(/^the json block does not parse: /);
+    expect(parseFencedAnswer(fence('{"color":1}'), COLOR)).toEqual({
+      error: "the answer does not match the schema: answer.color must be a string",
+    });
+    expect(parseFencedAnswer(fence('{"color":"x"}'), COLOR)).toEqual({ answer: { color: "x" } });
+  });
+
+  it("reads final_text from the result file", () => {
+    const file = JSON.stringify({ exit_code: 0, final_text: fence('{"color":"x"}'), structured_output: { color: "y" } });
+    expect(parseTirionResult(file, COLOR, "fenced").answer).toEqual({ color: "x" });
+    expect(parseTirionResult(file, COLOR).answer).toEqual({ color: "y" });
+    expect(parseTirionResult(JSON.stringify({}), COLOR, "fenced").answerError).toBe(
+      "the answer has no fenced code block tagged json",
+    );
+  });
+});
+
 describe("tirion command and environment", () => {
+  it("leaves out --output-schema without a schema path", () => {
+    expect(tirionArgs("s", undefined, "/r.json", 900)).not.toContain("--output-schema");
+  });
+
   it("builds the command line", () => {
     expect(tirionArgs("s", "/a/b.json", "/r.json", 900)).toEqual([
       "--prompt", "-", "--session-id", "s", "--resume-existing", "--in-process",

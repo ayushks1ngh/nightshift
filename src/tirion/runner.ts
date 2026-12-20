@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CommandSubagentRunner, createShellSubagentProfile, LocalSandbox } from "@future-agi/omega-core";
 import { tail } from "../target/exec.js";
+import { type AnswerMode, fencedInstruction, repairPrompt } from "./fenced.js";
 import { killLeftoverTirion } from "./procs.js";
 import { parseTirionResult, type TirionResultFile } from "./result.js";
 import type { Schema } from "./schema-check.js";
@@ -23,6 +24,11 @@ export interface TirionRunOptions {
   sessionId: string;
   prompt: string;
   schemaPath: string;
+  /**
+   * How the typed answer comes back; `fenced` by default, since Tirion on the `claude_code` provider
+   * does not support `--output-schema` (D25).
+   */
+  answerMode?: AnswerMode;
   timeoutSec: number;
   log: (message: string) => void;
   /** Called after every launch that wrote a result file, including one that is retried. */
@@ -43,12 +49,17 @@ export interface TirionAnswer<T> {
   exitClassification: string;
   costUsdMicros: number;
   permissionDecisions: number;
-  /** How many times Tirion was launched (2 after a lost connection). */
+  /** How many times Tirion was launched (more than 1 after a lost connection or a repair turn). */
   launches: number;
 }
 
-/** Tirion's command line, without the program. */
-export function tirionArgs(sessionId: string, schemaPath: string, resultFile: string, timeoutSec: number): string[] {
+/** Tirion's command line, without the program. `--output-schema` only when `schemaPath` is given. */
+export function tirionArgs(
+  sessionId: string,
+  schemaPath: string | undefined,
+  resultFile: string,
+  timeoutSec: number,
+): string[] {
   return [
     "--prompt",
     "-",
@@ -56,8 +67,7 @@ export function tirionArgs(sessionId: string, schemaPath: string, resultFile: st
     sessionId,
     "--resume-existing",
     "--in-process",
-    "--output-schema",
-    `@${schemaPath}`,
+    ...(schemaPath === undefined ? [] : ["--output-schema", `@${schemaPath}`]),
     "--format",
     "result-json",
     "--result-file",
@@ -89,7 +99,7 @@ interface Launch {
   result?: TirionResultFile;
 }
 
-async function launchOnce(options: TirionRunOptions, schema: Schema): Promise<Launch> {
+async function launchOnce(options: TirionRunOptions, mode: AnswerMode, schema: Schema, prompt: string): Promise<Launch> {
   killLeftoverTirion(options.sessionId, options.log, options.procRoot);
   const temp = mkdtempSync(join(tmpdir(), "hs-tirion-"));
   const resultFile = join(temp, "result.json");
@@ -99,7 +109,10 @@ async function launchOnce(options: TirionRunOptions, schema: Schema): Promise<La
     name: "Tirion",
     runtime: "code-agent",
     command: options.command ?? "tirion",
-    args: [...(options.prefixArgs ?? []), ...tirionArgs(options.sessionId, options.schemaPath, resultFile, options.timeoutSec)],
+    args: [
+      ...(options.prefixArgs ?? []),
+      ...tirionArgs(options.sessionId, mode === "native" ? options.schemaPath : undefined, resultFile, options.timeoutSec),
+    ],
     cwd: options.cwd,
     env: tirionEnv(options.hostEnv),
     timeoutMs,
@@ -110,13 +123,13 @@ async function launchOnce(options: TirionRunOptions, schema: Schema): Promise<La
       task: `Tirion session ${options.sessionId}`,
       profile,
       sandbox,
-      stdin: options.prompt,
+      stdin: prompt,
       timeoutMs,
       cwd: options.cwd,
     });
     const launch: Launch = { exitCode: run.exitCode, timedOut: run.timedOut, stderr: run.stderr };
     if (existsSync(resultFile)) {
-      launch.result = parseTirionResult(readFileSync(resultFile, "utf8"), schema);
+      launch.result = parseTirionResult(readFileSync(resultFile, "utf8"), schema, mode);
       options.onLaunch?.(launch.result);
     }
     return launch;
@@ -135,27 +148,47 @@ function failure(options: TirionRunOptions, launch: Launch): Error {
   return new Error(`tirion session ${options.sessionId} ${why}${detail ? `: ${detail}` : ""}`);
 }
 
+/** One turn: a launch, and one more with the same session and prompt after a lost connection. */
+async function turn(options: TirionRunOptions, mode: AnswerMode, schema: Schema, prompt: string) {
+  const launch = await launchOnce(options, mode, schema, prompt);
+  if (launch.exitCode !== EXIT_CONNECTION_LOST || launch.timedOut) {
+    return { launch, launches: 1 };
+  }
+  options.log(`tirion session ${options.sessionId} lost its model connection (exit 75); retrying once`);
+  return { launch: await launchOnce(options, mode, schema, prompt), launches: 2 };
+}
+
+const finished = (launch: Launch) => launch.exitCode === 0 && !launch.timedOut && launch.result !== undefined;
+
 /**
  * Runs one Tirion turn in `cwd` through Omega's `CommandSubagentRunner`, in a `LocalSandbox` that
  * passes on only `HOME`, `PATH` and `LANG`. Returns the schema-checked answer. A lost connection
  * (exit 75) is retried once with the same session; any other failure throws, naming the session
- * and exit code.
+ * and exit code. In `fenced` mode an unusable answer gets one repair turn in the same session,
+ * quoting the exact error; if that answer is unusable too, it throws with the session and error.
  */
 export async function runTirion<T>(options: TirionRunOptions): Promise<TirionAnswer<T>> {
   const schema = JSON.parse(readFileSync(options.schemaPath, "utf8")) as Schema;
-  let launch = await launchOnce(options, schema);
-  let launches = 1;
-  if (launch.exitCode === EXIT_CONNECTION_LOST && !launch.timedOut) {
-    options.log(`tirion session ${options.sessionId} lost its model connection (exit 75); retrying once`);
-    launch = await launchOnce(options, schema);
-    launches = 2;
+  const mode = options.answerMode ?? "fenced";
+  const prompt = mode === "fenced" ? `${options.prompt}\n${fencedInstruction(schema)}` : options.prompt;
+  let { launch, launches } = await turn(options, mode, schema, prompt);
+  const firstError = launch.result?.answerError;
+  if (mode === "fenced" && finished(launch) && firstError !== undefined) {
+    options.log(`tirion session ${options.sessionId} gave no usable answer (${firstError}); asking once for a repair`);
+    const repair = await turn(options, mode, schema, repairPrompt(firstError));
+    launch = repair.launch;
+    launches += repair.launches;
+    const repairError = launch.result?.answerError;
+    if (finished(launch) && repairError !== undefined) {
+      throw new Error(`tirion session ${options.sessionId} gave no usable answer after a repair turn: ${repairError}`);
+    }
   }
   const result = launch.result;
-  if (launch.exitCode !== 0 || launch.timedOut || result === undefined || result.structuredOutput === undefined) {
+  if (!finished(launch) || result === undefined || result.answer === undefined) {
     throw failure(options, launch);
   }
   return {
-    answer: result.structuredOutput as T,
+    answer: result.answer as T,
     sessionId: options.sessionId,
     exitClassification: result.exitClassification,
     costUsdMicros: result.costUsdMicros,

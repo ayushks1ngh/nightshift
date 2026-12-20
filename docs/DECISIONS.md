@@ -202,6 +202,14 @@ Format: **Decision**, then why, then what we gave up.
 
 **Gave up:** One timeline table for everything; the report joins two tables instead.
 
+## D25. Tirion answers as fenced JSON, checked by our code (20 Dec 2026)
+
+**Decision:** By default (`answerMode: "fenced"`) Tirion is launched without `--output-schema`. The prompt ends with an instruction to finish the answer with exactly one fenced code block tagged `json` matching the schema, which is shown inline. Our code takes the last such block from `final_text`, parses it and checks it against the same schema file with our own small checker (`src/tirion/schema-check.ts`, the keywords our schemas use), not `ajv`. An unusable answer gets one repair turn in the same session, quoting the exact error; a second failure stops the step, naming the session and the error. Both launches go to `tirion_runs`. `answerMode: "native"` keeps `--output-schema` for providers that support it.
+
+**Why:** The first real night failed at every triage: Tirion on the `claude_code` provider (the Claude plan) has no structured-output support and refuses `--output-schema`. The checker was already in the repo and already checked native answers, so it is less code than adding `ajv`. Validity is still decided by code, never by a model (D8).
+
+**Gave up:** The provider's own guarantee that the answer matches the schema; a malformed answer now costs a repair turn, and a model that fails twice stops the bug.
+
 ---
 
 ## Open decisions
