@@ -3,7 +3,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { closeLedger, currentNight, getBug, openLedger } from "../src/ledger/index.js";
+import { closeLedger, currentNight, getBug, loadCheckpoint, openLedger } from "../src/ledger/index.js";
 import type { BugState } from "../src/bug/states.js";
 import { nightLogPath } from "../src/run-log.js";
 import {
@@ -99,6 +99,22 @@ function stateOf(bugId: string): BugState | undefined {
   }
 }
 
+/** Whether the ledger holds a workflow checkpoint for `bugId` showing `step` completed. */
+function checkpointed(bugId: string, step: string): boolean {
+  if (!existsSync(paths(temp.dir).ledger)) {
+    return false;
+  }
+  const ledger = openLedger(paths(temp.dir).ledger);
+  try {
+    const night = currentNight(ledger, FIXTURE_TARGET);
+    const checkpoint = night === undefined ? undefined : loadCheckpoint(ledger, night.id, bugId);
+    const done = (checkpoint as { completedNodeIds?: unknown } | undefined)?.completedNodeIds;
+    return Array.isArray(done) && done.includes(step);
+  } finally {
+    closeLedger(ledger);
+  }
+}
+
 async function killChild(started: Started): Promise<void> {
   started.child.kill("SIGKILL");
   expect(await withTimeout(started.exited, "the fixture to die")).toBe("SIGKILL");
@@ -160,7 +176,13 @@ describe("pull the plug", () => {
     "keeps the first night's base commit when resumed with another",
     async () => {
       const started = startChild({ dir: temp.dir, baseSha: "first-sha", hang: { bug: "bug-1", step: "reproduce" } });
-      await waitFor("bug-1 to reach triaged", () => stateOf("bug-1") === "triaged", started);
+      // Reaching `triaged` comes before the checkpoint after triage is saved; a kill in between
+      // rightly re-runs triage, so wait for the checkpoint itself.
+      await waitFor(
+        "bug-1 to reach triaged with its triage checkpoint saved",
+        () => stateOf("bug-1") === "triaged" && checkpointed("bug-1", "triage"),
+        started,
+      );
       await killChild(started);
 
       const summary = await runFixtureNight({ dir: temp.dir, baseSha: "second-sha" });

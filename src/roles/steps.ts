@@ -8,7 +8,7 @@ import { ensureWorktree, type Clone } from "../target/git.js";
 import { writeHsTest } from "../target/hs-test.js";
 import { runTests as realRunTests } from "../target/run-tests.js";
 import { buildPrompt, schemaPath, type PromptName, type SchemaName } from "../tirion/prompts.js";
-import { runTirion as realRunTirion, type TirionAnswer, type TirionRunOptions } from "../tirion/runner.js";
+import { INCOMPLETE, runTirion as realRunTirion, type TirionAnswer, type TirionRunOptions } from "../tirion/runner.js";
 import { reproTestPath, verifyReproduction, type Reproduction, type Verdict } from "./verifier.js";
 
 export const NOT_BUILT = "not built yet (task 04)";
@@ -75,6 +75,9 @@ export function realSteps(deps: RealStepDeps): StepFns {
       prompt: buildPrompt(prompt, { project: deps.config.upstream, ...values }),
       schemaPath: schemaPath(schema),
       timeoutSec: TIRION_TIMEOUT_SEC[step],
+      // A reproduction is checked by the Verifier running it, so an `incomplete` run's valid answer
+      // is safe to use (D27). A triage verdict is not checked by code, so it is never taken that way.
+      acceptIncomplete: step !== "triage",
       log: (message) => log(message, bug.id),
       onLaunch: (launch) => {
         recordTirionRun(ledger, nightId, {
@@ -129,9 +132,10 @@ export function realSteps(deps: RealStepDeps): StepFns {
     }
     const { worktree, base } = await prepare(context);
     const expectedPath = reproTestPath(deps.config, context.bug.id);
-    // Retries already spent survive a restart: each is a successful `verify` launch in the ledger.
+    // Retries already spent survive a restart: each is a `verify` launch in the ledger that ended
+    // successfully, or as `incomplete`, whose answer may have been used (D27).
     const retriesUsed = listTirionRuns(context.ledger, context.nightId, context.bug.id).filter(
-      (run) => run.step === "verify" && run.exitCode === 0,
+      (run) => run.step === "verify" && (run.exitCode === 0 || run.exitClassification === INCOMPLETE),
     ).length;
     const outcome = await verifyReproduction({
       ledger: context.ledger,

@@ -4,6 +4,7 @@ import { exec as realExec, type Exec } from "./exec.js";
 import { git } from "./git.js";
 
 export const HS_TEST = "hs-test";
+export const HS_EXPECT_FAIL = "hs-expect-fail";
 
 const quote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
 
@@ -25,19 +26,55 @@ export function hsTestScript(worktree: string, python: string): string {
 }
 
 /**
- * Writes `<worktree>/hs-test` (executable) and lists it in the worktree's `info/exclude`, so it is
- * never committed and never shows as a change. Safe to run again.
+ * The `hs-expect-fail` script for a worktree: runs `hs-test` with its arguments, prints its output,
+ * and turns pytest's exit code around for a test that should fail. Exits 0 when pytest exited 1
+ * (tests ran and at least one failed: the bug reproduces), 1 when pytest exited 0 (the bug was not
+ * reproduced), and 2 with a one-line reason otherwise (the tests could not run).
+ */
+export function hsExpectFailScript(worktree: string): string {
+  return [
+    "#!/bin/sh",
+    "# Written by Hindsight for this worktree; never committed.",
+    "# Exits 0 when the test fails (the bug reproduces), 1 when it passes, 2 when it cannot run.",
+    `${quote(join(worktree, HS_TEST))} "$@"`,
+    "status=$?",
+    'case "$status" in',
+    '  1) echo "hs-expect-fail: OK, the test failed, so the bug reproduces (pytest exited 1)"; exit 0 ;;',
+    '  0) echo "hs-expect-fail: NOT REPRODUCED, the test passed (pytest exited 0)"; exit 1 ;;',
+    '  2) reason="the run was interrupted or a test file could not be collected" ;;',
+    '  3) reason="pytest hit an internal error" ;;',
+    '  4) reason="pytest was called wrongly (bad arguments or path)" ;;',
+    '  5) reason="no tests were collected" ;;',
+    '  *) reason="pytest did not finish normally" ;;',
+    "esac",
+    'echo "hs-expect-fail: CANNOT RUN, $reason (pytest exited $status)"',
+    "exit 2",
+    "",
+  ].join("\n");
+}
+
+/** Lists `/<name>` in the worktree's `info/exclude` once, so the file is never committed. */
+async function exclude(worktree: string, name: string, exec: Exec): Promise<void> {
+  const gitPath = (await git(exec, worktree, ["rev-parse", "--git-path", "info/exclude"])).trim();
+  const file = isAbsolute(gitPath) ? gitPath : resolve(worktree, gitPath);
+  const line = `/${name}`;
+  const current = existsSync(file) ? readFileSync(file, "utf8") : "";
+  if (!current.split("\n").includes(line)) {
+    mkdirSync(dirname(file), { recursive: true });
+    appendFileSync(file, `${current === "" || current.endsWith("\n") ? "" : "\n"}${line}\n`);
+  }
+}
+
+/**
+ * Writes `<worktree>/hs-test` and `<worktree>/hs-expect-fail` (both executable) and lists them in
+ * the worktree's `info/exclude`, so they are never committed and never show as a change. Returns
+ * the `hs-test` path. Safe to run again.
  */
 export async function writeHsTest(worktree: string, python: string, exec: Exec = realExec): Promise<string> {
   const path = join(worktree, HS_TEST);
   writeFileSync(path, hsTestScript(worktree, python), { mode: 0o755 });
-  const gitPath = (await git(exec, worktree, ["rev-parse", "--git-path", "info/exclude"])).trim();
-  const exclude = isAbsolute(gitPath) ? gitPath : resolve(worktree, gitPath);
-  const line = `/${HS_TEST}`;
-  const current = existsSync(exclude) ? readFileSync(exclude, "utf8") : "";
-  if (!current.split("\n").includes(line)) {
-    mkdirSync(dirname(exclude), { recursive: true });
-    appendFileSync(exclude, `${current === "" || current.endsWith("\n") ? "" : "\n"}${line}\n`);
-  }
+  writeFileSync(join(worktree, HS_EXPECT_FAIL), hsExpectFailScript(worktree), { mode: 0o755 });
+  await exclude(worktree, HS_TEST, exec);
+  await exclude(worktree, HS_EXPECT_FAIL, exec);
   return path;
 }

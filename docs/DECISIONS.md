@@ -218,6 +218,14 @@ Format: **Decision**, then why, then what we gave up.
 
 **Gave up:** One branch, and one fork PR, per bug across nights; a bug taken up again on a later night opens a new PR from its new branch.
 
+## D27. A reproduction is confirmed with `hs-expect-fail`, and an `incomplete` run's valid answer is used (20 Dec 2026)
+
+**Decision:** Each worktree gets a second wrapper, `hs-expect-fail`, next to `hs-test` (also in `info/exclude`). It runs `hs-test` with its arguments, prints the output, and exits 0 when pytest exited 1 (the bug reproduces), 1 when pytest exited 0, and 2 with a one-line reason otherwise. The reproduce and retry prompts tell Tirion to make `./hs-expect-fail <test>` its last command, unpiped, and to see it exit 0. Separately, with `acceptIncomplete` the runner returns a schema-valid fenced answer from a run that exited non-zero as `incomplete`, marked `incomplete: true` and logged; any other non-zero exit still throws, and an invalid answer gets no repair turn. The reproduce and verify (retry) steps use it, and the fix step will; triage never does. A `verify` launch that ended `incomplete` counts as a spent retry.
+
+**Why:** Tirion's completion check treats a task whose last check command still fails as unfinished. For a reproduction, a failing test is the goal, so the first real night's reproduce of black 5691 ended `incomplete` with a good answer thrown away. Taking that answer is safe because the Verifier decides by running the test (D8); a triage verdict has no such check.
+
+**Gave up:** Treating every non-zero Tirion exit as a failure; a run Tirion itself calls unfinished can now move a bug on, but only into the Verifier.
+
 ---
 
 ## Open decisions

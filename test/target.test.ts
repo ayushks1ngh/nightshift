@@ -5,7 +5,7 @@ import { getTarget, knownTargets, repoName, type TargetConfig } from "../src/tar
 import { ENV_MARKER, envDir, ensureEnv, installCommands } from "../src/target/env.js";
 import { exec, execOk, onPath, tail, type Exec } from "../src/target/exec.js";
 import { baseCommit, bugBranch, changedFiles, commitFile, ensureClone, ensureWorktree, type Clone } from "../src/target/git.js";
-import { hsTestScript, writeHsTest } from "../src/target/hs-test.js";
+import { hsExpectFailScript, hsTestScript, writeHsTest } from "../src/target/hs-test.js";
 import { git as run, makeRepo, tempDir } from "./helpers.js";
 
 const BLACK = getTarget("ayushks1ngh/black");
@@ -173,9 +173,62 @@ describe("clone, worktrees and commits", () => {
     expect(statSync(script).mode & 0o111).not.toBe(0);
     const exclude = readFileSync(run(path, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude"), "utf8");
     expect(exclude.split("\n").filter((line) => line === "/hs-test")).toHaveLength(1);
+    expect(exclude.split("\n").filter((line) => line === "/hs-expect-fail")).toHaveLength(1);
+    expect(statSync(join(path, "hs-expect-fail")).mode & 0o111).not.toBe(0);
     expect(await changedFiles(path, base)).toEqual(["src/black/__init__.py"]);
     const result = await exec(script, ["tests/x.py"], { cwd: path, timeoutMs: 10_000, env: { PATH: process.env.PATH } });
     expect(result.stdout).toContain(`worktree ${join(path, "src", "black", "__init__.py")} ['tests/x.py']`);
+  });
+});
+
+describe("hs-expect-fail", () => {
+  let temp: ReturnType<typeof tempDir>;
+  beforeEach(() => {
+    temp = tempDir("expect-fail-");
+    // A fake hs-test: prints its arguments and exits with $FAKE_CODE, as pytest would.
+    writeFileSync(join(temp.dir, "hs-test"), '#!/bin/sh\necho "pytest output for $*"\nexit "$FAKE_CODE"\n', { mode: 0o755 });
+    writeFileSync(join(temp.dir, "hs-expect-fail"), hsExpectFailScript(temp.dir), { mode: 0o755 });
+  });
+  afterEach(() => temp.remove());
+
+  const run = (code: number) =>
+    exec(join(temp.dir, "hs-expect-fail"), ["tests/t.py", "-q"], {
+      cwd: temp.dir,
+      timeoutMs: 10_000,
+      env: { PATH: process.env.PATH, FAKE_CODE: String(code) },
+    });
+
+  it("exits 0 when pytest exits 1: the bug reproduces", async () => {
+    const result = await run(1);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("pytest output for tests/t.py -q");
+    expect(result.stdout).toContain("OK, the test failed");
+  });
+
+  it("exits 1 when pytest exits 0: the bug was not reproduced", async () => {
+    const result = await run(0);
+    expect(result.code).toBe(1);
+    expect(result.stdout).toContain("pytest output for tests/t.py -q");
+    expect(result.stdout).toContain("NOT REPRODUCED, the test passed");
+  });
+
+  it.each([
+    [2, "a test file could not be collected"],
+    [3, "internal error"],
+    [4, "called wrongly"],
+    [5, "no tests were collected"],
+    [127, "did not finish normally"],
+  ])("exits 2 with a one-line reason when pytest exits %i", async (code, reason) => {
+    const result = await run(code);
+    expect(result.code).toBe(2);
+    const last = result.stdout.trim().split("\n").at(-1);
+    expect(last).toContain("hs-expect-fail: CANNOT RUN");
+    expect(last).toContain(reason);
+    expect(last).toContain(`(pytest exited ${code})`);
+  });
+
+  it("calls the worktree's hs-test by its quoted absolute path", () => {
+    expect(hsExpectFailScript("/w/it's")).toContain("'/w/it'\\''s/hs-test' \"$@\"\n");
   });
 });
 

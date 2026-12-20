@@ -162,6 +162,41 @@ describe("runTirion in fenced mode", () => {
     expect(launches).toHaveLength(2);
   });
 
+  it("returns a valid answer from an incomplete run when allowed, marked and logged", async () => {
+    const opts = { ...fencedOrNative("incomplete", { texts: [`Gave up.\n${fence('{"color":"plum"}')}`] }), acceptIncomplete: true };
+    const result = await runTirion<{ color: string }>(opts);
+    expect(result).toEqual({
+      answer: { color: "plum" },
+      sessionId: "hs-night-black-1",
+      exitClassification: "incomplete",
+      costUsdMicros: 1500,
+      permissionDecisions: 1,
+      launches: 1,
+      incomplete: true,
+    });
+    expect(calls()).toHaveLength(1);
+    expect(launches.map((l) => l.exitCode)).toEqual([1]);
+    expect(logs.join("\n")).toContain("tirion session hs-night-black-1 exited 1 (incomplete) but gave an answer that matches the schema");
+  });
+
+  it("rejects an incomplete run whose answer is invalid, without a repair turn", async () => {
+    const opts = { ...fencedOrNative("incomplete", { texts: [fence('{"colour":"red"}')] }), acceptIncomplete: true };
+    await expect(runTirion(opts)).rejects.toThrow(
+      "tirion session hs-night-black-1 exited 1 (incomplete): the answer does not match the schema: answer.color is missing",
+    );
+    expect(calls()).toHaveLength(1);
+  });
+
+  it("rejects a valid answer from an incomplete run unless allowed", async () => {
+    await expect(runTirion(fencedOrNative("incomplete", { texts: [fence('{"color":"plum"}')] }))).rejects.toThrow(
+      /^tirion session hs-night-black-1 exited 1 \(incomplete\)$/,
+    );
+  });
+
+  it("still throws for other non-zero exits when incomplete answers are allowed", async () => {
+    await expect(runTirion({ ...fencedOrNative("143"), acceptIncomplete: true })).rejects.toThrow("exited 143 (terminated)");
+  });
+
   it("does not ask for a repair when Tirion itself failed", async () => {
     await expect(runTirion(fencedOrNative("143"))).rejects.toThrow("exited 143 (terminated)");
     expect(calls()).toHaveLength(1);

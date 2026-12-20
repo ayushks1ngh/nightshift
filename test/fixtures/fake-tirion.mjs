@@ -4,7 +4,8 @@
 //
 // Scenarios: "success" (plain answer), "schema" (answer from fake-tirion.json), "75-then-success",
 // "143", "bad-answer" (answer that breaks the schema), "no-result" (exit 1, no file), "hang",
-// "fenced" (no structured_output; final_text is `texts[n]` on the n-th call, the last one after that).
+// "fenced" (no structured_output; final_text is `texts[n]` on the n-th call, the last one after that),
+// "incomplete" (exit 1 classified `incomplete`, final_text is `texts[0]`).
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
 import { setInterval } from "node:timers";
@@ -44,6 +45,9 @@ if (scenario === "hang") {
 } else if (scenario === "75-then-success" && calls === 1) {
   write(75, { error: "connection lost" });
   process.exit(75);
+} else if (scenario === "incomplete") {
+  write(1, { exit_classification: "incomplete", final_text: (config.texts ?? ["done"])[0] });
+  process.exit(1);
 } else if (scenario === "fenced") {
   const texts = config.texts ?? ["done"];
   write(0, { final_text: texts[Math.min(calls, texts.length) - 1] });

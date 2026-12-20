@@ -33,6 +33,11 @@ export interface TirionRunOptions {
   log: (message: string) => void;
   /** Called after every launch that wrote a result file, including one that is retried. */
   onLaunch?: (launch: TirionResultFile) => void;
+  /**
+   * Accept a schema-valid answer from a run that exited non-zero as `incomplete` (D27). Only for
+   * steps whose answer the Verifier checks by running code (reproduce, fix), never for triage.
+   */
+  acceptIncomplete?: boolean;
   /** The program to run; `tirion` by default. Tests point it at a fake. */
   command?: string;
   /** Arguments before Tirion's own, such as the fake's script path. */
@@ -51,7 +56,12 @@ export interface TirionAnswer<T> {
   permissionDecisions: number;
   /** How many times Tirion was launched (more than 1 after a lost connection or a repair turn). */
   launches: number;
+  /** True when the answer came from a run Tirion ended as `incomplete` (see `acceptIncomplete`). */
+  incomplete?: true;
 }
+
+/** Tirion's classification for a run its completion check judged unfinished. */
+export const INCOMPLETE = "incomplete";
 
 /** Tirion's command line, without the program. `--output-schema` only when `schemaPath` is given. */
 export function tirionArgs(
@@ -160,12 +170,21 @@ async function turn(options: TirionRunOptions, mode: AnswerMode, schema: Schema,
 
 const finished = (launch: Launch) => launch.exitCode === 0 && !launch.timedOut && launch.result !== undefined;
 
+/** A non-zero `incomplete` exit that still left a schema-valid answer. */
+const usableIncomplete = (launch: Launch) =>
+  launch.exitCode !== 0 &&
+  !launch.timedOut &&
+  launch.result?.exitClassification === INCOMPLETE &&
+  launch.result.answer !== undefined;
+
 /**
  * Runs one Tirion turn in `cwd` through Omega's `CommandSubagentRunner`, in a `LocalSandbox` that
  * passes on only `HOME`, `PATH` and `LANG`. Returns the schema-checked answer. A lost connection
  * (exit 75) is retried once with the same session; any other failure throws, naming the session
  * and exit code. In `fenced` mode an unusable answer gets one repair turn in the same session,
  * quoting the exact error; if that answer is unusable too, it throws with the session and error.
+ * With `acceptIncomplete`, a run that exits non-zero as `incomplete` but whose answer validates is
+ * returned, marked `incomplete: true`, and logged.
  */
 export async function runTirion<T>(options: TirionRunOptions): Promise<TirionAnswer<T>> {
   const schema = JSON.parse(readFileSync(options.schemaPath, "utf8")) as Schema;
@@ -184,8 +203,15 @@ export async function runTirion<T>(options: TirionRunOptions): Promise<TirionAns
     }
   }
   const result = launch.result;
-  if (!finished(launch) || result === undefined || result.answer === undefined) {
+  const incomplete = options.acceptIncomplete === true && usableIncomplete(launch);
+  if ((!finished(launch) && !incomplete) || result === undefined || result.answer === undefined) {
     throw failure(options, launch);
+  }
+  if (incomplete) {
+    options.log(
+      `tirion session ${options.sessionId} exited ${launch.exitCode} (${INCOMPLETE}) but gave an answer that matches ` +
+        "the schema; using it, since the Verifier checks it by running code",
+    );
   }
   return {
     answer: result.answer as T,
@@ -194,5 +220,6 @@ export async function runTirion<T>(options: TirionRunOptions): Promise<TirionAns
     costUsdMicros: result.costUsdMicros,
     permissionDecisions: result.permissionDecisions,
     launches,
+    ...(incomplete ? { incomplete: true as const } : {}),
   };
 }
