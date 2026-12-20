@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseArgs } from "../src/args.js";
+import { deadlineFrom, parseArgs } from "../src/args.js";
 
 describe("parseArgs", () => {
   it("accepts --target owner/repo", () => {
@@ -20,6 +20,13 @@ describe("parseArgs", () => {
     const args = { target: "octocat/hello-world", owner: "octocat", repo: "hello-world", demo: 3, limit: 10 };
     expect(parseArgs(["--target", "octocat/hello-world", "--demo", "3"])).toEqual({ ok: true, args });
     expect(parseArgs(["--demo", "3", "--target", "octocat/hello-world"])).toEqual({ ok: true, args });
+  });
+
+  it("accepts --backtest, --until and --hours", () => {
+    const base = { target: "a/b", owner: "a", repo: "b", limit: 20 };
+    expect(parseArgs(["--target", "a/b", "--backtest", "--limit", "20"])).toEqual({ ok: true, args: { ...base, backtest: true } });
+    expect(parseArgs(["--target", "a/b", "--limit", "20", "--until", "06:30"])).toEqual({ ok: true, args: { ...base, until: "06:30" } });
+    expect(parseArgs(["--target", "a/b", "--limit", "20", "--hours", "6.5"])).toEqual({ ok: true, args: { ...base, hours: 6.5 } });
   });
 
   it("accepts dots and underscores in the repository name", () => {
@@ -54,7 +61,32 @@ describe("parseArgs", () => {
     [["--target", "a/b", "--limit"], "--limit needs a number of bugs"],
     [["--target", "a/b", "--limit", "0"], '--limit "0" must be a whole number from 1 to 100'],
     [["--target", "a/b", "--limit", "x", "--demo", "2"], '--limit "x" must be a whole number from 1 to 100'],
+    [["--target", "a/b", "--until", "6:30"], '--until "6:30" must be a 24-hour local time like 06:30'],
+    [["--target", "a/b", "--until", "24:00"], '--until "24:00" must be a 24-hour local time like 06:30'],
+    [["--target", "a/b", "--until"], "--until needs a local time like 06:30"],
+    [["--target", "a/b", "--hours", "0"], '--hours "0" must be a number of hours above 0 and at most 24'],
+    [["--target", "a/b", "--hours", "25"], '--hours "25" must be a number of hours above 0 and at most 24'],
+    [["--target", "a/b", "--hours", "x"], '--hours "x" must be a number of hours above 0 and at most 24'],
+    [["--target", "a/b", "--hours", "6", "--until", "06:00"], "give --until or --hours, not both"],
+    [["--target", "a/b", "--backtest", "--backtest"], "--backtest was given more than once"],
+    [["--target", "a/b", "--backtest", "--hours", "6"], "--backtest runs until every past bug is scored; --until and --hours are for a live night"],
+    [["--target", "a/b", "--backtest", "--demo", "2"], "--demo and --backtest cannot be used together"],
   ])("rejects %j", (argv, error) => {
     expect(parseArgs(argv)).toEqual({ ok: false, error });
+  });
+});
+
+describe("deadlineFrom", () => {
+  const now = new Date(2026, 11, 20, 23, 0);
+
+  it("is the next occurrence of a local time: tomorrow once it has passed today", () => {
+    expect(deadlineFrom({ until: "06:30" }, now)).toEqual(new Date(2026, 11, 21, 6, 30));
+    expect(deadlineFrom({ until: "23:30" }, now)).toEqual(new Date(2026, 11, 20, 23, 30));
+    expect(deadlineFrom({ until: "23:00" }, now)).toEqual(new Date(2026, 11, 21, 23, 0));
+  });
+
+  it("is a number of hours from now, or nothing", () => {
+    expect(deadlineFrom({ hours: 6.5 }, now)).toEqual(new Date(2026, 11, 21, 5, 30));
+    expect(deadlineFrom({}, now)).toBeUndefined();
   });
 });

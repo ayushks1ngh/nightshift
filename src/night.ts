@@ -1,6 +1,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { parseArgs, USAGE, type NightArgs } from "./args.js";
+import { deadlineFrom, parseArgs, USAGE, type NightArgs } from "./args.js";
+import { backtestFill, realBacktestDeps, runBacktest } from "./backtest/lane.js";
+import { mineBacktestBugs } from "./backtest/miner.js";
 import { isEntryPoint } from "./entry.js";
 import { DEMO_BASE_SHA, demoBugs, demoSteps } from "./demo.js";
 import { gateLane } from "./lanes/gate.js";
@@ -46,7 +48,12 @@ export interface MainDeps {
   /** How long each fake demo step waits. */
   demoStepMs?: number;
   realNight?: RealNight;
+  /** Runs `--backtest` for a known target. Replaced in tests. */
+  realBacktest?: RealNight;
 }
+
+/** How many past bugs a live night with a deadline mines to fill its spare time. */
+export const FILL_BACKTEST_LIMIT = 30;
 
 const stderr: Writer = (text) => {
   process.stderr.write(text);
@@ -72,11 +79,16 @@ export async function main(argv: readonly string[], deps: MainDeps = {}): Promis
     return EXIT_BAD_ARGS;
   }
   const options = { now: deps.now, write: deps.out };
-  log(`night starting for ${config.key}: bugs from ${config.upstream}, up to ${parsed.args.limit}`, options);
+  const { args } = parsed;
+  const what = args.backtest === true ? "backtest" : "night";
+  const bugs = args.backtest === true ? `past bugs from ${config.upstream}, up to ${args.limit}` : `bugs from ${config.upstream}, up to ${args.limit}`;
+  const window = args.until !== undefined ? `, until ${args.until}` : args.hours !== undefined ? `, for ${args.hours} h` : "";
+  log(`${what} starting for ${config.key}: ${bugs}${window}`, options);
   try {
-    await (deps.realNight ?? runRealNight)(parsed.args, config, options);
+    const run = args.backtest === true ? (deps.realBacktest ?? runRealBacktest) : (deps.realNight ?? runRealNight);
+    await run(args, config, options);
   } catch (error) {
-    err(`${formatLine(`error: the night failed: ${(error as Error).message}`, undefined, deps.now)}\n`);
+    err(`${formatLine(`error: the ${what} failed: ${(error as Error).message}`, undefined, deps.now)}\n`);
     return EXIT_FAILED;
   }
   return EXIT_OK;
@@ -116,6 +128,7 @@ export async function runRealNight(args: NightArgs, config: TargetConfig, logOpt
     say(`read ${bugs.length} open bug(s) from ${config.upstream}`);
   }
   const github = { repo: config.fork, token: tokens.github };
+  const mine = (limit: number) => mineBacktestBugs(config, { limit, token: tokens.github, log: say });
   const summary = await runNight({
     target: config.key,
     baseSha: base,
@@ -123,8 +136,25 @@ export async function runRealNight(args: NightArgs, config: TargetConfig, logOpt
     steps: realSteps({ config, clone, env, baseline, github }),
     gate: gateLane({ github, sonar: { projectKey: config.sonarProjectKey, token: tokens.sonar } }),
     log: logOptions,
+    deadline: deadlineFrom(args, (logOptions.now ?? (() => new Date()))()),
+    // Used only when the night has a deadline, from the flags or kept in the ledger.
+    fill: backtestFill(realBacktestDeps({ config, clone, mine }), FILL_BACKTEST_LIMIT),
   });
   logOutcomes(summary.nightId, logOptions);
+}
+
+/**
+ * `--backtest`: past bugs of the target, each worked in a workspace with no history and graded by the
+ * hidden scorer. Reads upstream only; opens no PR and touches no gate. The GitHub token, when set, is
+ * used only for a higher rate limit.
+ */
+export async function runRealBacktest(args: NightArgs, config: TargetConfig, logOptions: RunLogOptions): Promise<void> {
+  const say = (message: string) => log(message, logOptions);
+  const token = process.env.GITHUB_TOKEN?.trim() || undefined;
+  const clone = await ensureClone(config);
+  const mine = (limit: number) => mineBacktestBugs(config, { limit, token, log: say });
+  const result = await runBacktest({ deps: realBacktestDeps({ config, clone, mine }), limit: args.limit, log: logOptions });
+  say(`scorecard: ${result.scorecard}${result.finished ? "" : " (some bugs are not scored yet; run again to go on)"}`);
 }
 
 function withLedger<T>(work: (ledger: Ledger) => T): T {

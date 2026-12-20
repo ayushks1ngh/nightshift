@@ -54,6 +54,27 @@ export function installCommands(config: TargetConfig, dir: string, useUv: boolea
  */
 export async function ensureEnv(config: TargetConfig, clone: Clone, base: string, options: EnvOptions = {}): Promise<TargetEnv> {
   const run = options.exec ?? realExec;
+  return buildEnv(config, clone.dir, base, options, async () => {
+    await git(run, clone.dir, ["checkout", "--quiet", "--detach", base]);
+  });
+}
+
+/**
+ * `ensureEnv` for a workspace that is already at `base`, such as a backtest's history-free copy: the
+ * same venv at `<root>/<repo>-<base12>`, one per base, installed from `sourceDir` instead of the clone.
+ */
+export async function ensureEnvAt(config: TargetConfig, sourceDir: string, base: string, options: EnvOptions = {}): Promise<TargetEnv> {
+  return buildEnv(config, sourceDir, base, options, async () => undefined);
+}
+
+async function buildEnv(
+  config: TargetConfig,
+  sourceDir: string,
+  base: string,
+  options: EnvOptions,
+  checkout: () => Promise<void>,
+): Promise<TargetEnv> {
+  const run = options.exec ?? realExec;
   const dir = envDir(config, base, options.root);
   const env = { dir, python: join(dir, "bin", "python") };
   if (existsSync(join(dir, ENV_MARKER))) {
@@ -64,9 +85,9 @@ export async function ensureEnv(config: TargetConfig, clone: Clone, base: string
   const useUv = options.hasUv ?? onPath("uv");
   options.log?.(`building the ${config.key} environment at ${dir} with ${useUv ? "uv" : "pip"}`);
   try {
-    await git(run, clone.dir, ["checkout", "--quiet", "--detach", base]);
+    await checkout();
     for (const [command, ...args] of installCommands(config, dir, useUv)) {
-      await execOk(run, command, args, { cwd: clone.dir, timeoutMs: INSTALL_MS });
+      await execOk(run, command, args, { cwd: sourceDir, timeoutMs: INSTALL_MS });
     }
   } catch (error) {
     rmSync(dir, { recursive: true, force: true });

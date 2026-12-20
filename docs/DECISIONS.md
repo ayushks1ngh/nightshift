@@ -290,6 +290,30 @@ Format: **Decision**, then why, then what we gave up.
 
 **Gave up:** Parsing `git bisect run` output, which is cheaper but not stable across git versions.
 
+## D36. A backtest bug is worked in a workspace with no history (21 Dec 2026)
+
+**Decision:** Each backtest bug gets `.omega/backtest/<night>/<bug>/work`, built with `git archive <base>` and `tar -x`, then `git init`, add all and one commit. The steps get it through `RealStepDeps.workspace`, and its one commit is the base the Fixer's checks diff against. Locate is skipped (there is nothing to bisect), and so are publish and the gate. The venv is one per base, built by `ensureEnvAt` from a history-free copy of the base, and the baseline is the full suite at that base. A backtest night is a ledger night with target `backtest:<fork>`, so its bugs, Tirion runs and costs stay apart from the live night's.
+
+**Why:** A worktree of our clone carries the whole history, so `git log` or `git show` would hand Tirion the maintainers' fix. With no history and no path into the clone, the only way to the fix is to find it.
+
+**Gave up:** Culprits in backtest results; worktrees, which are cheaper to make.
+
+## D37. The hidden scorer's five verdicts (21 Dec 2026)
+
+**Decision:** After the agent is done with a bug (`fixed` or `stopped`), the scorer builds a second history-free workspace at the base, adds the maintainers' test files from the merge commit, and runs them (the files themselves, or the whole test folder when a data file changed). The tests that fail there and not in the baseline are the oracle; if none fail, the verdict is `invalid oracle`. A test file that cannot be collected at the base counts as failing there. Then our fix's `src/` diff is applied: all pass is `matches maintainers`, any oracle test still failing or a new failure is `differs`, a diff that does not apply or tests that cannot run is `cannot score`, and no accepted fix is `no fix`. Separately, our frozen test is run on the maintainers' real `src/` change: `our test agrees with the real fix: yes/no/n/a`. The match rate is counted over `matches` plus `differs` only, with raw counts next to it.
+
+**Why:** `cannot score` and `invalid oracle` say something about the answer key, not about our fix, so counting them either way would bend the rate. The scorer's files never enter the agent's workspace, and the maintainers' tests never reach Tirion or decide a merge.
+
+**Gave up:** Judging a fix by reading it, or asking a model whether it matches.
+
+## D38. A night with a deadline fills its window (21 Dec 2026)
+
+**Decision:** `--until HH:MM` (the next such local time) or `--hours n` sets the night's deadline. It is stored in `nights.deadline` the first time and kept across restarts, whatever a restart's flags say. The night runner works the live queue first, polls the gate lane, then runs backtest batches of 3 bugs (30 mined, bugs already scored by an earlier backtest night left out), and idles with gate passes until 20 minutes before the deadline. From then on it starts nothing new: the bug or backtest bug that is running finishes or checkpoints. Then it writes the morning report and exits 0. A heartbeat line goes to the log every 10 minutes. The runner records `start`, `resume` and `end` in `night_events`; a `resume` that does not follow an `end` is a resume after a crash.
+
+**Why:** The official run must last at least 6 hours unattended, and a live queue of 10 bugs can be done in less. Backtest bugs are useful work that touches no gate.
+
+**Gave up:** Killing a running step at the deadline; it could leave a half-done effect that the next night would have to clear up.
+
 ---
 
 ## Open decisions
@@ -298,5 +322,5 @@ Format: **Decision**, then why, then what we gave up.
 |---|---|---|
 | Which model the Omega agents use | Any supported provider with a key; choose on cost and reliability for a 6-hour night | 19 Dec |
 | Which model Tirion uses at night | Must not hit a usage limit mid-run | Before the first rehearsal |
-| Where the morning report is delivered | Markdown in `runs/`, plus optionally a Slack or Discord message | 21 Dec |
+| Where the morning report is delivered | Markdown in `runs/<night-id>/morning-report.md` (done); optionally also a Slack or Discord message | 21 Dec |
 | Pivot if too few bugs reproduce | Switch target, or switch to the accessibility crew on the same pipeline | 19 Dec, 18:00 IST |

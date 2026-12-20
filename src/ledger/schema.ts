@@ -83,6 +83,19 @@ CREATE TABLE IF NOT EXISTS bug_notes (
   FOREIGN KEY (night_id, bug_id) REFERENCES bugs (night_id, bug_id)
 );
 
+-- Each process that worked on a night: when it started or resumed it, and when it ended it cleanly.
+-- A 'resume' right after anything but an 'end' means the process before it died.
+CREATE TABLE IF NOT EXISTS night_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  night_id TEXT NOT NULL REFERENCES nights (id),
+  kind TEXT NOT NULL CHECK (kind IN ('start', 'resume', 'end')),
+  at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS night_events_no_update BEFORE UPDATE ON night_events
+BEGIN SELECT RAISE(ABORT, 'night events are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS night_events_no_delete BEFORE DELETE ON night_events
+BEGIN SELECT RAISE(ABORT, 'night events are append-only'); END;
+
 -- The full suite at a base commit, run once and reused by every night at that base.
 CREATE TABLE IF NOT EXISTS baselines (
   target TEXT NOT NULL,
@@ -104,4 +117,9 @@ export const ADDED_BUG_COLUMNS: Readonly<Record<string, string>> = {
   frozen_test_sha: "TEXT",
   pr_number: "INTEGER",
   deferred_until: "TEXT",
+};
+
+/** Columns `nights` gained later; added to an older file when missing. */
+export const ADDED_NIGHT_COLUMNS: Readonly<Record<string, string>> = {
+  deadline: "TEXT",
 };

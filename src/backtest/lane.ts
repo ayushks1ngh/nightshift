@@ -1,0 +1,300 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import {
+  bugsWithNote,
+  closeLedger,
+  DEFAULT_LEDGER_PATH,
+  enqueueBugs,
+  finishNight,
+  getBug,
+  getNight,
+  getNote,
+  listBugs,
+  moveBug,
+  recordNightEvent,
+  openLedger,
+  setNote,
+  startOrResumeNight,
+  type Baseline,
+  type Bug,
+  type Ledger,
+  type Night,
+} from "../ledger/index.js";
+import { markStarted, type Fill } from "../night-runner.js";
+import { resumeBug, type StepFns } from "../omega/bug-workflow.js";
+import { DEFAULT_JOURNAL_PATH, openJournal, type Journal } from "../omega/effects.js";
+import { realSteps, type RealStepDeps } from "../roles/steps.js";
+import type { Reproduction } from "../roles/verifier.js";
+import { openRunLog, type RunLog, type RunLogOptions } from "../run-log.js";
+import { ensureBaseline } from "../target/baseline.js";
+import { repoName, type TargetConfig } from "../target/config.js";
+import { ensureEnvAt, type TargetEnv } from "../target/env.js";
+import type { Clone } from "../target/git.js";
+import { backtestBugId, type BacktestCase } from "./miner.js";
+import { scoreBug, type Score } from "./scorer.js";
+import { writeScorecard } from "./scorecard.js";
+import { backtestBugDir, DEFAULT_BACKTEST_ROOT, historyFreeWorkspace, rootCommit } from "./workspace.js";
+
+/** Backtest bugs run in batches of this many, so a night can fill its time a little at a time. */
+export const BATCH_SIZE = 3;
+/** A backtest night's base: every bug has its own, in its case. */
+export const BACKTEST_BASE = "history";
+
+/** The ledger target of a backtest night, kept apart from the live night of the same fork. */
+export const backtestTarget = (key: string) => `backtest:${key}`;
+
+export interface BacktestContext {
+  ledger: Ledger;
+  journal: Journal;
+  log: RunLog;
+}
+
+export interface BacktestDeps {
+  config: TargetConfig;
+  /** Finds up to `limit` past bugs; the miner in a real night. */
+  mine: (limit: number) => Promise<BacktestCase[]>;
+  /** The work-lane steps for one bug in its own workspace and environment; locate and publish are replaced. */
+  stepsFor: (context: BacktestContext, night: Night, bug: Bug, kase: BacktestCase) => Promise<StepFns>;
+  /** The hidden scorer for one bug, run only once the agent is done with it. */
+  score: (context: BacktestContext, night: Night, bug: Bug, kase: BacktestCase) => Promise<Score>;
+  /** Where the scorecard goes; `runs` by default. */
+  runsDir?: string;
+}
+
+/** Starts or resumes the backtest night for the fork, and records which. */
+export function openBacktestNight(ledger: Ledger, key: string): { night: Night; resumed: boolean } {
+  const started = startOrResumeNight(ledger, backtestTarget(key), BACKTEST_BASE);
+  recordNightEvent(ledger, started.night.id, started.resumed ? "resume" : "start");
+  return started;
+}
+
+/** Queues mined cases, each with its case note. Cases already queued are left as they are. */
+export function queueCases(ledger: Ledger, config: TargetConfig, nightId: string, cases: readonly BacktestCase[]): number {
+  let added = 0;
+  for (const kase of cases) {
+    const id = backtestBugId(config, kase.issue.number);
+    added += enqueueBugs(ledger, nightId, [{ id, title: kase.issue.title, body: kase.issue.body, url: kase.issue.url }]);
+    setNote(ledger, nightId, id, "backtest_case", kase);
+  }
+  return added;
+}
+
+/** Backtest bugs not scored yet, in queue order. */
+export function unscoredBugs(ledger: Ledger, nightId: string): Bug[] {
+  return listBugs(ledger, nightId).filter((bug) => getNote<Score>(ledger, nightId, bug.id, "score") === undefined);
+}
+
+/**
+ * Runs up to `size` unscored bugs: each through triage, reproduce, verify and fix in its own
+ * workspace (locate and publish skipped), then the hidden scorer. The scorecard is rewritten after
+ * each bug. Returns how many bugs it ran.
+ */
+export async function runBatch(
+  context: BacktestContext,
+  deps: BacktestDeps,
+  nightId: string,
+  canStart: () => boolean = () => true,
+  size = BATCH_SIZE,
+): Promise<number> {
+  const night = getNight(context.ledger, nightId) as Night;
+  let ran = 0;
+  for (const bug of unscoredBugs(context.ledger, nightId).slice(0, size)) {
+    if (!canStart()) {
+      break;
+    }
+    await runOne(context, deps, night, bug);
+    writeScorecard(context.ledger, nightId, deps.runsDir);
+    ran++;
+  }
+  return ran;
+}
+
+const DONE: readonly string[] = ["fixed", "stopped"];
+
+async function runOne(context: BacktestContext, deps: BacktestDeps, night: Night, bug: Bug): Promise<void> {
+  const { ledger, log } = context;
+  const kase = getNote<BacktestCase>(ledger, night.id, bug.id, "backtest_case");
+  if (kase === undefined) {
+    stop(context, night.id, bug.id, "backtest: no mined case was recorded for this bug");
+    setNote(ledger, night.id, bug.id, "score", unscorable("no mined case was recorded"));
+    return;
+  }
+  markStarted(ledger, night.id, bug.id);
+  log(`backtest: base ${kase.baseSha.slice(0, 12)}, maintainers' fix in upstream PR ${kase.pr} (hidden)`, bug.id);
+  if (!DONE.includes(bug.state)) {
+    await work(context, deps, night, bug, kase);
+  }
+  const done = getBug(ledger, night.id, bug.id) as Bug;
+  let score: Score;
+  try {
+    score = await deps.score(context, night, done, kase);
+  } catch (error) {
+    score = unscorable(`the scorer failed: ${(error as Error).message}`);
+  }
+  setNote(ledger, night.id, bug.id, "score", score);
+  log(`backtest: ${done.state}; hidden scorer: ${score.verdict} (${score.detail}); our test agrees with the real fix: ${score.ourTestAgrees}`, bug.id);
+}
+
+async function work(context: BacktestContext, deps: BacktestDeps, night: Night, bug: Bug, kase: BacktestCase): Promise<void> {
+  const { ledger, log } = context;
+  try {
+    const steps = await deps.stepsFor(context, night, bug, kase);
+    const backtestSteps: StepFns = {
+      ...steps,
+      locate: async ({ ledger: l, nightId, bug: b }) => {
+        setNote(l, nightId, b.id, "locate", { located: false, reason: "backtest: the workspace has no history to bisect" });
+        return { skipped: true };
+      },
+      publish: async () => ({ skipped: true }),
+    };
+    const state = await resumeBug({ ledger, journal: context.journal, nightId: night.id, steps: backtestSteps, log }, bug);
+    if (!DONE.includes(state)) {
+      stop(context, night.id, bug.id, `error: the backtest made no progress at ${state}`);
+    }
+  } catch (error) {
+    stop(context, night.id, bug.id, `error: ${(error as Error).message}`);
+  }
+}
+
+function stop(context: BacktestContext, nightId: string, bugId: string, reason: string): void {
+  if (getBug(context.ledger, nightId, bugId)?.state !== "stopped") {
+    context.log(`stopping: ${reason}`, bugId);
+    moveBug(context.ledger, nightId, bugId, "stopped", reason);
+  }
+}
+
+const unscorable = (detail: string): Score => ({ verdict: "cannot score", detail, oracle: [], ourTestAgrees: "n/a", agreeDetail: detail });
+
+/**
+ * Mines cases once, when the backtest night has no bugs yet, and queues them, leaving out bugs an
+ * earlier backtest night of the same fork already scored. Returns how many bugs the night has.
+ */
+export async function ensureQueued(context: BacktestContext, deps: BacktestDeps, nightId: string, limit: number): Promise<number> {
+  if (listBugs(context.ledger, nightId).length === 0) {
+    const seen = bugsWithNote(context.ledger, backtestTarget(deps.config.key), "score");
+    const cases = (await deps.mine(limit + seen.size))
+      .filter((kase) => !seen.has(backtestBugId(deps.config, kase.issue.number)))
+      .slice(0, limit);
+    const added = queueCases(context.ledger, deps.config, nightId, cases);
+    context.log(`backtest: queued ${added} past bug(s) in ${nightId}`);
+  }
+  return listBugs(context.ledger, nightId).length;
+}
+
+/** Marks the backtest night finished once every bug is scored, so the next backtest starts a new one. */
+function finishIfScored(ledger: Ledger, nightId: string): boolean {
+  const done = unscoredBugs(ledger, nightId).length === 0;
+  if (done) {
+    finishNight(ledger, nightId);
+  }
+  return done;
+}
+
+export interface BacktestOptions {
+  deps: BacktestDeps;
+  /** How many past bugs a new backtest night mines. */
+  limit: number;
+  ledgerPath?: string;
+  journalPath?: string;
+  log?: RunLogOptions;
+}
+
+/**
+ * `npm run night -- --backtest`: starts or resumes the backtest night, mines and queues past bugs
+ * once, runs them in batches until every one is scored, and writes the scorecard. Safe to kill and
+ * run again: a bug goes on from its last checkpoint, and a scored bug is never run again.
+ */
+export async function runBacktest(options: BacktestOptions): Promise<{ nightId: string; scorecard: string; finished: boolean }> {
+  const ledger = openLedger(options.ledgerPath ?? DEFAULT_LEDGER_PATH, { now: options.log?.now });
+  const journal = await openJournal(options.journalPath ?? DEFAULT_JOURNAL_PATH);
+  try {
+    const { night, resumed } = openBacktestNight(ledger, options.deps.config.key);
+    const log = openRunLog(night.id, options.log);
+    log(`${resumed ? "resuming" : "starting"} backtest night ${night.id} for ${options.deps.config.key}`);
+    const context = { ledger, journal, log };
+    await ensureQueued(context, options.deps, night.id, options.limit);
+    while ((await runBatch(context, options.deps, night.id)) > 0) {
+      // One batch at a time; the scorecard is rewritten after every bug.
+    }
+    const scorecard = writeScorecard(ledger, night.id, options.deps.runsDir);
+    const finished = finishIfScored(ledger, night.id);
+    recordNightEvent(ledger, night.id, "end");
+    log(`backtest done; scorecard: ${scorecard}`);
+    return { nightId: night.id, scorecard, finished };
+  } finally {
+    journal.close();
+    closeLedger(ledger);
+  }
+}
+
+/**
+ * The live night's filler: on its first call, starts or resumes the backtest night and mines `limit`
+ * past bugs if it has none; each call then runs one batch of `BATCH_SIZE`, starting a bug only while
+ * `canStart()` is true. Returns false once every bug is scored.
+ */
+export function backtestFill(deps: BacktestDeps, limit: number): Fill {
+  let nightId: string | undefined;
+  return async (context, canStart) => {
+    if (nightId === undefined) {
+      const { night, resumed } = openBacktestNight(context.ledger, deps.config.key);
+      context.log(`${resumed ? "resuming" : "starting"} backtest night ${night.id} to fill the time`);
+      nightId = night.id;
+      await ensureQueued(context, deps, nightId, limit);
+    }
+    const ran = await runBatch(context, deps, nightId, canStart);
+    if (!canStart()) {
+      return true;
+    }
+    if (finishIfScored(context.ledger, nightId)) {
+      context.log(`backtest night ${nightId}: every bug is scored`);
+      return false;
+    }
+    return ran > 0;
+  };
+}
+
+export interface RealBacktestDeps {
+  config: TargetConfig;
+  clone: Clone;
+  mine: BacktestDeps["mine"];
+  root?: string;
+  runsDir?: string;
+  /** Replaces parts of the real steps, such as the Tirion runner; for tests. */
+  steps?: Partial<RealStepDeps>;
+}
+
+/**
+ * The real backtest: each bug gets a history-free workspace at its base (`<root>/<night>/<bug>/work`),
+ * a venv for its base built from a history-free copy of its own, and a baseline of the full suite at
+ * its base. The scorer works beside the workspace, after the agent is done.
+ */
+export function realBacktestDeps(deps: RealBacktestDeps): BacktestDeps {
+  const root = deps.root ?? DEFAULT_BACKTEST_ROOT;
+  const { config, clone } = deps;
+  const prepared = async (context: BacktestContext, bug: Bug, kase: BacktestCase): Promise<{ env: TargetEnv; baseline: Baseline }> => {
+    const say = (message: string) => context.log(message, bug.id);
+    const source = await historyFreeWorkspace(clone, kase.baseSha, join(root, "env-src", `${repoName(config.fork)}-${kase.baseSha.slice(0, 12)}`));
+    const env = await ensureEnvAt(config, source.dir, kase.baseSha, { log: say });
+    const baseline = await ensureBaseline(context.ledger, config, clone, env, kase.baseSha, { log: say });
+    return { env, baseline };
+  };
+  return {
+    config,
+    mine: deps.mine,
+    runsDir: deps.runsDir,
+    stepsFor: async (context, night, bug, kase) => {
+      const { env, baseline } = await prepared(context, bug, kase);
+      const ws = await historyFreeWorkspace(clone, kase.baseSha, join(backtestBugDir(root, night.id, bug.id), "work"));
+      return realSteps({ config, clone, env, baseline, ...deps.steps, workspace: async () => ({ worktree: ws.dir, base: ws.root }) });
+    },
+    score: async (context, night, bug, kase) => {
+      const { env, baseline } = await prepared(context, bug, kase);
+      const dir = backtestBugDir(root, night.id, bug.id);
+      const work = join(dir, "work");
+      const agent = existsSync(join(work, ".git")) ? { dir: work, root: await rootCommit(work) } : undefined;
+      const repro = getNote<Reproduction>(context.ledger, night.id, bug.id, "repro");
+      const frozen = bug.testPath !== undefined && repro !== undefined ? { testPath: bug.testPath, testId: repro.testId } : undefined;
+      return scoreBug({ clone, kase, agent, fixed: bug.state === "fixed", frozen, python: env.python, baseline, testDir: config.testDir, dir });
+    },
+  };
+}

@@ -1,7 +1,17 @@
 import { timestamp, type Ledger } from "./db.js";
 
 /** What a step learned about a bug that a later step, a gate round or the report needs. */
-export type NoteKey = "triage" | "repro" | "locate" | "fix" | "head_sha" | "ci_passed" | "gate_findings";
+export type NoteKey =
+  | "triage"
+  | "repro"
+  | "locate"
+  | "fix"
+  | "head_sha"
+  | "ci_passed"
+  | "gate_findings"
+  | "started_at"
+  | "backtest_case"
+  | "score";
 
 /** Keeps `value` under `key` for the bug, replacing what was there. */
 export function setNote(ledger: Ledger, nightId: string, bugId: string, key: NoteKey, value: unknown): void {
@@ -19,6 +29,14 @@ export function getNote<T>(ledger: Ledger, nightId: string, bugId: string, key: 
     .prepare("SELECT value FROM bug_notes WHERE night_id = ? AND bug_id = ? AND key = ?")
     .get(nightId, bugId, key) as { value: string } | undefined;
   return row === undefined ? undefined : (JSON.parse(row.value) as T);
+}
+
+/** The ids of bugs that have a note under `key` in any night of `target`, finished or not. */
+export function bugsWithNote(ledger: Ledger, target: string, key: NoteKey): Set<string> {
+  const rows = ledger.db
+    .prepare("SELECT DISTINCT n.bug_id AS id FROM bug_notes n JOIN nights ON nights.id = n.night_id WHERE nights.target = ? AND n.key = ?")
+    .all(target, key) as { id: string }[];
+  return new Set(rows.map((row) => row.id));
 }
 
 /** The full suite's result at a base commit. */

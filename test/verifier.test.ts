@@ -56,7 +56,7 @@ describe("checkReproduction", () => {
 
   it("accepts a test that fails with the symptom, whitespace normalised", async () => {
     const run = failing("AssertionError: assert", "E   - x =   (1,)\nE   + x = 1,\n\ntests/hindsight/test_black_7.py:3: AssertionError");
-    expect(await check({ expectedSymptom: "x  =\n(1,)" }, run)).toEqual({ ok: true });
+    expect(await check({ expectedSymptom: "x  =\n(1,)" }, run)).toMatchObject({ ok: true, failure: expect.stringContaining("(1,)") });
   });
 
   it("passes the test id and time limit to runTests", async () => {
@@ -128,7 +128,7 @@ describe("checkReproduction", () => {
 
   it("accepts an AttributeError raised inside black itself", async () => {
     const inBlack = "E   AttributeError: 'Leaf' object has no attribute 'children'\n\nsrc/black/linegen.py:99: AttributeError";
-    expect(await check({ expectedSymptom: "has no attribute 'children'" }, failing("AttributeError", inBlack))).toEqual({ ok: true });
+    expect(await check({ expectedSymptom: "has no attribute 'children'" }, failing("AttributeError", inBlack))).toMatchObject({ ok: true });
   });
 
   it("rejects a failure without the symptom", async () => {

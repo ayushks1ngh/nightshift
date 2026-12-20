@@ -1,11 +1,17 @@
-export { closeLedger, DEFAULT_LEDGER_PATH, openLedger, type Ledger, type LedgerOptions } from "./db.js";
+export { closeLedger, DEFAULT_LEDGER_PATH, inTransaction, openLedger, type Ledger, type LedgerOptions } from "./db.js";
 export {
+  crashResumes,
   currentNight,
   finishNight,
   getNight,
+  keepDeadline,
+  listNightEvents,
   nightIdFor,
+  recordNightEvent,
   startOrResumeNight,
   type Night,
+  type NightEvent,
+  type NightEventKind,
   type NightStart,
   type NightStatus,
 } from "./nights.js";
@@ -24,7 +30,7 @@ export {
   type BugInput,
 } from "./bugs.js";
 export { loadCheckpoint, saveCheckpoint } from "./checkpoints.js";
-export { getBaseline, getNote, saveBaseline, setNote, type Baseline, type NoteKey } from "./notes.js";
+export { bugsWithNote, getBaseline, getNote, saveBaseline, setNote, type Baseline, type NoteKey } from "./notes.js";
 export {
   bugCostMicros,
   listTirionRuns,

@@ -1,0 +1,211 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  findNightProcesses,
+  maskSecrets,
+  nodeAtLeast,
+  preflightChecks,
+  preflightMain,
+  runPreflight,
+  sleepAdvice,
+  type Check,
+  type PreflightDeps,
+} from "../src/preflight.js";
+import { getTarget } from "../src/target/config.js";
+import type { ExecResult } from "../src/target/exec.js";
+import { tempDir } from "./helpers.js";
+
+const config = getTarget("ayushks1ngh/black");
+const GH_TOKEN = "fake-github-secretvalue";
+const SQ_TOKEN = "fake-sonar-secretvalue";
+const REPO = "https://api.github.com/repos/ayushks1ngh/black";
+const WORKFLOWS = `${REPO}/actions/workflows?per_page=100`;
+const VALIDATE = "https://sonarcloud.io/api/authentication/validate";
+
+type Answers = Record<string, { body: unknown; status?: number }>;
+
+const healthy: Answers = {
+  [REPO]: { body: { permissions: { push: true } } },
+  [VALIDATE]: { body: { valid: true } },
+  [WORKFLOWS]: { body: { workflows: [{ name: "hindsight-ci", state: "active" }, { name: "Test", state: "disabled_manually" }] } },
+};
+
+function fakeDeps(over: Partial<PreflightDeps> = {}, answers: Answers = healthy) {
+  const seen: { command: string; args: readonly string[]; env?: Record<string, string> }[] = [];
+  const auth: string[] = [];
+  const deps: PreflightDeps = {
+    env: { GITHUB_TOKEN: GH_TOKEN, SONAR_TOKEN: SQ_TOKEN, HOME: "/home/u", PATH: "/bin" },
+    exec: async (command, args, options): Promise<ExecResult> => {
+      seen.push({ command, args, env: options.env as Record<string, string> });
+      return { code: 0, stdout: "ready\n", stderr: "", timedOut: false };
+    },
+    fetch: (async (url: string, init: RequestInit) => {
+      auth.push((init.headers as Record<string, string>).authorization ?? "");
+      const answer = answers[url];
+      if (answer === undefined) {
+        throw new Error(`unexpected ${url}`);
+      }
+      return new Response(JSON.stringify(answer.body), { status: answer.status ?? 200 });
+    }) as unknown as typeof fetch,
+    nodeVersion: "22.18.0",
+    onPath: () => true,
+    freeBytes: () => 50 * 1024 ** 3,
+    otherNights: () => [],
+    isWsl: () => false,
+    ...over,
+  };
+  return { deps, seen, auth };
+}
+
+async function run(deps: PreflightDeps): Promise<{ code: number; text: string }> {
+  const out: string[] = [];
+  const code = await runPreflight(preflightChecks(config, deps), (t) => out.push(t), deps.env);
+  return { code, text: out.join("") };
+}
+
+describe("pre-flight", () => {
+  it("passes when everything is in place, with only the sleep warning", async () => {
+    const { deps, seen, auth } = fakeDeps();
+    const { code, text } = await run(deps);
+    expect(code).toBe(0);
+    expect(text.split("\n").filter((line) => /^[✓✗!] /.test(line))).toEqual([
+      "✓ Node: Node 22.18.0 (need 22.18 or later)",
+      "✓ Tirion on PATH: tirion is on PATH",
+      "✓ tirion doctor: tirion doctor exited 0",
+      "✓ Tirion model login: a one-line prompt answered within 60 s",
+      "✓ GitHub push access: GITHUB_TOKEN can push to ayushks1ngh/black",
+      "✓ SonarQube token: SONAR_TOKEN is valid",
+      "✓ Fork workflows: hindsight-ci is active; upstream workflows are disabled",
+      "✓ Disk space: 50.0 GB free",
+      "✓ No other night: no other night is running",
+      "! Sleep: the machine may sleep during the night and stop the crew.",
+    ]);
+    expect(text).toContain("systemd-inhibit --what=sleep:idle:handle-lid-switch");
+    expect(text).toContain("Pre-flight passed.\n");
+    // Tirion gets HOME, PATH and LANG only: never a token.
+    expect(seen.map((s) => s.args[0])).toEqual(["doctor", "--prompt"]);
+    expect(seen.every((s) => !JSON.stringify(s.env).includes("secret"))).toBe(true);
+    expect(auth).toContain(`Bearer ${GH_TOKEN}`);
+    expect(text).not.toContain("secretvalue");
+  });
+
+  it("fails with a reason for each broken must-pass check, and never prints a token", async () => {
+    const { deps } = fakeDeps(
+      {
+        nodeVersion: "22.11.0",
+        freeBytes: () => 2 * 1024 ** 3,
+        otherNights: () => [{ pid: 42, commandLine: "node src/night.ts" }],
+        exec: async () => ({ code: 1, stdout: "", stderr: `bad login for ${GH_TOKEN}\n`, timedOut: false }),
+      },
+      {
+        [REPO]: { body: { permissions: { push: false } } },
+        [VALIDATE]: { body: { valid: false } },
+        [WORKFLOWS]: { body: { workflows: [{ name: "hindsight-ci", state: "active" }, { name: "Test", state: "active" }] } },
+      },
+    );
+    const { code, text } = await run(deps);
+    expect(code).toBe(1);
+    expect(text).toContain("✗ Node: Node 22.11.0 is older than 22.18; run nvm use");
+    expect(text).toContain("✗ tirion doctor: tirion doctor exited 1: bad login for ***");
+    expect(text).toContain("✗ GitHub push access: GITHUB_TOKEN has no push access to ayushks1ngh/black");
+    expect(text).toContain("✗ SonarQube token: SONAR_TOKEN is not valid");
+    expect(text).toContain("✗ Fork workflows: upstream workflows still active: Test");
+    expect(text).toContain("✗ Disk space: 2.0 GB free; a night needs at least 10.0 GB");
+    expect(text).toContain("✗ No other night: another night is running: pid 42");
+    expect(text).toContain("✗ Tirion model login: a one-line prompt exited 1: bad login for ***");
+    expect(text).toContain("Pre-flight failed: 8 check(s) must be fixed before the night.\n");
+    expect(text).not.toContain("secretvalue");
+  });
+
+  it("reports missing tokens, a missing tirion, a timeout, a missing workflow and an API error", async () => {
+    const missing = fakeDeps({ env: { PATH: "/bin" }, onPath: () => false });
+    const a = await run(missing.deps);
+    expect(a.text).toContain("✗ Tirion on PATH: tirion is not on PATH");
+    expect(a.text).toContain("✗ tirion doctor: tirion is not on PATH");
+    expect(a.text).toContain("✗ GitHub push access: GITHUB_TOKEN is not set, in the environment or in .env");
+    expect(a.text).toContain("✗ SonarQube token: SONAR_TOKEN is not set, in the environment or in .env");
+    expect(a.text).toContain("✗ Fork workflows: GITHUB_TOKEN is not set, so the fork's workflows cannot be read");
+    expect(a.text).toContain("Turn off sleep and hibernation");
+
+    const slow = fakeDeps(
+      { exec: async () => ({ code: -1, stdout: "", stderr: "", timedOut: true }), isWsl: () => true, onPath: (n) => n === "tirion" },
+      { ...healthy, [REPO]: { body: {}, status: 401 }, [WORKFLOWS]: { body: { workflows: [] } } },
+    );
+    const b = await run(slow.deps);
+    expect(b.text).toContain("✗ Tirion model login: a one-line prompt did not finish within 60 s");
+    expect(b.text).toContain("✗ GitHub push access: GitHub: reading ayushks1ngh/black failed: HTTP 401");
+    expect(b.text).toContain("✗ Fork workflows: hindsight-ci is missing on ayushks1ngh/black");
+    expect(b.text).toContain("powercfg /change standby-timeout-ac 0");
+    expect(b.text).not.toContain("systemd-inhibit");
+  });
+
+  it("counts only must-pass failures, and turns a throwing check into a failure", async () => {
+    const checks: Check[] = [
+      { name: "warn", mustPass: false, run: async () => ({ ok: false, detail: "careful" }) },
+      {
+        name: "boom",
+        mustPass: true,
+        run: async () => {
+          throw new Error("token abcd1234 leaked");
+        },
+      },
+    ];
+    const out: string[] = [];
+    expect(await runPreflight(checks, (t) => out.push(t), { MY_KEY: "abcd1234" })).toBe(1);
+    expect(out).toEqual(["! warn: careful\n", "✗ boom: token *** leaked\n", "Pre-flight failed: 1 check(s) must be fixed before the night.\n"]);
+    expect(await runPreflight([checks[0] as Check], () => undefined, {})).toBe(0);
+  });
+});
+
+describe("pre-flight helpers", () => {
+  it("compares Node versions", () => {
+    expect(nodeAtLeast("v22.18.0")).toBe(true);
+    expect(nodeAtLeast("23.0.0")).toBe(true);
+    expect(nodeAtLeast("22.17.9")).toBe(false);
+    expect(nodeAtLeast("20.99.0")).toBe(false);
+  });
+
+  it("masks only secret-looking values of at least 4 characters, longest first", () => {
+    const env = { GITHUB_TOKEN: "abcdef", SONAR_TOKEN: "abc", OTHER: "abcdef", API_KEY: "abcdefgh" };
+    expect(maskSecrets("x abcdefgh abcdef abc", env)).toBe("x *** *** abc");
+  });
+
+  it("finds other night processes from /proc, not npm or the shell around them", () => {
+    const temp = tempDir("proc-");
+    try {
+      const proc = (pid: string, argv: string[]) => {
+        mkdirSync(join(temp.dir, pid));
+        writeFileSync(join(temp.dir, pid, "cmdline"), `${argv.join("\0")}\0`);
+      };
+      proc("100", ["node", "--import", "tsx", "/w/src/night.ts", "--target", "a/b"]);
+      proc("101", ["sh", "-c", "tsx src/night.ts"]);
+      proc("102", ["node", "vitest"]);
+      mkdirSync(join(temp.dir, "103"));
+      mkdirSync(join(temp.dir, "self"));
+      expect(findNightProcesses(temp.dir)).toEqual([{ pid: 100, commandLine: "node --import tsx /w/src/night.ts --target a/b" }]);
+      expect(findNightProcesses(join(temp.dir, "missing"))).toEqual([]);
+    } finally {
+      temp.remove();
+    }
+  });
+
+  it("advises systemd-inhibit and the Windows power plan where they apply", () => {
+    const both = sleepAdvice(config, { onPath: () => true, isWsl: () => true });
+    expect(both).toContain("npm run night -- --target ayushks1ngh/black --hours 7");
+    expect(both).toContain("Windows power plan");
+  });
+});
+
+describe("npm run preflight", () => {
+  it("needs exactly --target and a known target", async () => {
+    const out: string[] = [];
+    const { deps } = fakeDeps();
+    expect(await preflightMain([], deps, (t) => out.push(t))).toBe(2);
+    expect(out[0]).toContain("usage: npm run preflight -- --target <owner>/<repo>");
+    expect(await preflightMain(["--target", "octocat/x"], deps, (t) => out.push(t))).toBe(2);
+    expect(out[1]).toContain('unknown target "octocat/x"');
+    expect(await preflightMain(["--target", "ayushks1ngh/black"], deps, (t) => out.push(t))).toBe(0);
+    expect(out[2]).toBe("Pre-flight for ayushks1ngh/black\n");
+  });
+});

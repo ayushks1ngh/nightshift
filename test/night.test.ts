@@ -67,7 +67,7 @@ describe("main", () => {
     expect(out).toEqual([]);
     expect(err).toEqual([
       "2026-12-20T01:02:03.004Z [night] error: missing --target owner/repo\n" +
-        "usage: npm run night -- --target <owner>/<repo> [--limit <n>] [--demo <n>]\n",
+        "usage: npm run night -- --target <owner>/<repo> [--limit <n>] [--until <HH:MM> | --hours <n>] [--backtest] [--demo <n>]\n",
     ]);
   });
 
