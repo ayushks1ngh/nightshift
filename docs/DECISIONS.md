@@ -138,6 +138,30 @@ Format: **Decision**, then why, then what we gave up.
 
 **Gave up:** Nothing; some bugs will end without a culprit, which is reported honestly.
 
+## D17. Workflow checkpoints live in our night ledger (20 Dec 2026)
+
+**Decision:** Each bug's latest Omega workflow checkpoint is saved in `.omega/night.sqlite` next to the bug's state, from the runner's `onEvent` handler on `workflow.checkpointed`. We do not use Omega's own workflow run store. Every Omega tool step re-checks the ledger before recording a state, so the step that re-runs after a crash records nothing twice.
+
+**Why:** One file holds everything a restart needs (night, base commit, queue, states, checkpoints) and one transaction model. The runner awaits `onEvent`, so a checkpoint is stored before the next step starts. Omega warns `OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT` once per process; that is expected, because our steps are safe to run twice and outside effects go through the journal (D18).
+
+**Gave up:** Omega's run history views and approval queues, which we don't use.
+
+## D18. Outside effects: one journal epoch per attempt (20 Dec 2026)
+
+**Decision:** `runEffectOnce` runs an effect as one `activity` step in `.omega/journal.sqlite`. After a failed attempt, the next attempt uses a new epoch (`open-pr`, `open-pr#2`, ...), because Omega refuses to restart a failed step in the same epoch. The handler always gets the same key, `<task id>/<step id>`, so a retry can look up what an earlier attempt did.
+
+**Why:** A succeeded effect is replayed, never repeated, and a failed one can still be retried. If the crew dies *during* an effect, Omega's claim blocks a rerun for 10 minutes (the claim lease); after that the step can run again. This errs towards "no duplicate PR", which is why the Publisher also looks up an existing PR before opening one.
+
+**Gave up:** Instant retry of an effect interrupted mid-call.
+
+## D19. A night stays open until every bug is final; the demo keeps its own state (20 Dec 2026)
+
+**Decision:** A night is marked finished only when every bug is `ready_for_review` or `stopped`. Until then, every `npm run night` for that target resumes it, with its first base commit. A second night for the same target on the same day gets the id `<date>-<owner>-<repo>-2`. `--demo` keeps its ledger, journal and run log under `.omega/demo/`, not `.omega/` and `runs/`.
+
+**Why:** Bugs at `pr_open` still need the gate lane, so the night is not done. Demo runs must never resume, block or pollute a real night or the evidence in `runs/`.
+
+**Gave up:** Demo logs in `runs/`.
+
 ---
 
 ## Open decisions

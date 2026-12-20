@@ -1,0 +1,53 @@
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import type { Clock } from "../log.js";
+import { SCHEMA } from "./schema.js";
+
+/** The default ledger path, relative to the working directory. */
+export const DEFAULT_LEDGER_PATH = ".omega/night.sqlite";
+
+const BUSY_TIMEOUT_MS = 5000;
+
+export interface Ledger {
+  readonly db: DatabaseSync;
+  readonly path: string;
+  readonly now: Clock;
+}
+
+export interface LedgerOptions {
+  now?: Clock;
+}
+
+/** Opens (and creates, if needed) the night ledger at `path`. */
+export function openLedger(path: string = DEFAULT_LEDGER_PATH, options: LedgerOptions = {}): Ledger {
+  mkdirSync(dirname(path), { recursive: true });
+  const db = new DatabaseSync(path);
+  // WAL lets a reader (a test, a status command) look while the crew writes.
+  db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;`);
+  db.exec(SCHEMA);
+  return { db, path, now: options.now ?? (() => new Date()) };
+}
+
+export function closeLedger(ledger: Ledger): void {
+  if (ledger.db.isOpen) {
+    ledger.db.close();
+  }
+}
+
+/** Runs `work` in one write transaction: all of it lands, or none of it. */
+export function inTransaction<T>(ledger: Ledger, work: () => T): T {
+  ledger.db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = work();
+    ledger.db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    ledger.db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+export function timestamp(ledger: Ledger): string {
+  return ledger.now().toISOString();
+}

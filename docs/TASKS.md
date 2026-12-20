@@ -38,12 +38,12 @@ All crew code is written with Tirion. If you use another AI tool, add it to the 
 ### Crew skeleton (A and B, with Tirion)
 
 - [x] Scaffold the TypeScript project: `npm run night`, `npm test`, lint, coverage. (Tirion)
-- [ ] Omega workflow with the bug states from `ARCHITECTURE.md`, checkpoints in SQLite.
+- [x] Omega workflow with the bug states from `ARCHITECTURE.md`, checkpoints in SQLite. (Tirion)
 - [ ] Tirion runner: session id per bug, output schema, `fail-on-ask`, `--in-process`, timeout, retry on exit 75, PID recorded.
 - [ ] Verify: kill the crew while Tirion runs; does a Tirion process survive, and does `--resume-existing` work after cleanup?
 - [ ] Verify: Tirion's sandbox can run `./hs-test` and has no GitHub token in its environment.
 - [ ] Reproducer + Verifier working on one real bug.
-- [ ] Timestamped log to `runs/<night-id>/night-shift.log`.
+- [x] Timestamped log to `runs/<night-id>/night-shift.log`. (Tirion)
 
 ### Pivot gate: 18:00 IST
 
