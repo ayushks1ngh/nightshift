@@ -1,0 +1,156 @@
+import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { repoName, type TargetConfig } from "./config.js";
+import { exec as realExec, execOk, type Exec } from "./exec.js";
+
+export const DEFAULT_TARGETS_ROOT = ".omega/targets";
+export const DEFAULT_WORKTREES_ROOT = ".omega/worktrees";
+
+const GIT_MS = 60_000;
+const FETCH_MS = 10 * 60_000;
+
+/** A local clone of the fork, with `origin` (the fork) and `upstream`. */
+export interface Clone {
+  dir: string;
+  config: TargetConfig;
+}
+
+export interface CloneOptions {
+  root?: string;
+  exec?: Exec;
+  /** Maps `owner/repo` to a clone URL; tests point it at local repositories. */
+  url?: (ownerRepo: string) => string;
+}
+
+const githubUrl = (ownerRepo: string) => `https://github.com/${ownerRepo}.git`;
+
+export function git(run: Exec, cwd: string, args: readonly string[], timeoutMs = GIT_MS): Promise<string> {
+  return execOk(run, "git", args, { cwd, timeoutMs });
+}
+
+/**
+ * Clones the fork into `<root>/<repo>` (once), makes sure `upstream` is set, and fetches both.
+ * Safe to run again at any point: a clone cut short is thrown away and redone.
+ */
+export async function ensureClone(config: TargetConfig, root = DEFAULT_TARGETS_ROOT, options: CloneOptions = {}): Promise<Clone> {
+  const run = options.exec ?? realExec;
+  const url = options.url ?? githubUrl;
+  const dir = resolve(root, repoName(config.fork));
+  if (!existsSync(join(dir, ".git"))) {
+    // Clone beside the target and rename, so a kill mid-clone never leaves a half clone in place.
+    const partial = `${dir}.partial`;
+    rmSync(partial, { recursive: true, force: true });
+    mkdirSync(dirname(dir), { recursive: true });
+    await execOk(run, "git", ["clone", "--no-checkout", url(config.fork), partial], { timeoutMs: FETCH_MS });
+    rmSync(dir, { recursive: true, force: true });
+    renameSync(partial, dir);
+  }
+  const remotes = (await git(run, dir, ["remote"])).split("\n");
+  if (!remotes.includes("upstream")) {
+    await git(run, dir, ["remote", "add", "upstream", url(config.upstream)]);
+  }
+  // Fetch by URL with explicit refspecs: the same as `git fetch <remote>`, and the command names its host.
+  await git(run, dir, ["fetch", "--quiet", "--prune", url(config.fork), "+refs/heads/*:refs/remotes/origin/*"], FETCH_MS);
+  await git(
+    run,
+    dir,
+    ["fetch", "--quiet", "--prune", "--no-tags", url(config.upstream), "+refs/heads/*:refs/remotes/upstream/*"],
+    FETCH_MS,
+  );
+  return { dir, config };
+}
+
+/** The fork's `origin/<default branch>` commit: the base of a new night. */
+export async function baseCommit(clone: Clone, exec: Exec = realExec): Promise<string> {
+  return (await git(exec, clone.dir, ["rev-parse", `origin/${clone.config.defaultBranch}^{commit}`])).trim();
+}
+
+export interface WorktreeOptions {
+  root?: string;
+  exec?: Exec;
+}
+
+/**
+ * `hindsight/<night id>/<bug id>`: the branch a bug's work is committed on. The night is part of it, so
+ * a second night can queue the same bug while the first night's worktree still holds its branch.
+ */
+export const bugBranch = (nightId: string, bugId: string) => `hindsight/${nightId}/${bugId}`;
+
+/**
+ * Makes `<root>/<night>/<bug>` a worktree of the clone on branch `hindsight/<night>/<bug>` at `base`, or
+ * reuses it when it is already there. Returns its absolute path.
+ */
+export async function ensureWorktree(
+  clone: Clone,
+  nightId: string,
+  bugId: string,
+  base: string,
+  options: WorktreeOptions = {},
+): Promise<string> {
+  const run = options.exec ?? realExec;
+  const path = resolve(options.root ?? DEFAULT_WORKTREES_ROOT, nightId, bugId);
+  if (existsSync(join(path, ".git"))) {
+    return path;
+  }
+  // A worktree removed by hand, or a run killed mid-add, leaves stale records behind.
+  rmSync(path, { recursive: true, force: true });
+  await git(run, clone.dir, ["worktree", "prune"]);
+  mkdirSync(dirname(path), { recursive: true });
+  const branch = bugBranch(nightId, bugId);
+  const exists = (await run("git", ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], { cwd: clone.dir, timeoutMs: GIT_MS })).code === 0;
+  const args = exists ? ["worktree", "add", path, branch] : ["worktree", "add", "-b", branch, path, base];
+  await git(run, clone.dir, args);
+  return path;
+}
+
+/**
+ * Every path that differs from `base` in the worktree: committed, staged, unstaged and untracked
+ * (ignored files excluded), relative to the worktree root and sorted.
+ */
+export async function changedFiles(worktree: string, base: string, exec: Exec = realExec): Promise<string[]> {
+  const tracked = await git(exec, worktree, ["diff", "--name-only", "--no-renames", base]);
+  const status = await git(exec, worktree, ["status", "--porcelain", "--untracked-files=all"]);
+  const untracked = status
+    .split("\n")
+    .filter((line) => line.startsWith("?? "))
+    .map((line) => unquote(line.slice(3)));
+  const all = new Set([...tracked.split("\n"), ...untracked].filter((line) => line !== ""));
+  return [...all].sort(byCodeUnit);
+}
+
+// Plain UTF-16 code-unit order, as git lists paths; localeCompare would change with the locale.
+function byCodeUnit(a: string, b: string): number {
+  if (a < b) {
+    return -1;
+  }
+  return a > b ? 1 : 0;
+}
+
+// Git quotes paths with unusual characters; such a path never matches our expected test path anyway.
+function unquote(path: string): string {
+  return path.startsWith('"') && path.endsWith('"') ? path.slice(1, -1) : path;
+}
+
+export const HINDSIGHT_AUTHOR = "Hindsight <hindsight@users.noreply.github.com>";
+
+/** Commits one file on the worktree's branch as Hindsight. Does nothing when it is already committed. */
+export async function commitFile(worktree: string, path: string, message: string, exec: Exec = realExec): Promise<string> {
+  await git(exec, worktree, ["add", "--", path]);
+  const staged = await git(exec, worktree, ["diff", "--cached", "--name-only", "--", path]);
+  if (staged.trim() !== "") {
+    await git(exec, worktree, [
+      "-c",
+      "user.name=Hindsight",
+      "-c",
+      "user.email=hindsight@users.noreply.github.com",
+      "commit",
+      "--quiet",
+      `--author=${HINDSIGHT_AUTHOR}`,
+      "-m",
+      message,
+      "--",
+      path,
+    ]);
+  }
+  return (await git(exec, worktree, ["rev-parse", "HEAD"])).trim();
+}

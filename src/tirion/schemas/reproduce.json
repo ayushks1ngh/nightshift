@@ -1,0 +1,13 @@
+{
+  "type": "object",
+  "properties": {
+    "testPath": { "type": "string", "description": "The new test file, relative to the repository root." },
+    "testId": { "type": "string", "description": "The pytest node id of the failing test: <testPath>::<test name>." },
+    "expectedSymptom": {
+      "type": "string",
+      "description": "A short exact substring of the failure output that shows this bug."
+    }
+  },
+  "required": ["testPath", "testId", "expectedSymptom"],
+  "additionalProperties": false
+}

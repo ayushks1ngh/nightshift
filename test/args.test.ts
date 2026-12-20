@@ -5,12 +5,19 @@ describe("parseArgs", () => {
   it("accepts --target owner/repo", () => {
     expect(parseArgs(["--target", "octocat/hello-world"])).toEqual({
       ok: true,
-      args: { target: "octocat/hello-world", owner: "octocat", repo: "hello-world" },
+      args: { target: "octocat/hello-world", owner: "octocat", repo: "hello-world", limit: 10 },
+    });
+  });
+
+  it("accepts --limit <n>", () => {
+    expect(parseArgs(["--limit", "5", "--target", "ayushks1ngh/black"])).toEqual({
+      ok: true,
+      args: { target: "ayushks1ngh/black", owner: "ayushks1ngh", repo: "black", limit: 5 },
     });
   });
 
   it("accepts --demo <n> in either order", () => {
-    const args = { target: "octocat/hello-world", owner: "octocat", repo: "hello-world", demo: 3 };
+    const args = { target: "octocat/hello-world", owner: "octocat", repo: "hello-world", demo: 3, limit: 10 };
     expect(parseArgs(["--target", "octocat/hello-world", "--demo", "3"])).toEqual({ ok: true, args });
     expect(parseArgs(["--demo", "3", "--target", "octocat/hello-world"])).toEqual({ ok: true, args });
   });
@@ -44,6 +51,9 @@ describe("parseArgs", () => {
     [["--target", "a/b", "--demo", "2.5"], '--demo "2.5" must be a whole number from 1 to 100'],
     [["--target", "a/b", "--demo", "-1"], '--demo "-1" must be a whole number from 1 to 100'],
     [["--target", "nope", "--demo", "1"], 'target "nope" must look like owner/repo'],
+    [["--target", "a/b", "--limit"], "--limit needs a number of bugs"],
+    [["--target", "a/b", "--limit", "0"], '--limit "0" must be a whole number from 1 to 100'],
+    [["--target", "a/b", "--limit", "x", "--demo", "2"], '--limit "x" must be a whole number from 1 to 100'],
   ])("rejects %j", (argv, error) => {
     expect(parseArgs(argv)).toEqual({ ok: false, error });
   });

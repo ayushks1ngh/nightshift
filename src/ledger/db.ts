@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Clock } from "../log.js";
-import { SCHEMA } from "./schema.js";
+import { ADDED_BUG_COLUMNS, SCHEMA } from "./schema.js";
 
 /** The default ledger path, relative to the working directory. */
 export const DEFAULT_LEDGER_PATH = ".omega/night.sqlite";
@@ -26,7 +26,30 @@ export function openLedger(path: string = DEFAULT_LEDGER_PATH, options: LedgerOp
   // WAL lets a reader (a test, a status command) look while the crew writes.
   db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;`);
   db.exec(SCHEMA);
+  addMissingColumns(db);
   return { db, path, now: options.now ?? (() => new Date()) };
+}
+
+// A ledger made by an older version keeps working: new columns are added, nothing is rewritten.
+// Checked again under the write lock, so two processes opening the same old file never both add one.
+function addMissingColumns(db: DatabaseSync): void {
+  const missing = () => {
+    const have = new Set((db.prepare("PRAGMA table_info(bugs)").all() as { name: string }[]).map((c) => c.name));
+    return Object.entries(ADDED_BUG_COLUMNS).filter(([name]) => !have.has(name));
+  };
+  if (missing().length === 0) {
+    return;
+  }
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    for (const [name, type] of missing()) {
+      db.exec(`ALTER TABLE bugs ADD COLUMN ${name} ${type}`);
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
 }
 
 export function closeLedger(ledger: Ledger): void {

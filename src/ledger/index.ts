@@ -11,6 +11,7 @@ export {
 } from "./nights.js";
 export {
   enqueueBugs,
+  freezeTest,
   getBug,
   listBugs,
   listEvents,
@@ -21,3 +22,10 @@ export {
   type BugInput,
 } from "./bugs.js";
 export { loadCheckpoint, saveCheckpoint } from "./checkpoints.js";
+export {
+  bugCostMicros,
+  listTirionRuns,
+  recordTirionRun,
+  type TirionRunInput,
+  type TirionRunRecord,
+} from "./tirion-runs.js";

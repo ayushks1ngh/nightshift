@@ -19,6 +19,10 @@ CREATE TABLE IF NOT EXISTS bugs (
   stop_reason TEXT,
   gate_rounds INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL,
+  body TEXT,
+  url TEXT,
+  test_path TEXT,
+  frozen_test_sha TEXT,
   PRIMARY KEY (night_id, bug_id)
 );
 
@@ -46,4 +50,31 @@ CREATE TRIGGER IF NOT EXISTS events_no_update BEFORE UPDATE ON events
 BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events
 BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
+
+-- One row per Tirion launch, so the morning report can sum cost per bug.
+CREATE TABLE IF NOT EXISTS tirion_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  night_id TEXT NOT NULL,
+  bug_id TEXT NOT NULL,
+  step TEXT NOT NULL,
+  session_id TEXT NOT NULL,
+  exit_code INTEGER NOT NULL,
+  exit_classification TEXT NOT NULL,
+  cost_usd_micros INTEGER NOT NULL,
+  permission_decisions INTEGER NOT NULL,
+  at TEXT NOT NULL,
+  FOREIGN KEY (night_id, bug_id) REFERENCES bugs (night_id, bug_id)
+);
+CREATE TRIGGER IF NOT EXISTS tirion_runs_no_update BEFORE UPDATE ON tirion_runs
+BEGIN SELECT RAISE(ABORT, 'tirion runs are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS tirion_runs_no_delete BEFORE DELETE ON tirion_runs
+BEGIN SELECT RAISE(ABORT, 'tirion runs are append-only'); END;
 `;
+
+/** Columns `bugs` gained after the first ledgers were made; added to an older file when missing. */
+export const ADDED_BUG_COLUMNS: Readonly<Record<string, string>> = {
+  body: "TEXT",
+  url: "TEXT",
+  test_path: "TEXT",
+  frozen_test_sha: "TEXT",
+};

@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "type": "string",
+      "enum": ["bug", "not_bug", "needs_info", "out_of_scope", "suspicious"],
+      "description": "The verdict on the report."
+    },
+    "reason": { "type": "string", "description": "One or two sentences on why." },
+    "area": { "type": "string", "description": "The part of black involved, such as a module or feature; empty if unknown." },
+    "question": { "type": "string", "description": "For needs_info: the question to ask the reporter. Otherwise empty." }
+  },
+  "required": ["kind", "reason", "area", "question"],
+  "additionalProperties": false
+}

@@ -170,6 +170,62 @@ Format: **Decision**, then why, then what we gave up.
 
 **Gave up:** A TypeScript-only crew and target. Black's remaining open bugs skew hard, so the live fix rate may be low; the backtest carries the scorecard.
 
+## D21. Triage runs on Tirion (20 Dec 2026)
+
+**Decision:** Triage is a read-only Tirion turn with an output schema (`kind`, `reason`, `area`, `question`), in its own session `hs-<night>-<bug>-triage`, instead of an Omega agent with its own model. This replaces the "Omega agent (model)" kind for Triage in `ARCHITECTURE.md` section 2.
+
+**Why:** The whole crew then needs one model login, Tirion's, and no separate model key or provider choice for Omega agents. Triage can also read black's source in the worktree to judge a report. Plain code still decides everything after the verdict: anything but `bug` stops the bug with the kind in its reason.
+
+**Gave up:** A cheaper, smaller model for triage, and a triage step that cannot touch files at all: "read-only" is an instruction in the prompt, and the Verifier's new-file-only check is what catches stray edits.
+
+## D22. `allow-and-record` without `--allow-network` replaces `fail-on-ask` (20 Dec 2026)
+
+**Decision:** Tirion runs with `--prompt-permission-mode allow-and-record` and no `--allow-network`.
+
+**Why:** With `fail-on-ask`, the first ordinary approval (running `./hs-test`, writing the test file) fails the whole run, so a reproduction can never be written unattended. `allow-and-record` allows each such local request once and records it in the result (we count them per run), while Tirion still refuses network requests without `--allow-network` and refuses requests only a person may approve. The real safety lines stay elsewhere: no tokens in Tirion's environment (only `HOME`, `PATH`, `LANG`), Tirion's own sandbox, the report fenced as untrusted data, and plain-code checks on the result.
+
+**Gave up:** A run that stops on any request we did not foresee. Tirion may now take local actions we did not list; the permission count and the session log show what it did.
+
+## D23. A reproduction is one new file, and nothing else (20 Dec 2026)
+
+**Decision:** The Reproducer may add exactly one file, `tests/hindsight/test_<bug id with - as _>.py`. The Verifier accepts it only if, against the base, that file is the only change (committed, staged, unstaged or untracked), and the test fails (not errors) with the reported symptom and not with an import, syntax, name or fixture error. A rejection goes back to the same Tirion session at most 2 times; the retries already spent are counted from the ledger, so a restart grants no more.
+
+**Why:** A new file can never weaken or delete an existing test (AGENTS.md rule 5), its path is known in advance, so the check is exact, and it freezes cleanly by its sha256 (D14). It also keeps the later Fixer diff apart from the test.
+
+**Gave up:** Adding a case to black's own data-driven test files (`tests/data/cases/`), which is how maintainers would usually write it, and any helper or data file next to the test.
+
+## D24. Tirion launches get their own ledger table (20 Dec 2026)
+
+**Decision:** Each Tirion launch (bug, step, session id, exit code and classification, estimated cost, permission count) is a row in an append-only `tirion_runs` table, not a row in `events`.
+
+**Why:** `events` records state changes and requires a from and to state; a launch is not one, and a bug can have several launches per state (a retry after exit 75, Verifier retries). A separate table sums cost per bug with one query, and the Verifier counts its spent retries from it.
+
+**Gave up:** One timeline table for everything; the report joins two tables instead.
+
+## D25. Tirion answers as fenced JSON, checked by our code (20 Dec 2026)
+
+**Decision:** By default (`answerMode: "fenced"`) Tirion is launched without `--output-schema`. The prompt ends with an instruction to finish the answer with exactly one fenced code block tagged `json` matching the schema, which is shown inline. Our code takes the last such block from `final_text`, parses it and checks it against the same schema file with our own small checker (`src/tirion/schema-check.ts`, the keywords our schemas use), not `ajv`. An unusable answer gets one repair turn in the same session, quoting the exact error; a second failure stops the step, naming the session and the error. Both launches go to `tirion_runs`. `answerMode: "native"` keeps `--output-schema` for providers that support it.
+
+**Why:** The first real night failed at every triage: Tirion on the `claude_code` provider (the Claude plan) has no structured-output support and refuses `--output-schema`. The checker was already in the repo and already checked native answers, so it is less code than adding `ajv`. Validity is still decided by code, never by a model (D8).
+
+**Gave up:** The provider's own guarantee that the answer matches the schema; a malformed answer now costs a repair turn, and a model that fails twice stops the bug.
+
+## D26. A bug's branch is named after the night too (20 Dec 2026)
+
+**Decision:** The branch for a bug's work is `hindsight/<night id>/<bug id>` (`bugBranch(nightId, bugId)`), not `hindsight/<bug id>`. A rerun of the same night reuses its worktree and branch; a later night gets its own.
+
+**Why:** A second night on the same day failed for every bug: git refuses to check out a branch that another worktree (the first night's) already holds.
+
+**Gave up:** One branch, and one fork PR, per bug across nights; a bug taken up again on a later night opens a new PR from its new branch.
+
+## D27. A reproduction is confirmed with `hs-expect-fail`, and an `incomplete` run's valid answer is used (20 Dec 2026)
+
+**Decision:** Each worktree gets a second wrapper, `hs-expect-fail`, next to `hs-test` (also in `info/exclude`). It runs `hs-test` with its arguments, prints the output, and exits 0 when pytest exited 1 (the bug reproduces), 1 when pytest exited 0, and 2 with a one-line reason otherwise. The reproduce and retry prompts tell Tirion to make `./hs-expect-fail <test>` its last command, unpiped, and to see it exit 0. Separately, with `acceptIncomplete` the runner returns a schema-valid fenced answer from a run that exited non-zero as `incomplete`, marked `incomplete: true` and logged; any other non-zero exit still throws, and an invalid answer gets no repair turn. The reproduce and verify (retry) steps use it, and the fix step will; triage never does. A `verify` launch that ended `incomplete` counts as a spent retry.
+
+**Why:** Tirion's completion check treats a task whose last check command still fails as unfinished. For a reproduction, a failing test is the goal, so the first real night's reproduce of black 5691 ended `incomplete` with a good answer thrown away. Taking that answer is safe because the Verifier decides by running the test (D8); a triage verdict has no such check.
+
+**Gave up:** Treating every non-zero Tirion exit as a failure; a run Tirion itself calls unfinished can now move a bug on, but only into the Verifier.
+
 ---
 
 ## Open decisions

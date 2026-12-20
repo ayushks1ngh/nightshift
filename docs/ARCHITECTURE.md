@@ -47,7 +47,7 @@ Models are used only where judgement is needed. Anything that can be decided by 
 | Role | Kind | Does | Output |
 |---|---|---|---|
 | **Dispatcher** | Plain code | At night start: syncs the fork with upstream and freezes that commit as the night's base. Reads upstream's open issues (read-only), keeps likely bugs, orders the queue | Queue rows in the ledger |
-| **Triage** | Omega agent (model) | Reads one report. Bug or not? Steps to reproduce? Which area of code? | JSON verdict, or "not reproducible" plus the question to ask the reporter |
+| **Triage** | Tirion, read-only, own session (D21) | Reads one report. Bug, not a bug, needs info, out of scope, or suspicious? Which area of code? | JSON verdict; anything but `bug` stops the bug, with the question to ask the reporter for `needs_info` |
 | **Reproducer** | Tirion | Writes one test that fails because of this bug | JSON: test path, expected symptom |
 | **Verifier** | Plain code | Runs the test. Accepts only if it fails **with the reported symptom**, not an import or setup error. Then records the test file's hash: the test is frozen from here on | Verified test, or retry with feedback (max 2) |
 | **Locator** | Plain code | Runs `git bisect run` with a wrapper script: pass = good, fails with the symptom = bad, cannot run = skip (exit 125). Only when some older release passes | Culprit commit, or "not a regression" |
@@ -81,30 +81,33 @@ Kill the process at any moment, run `npm run night` again, and it carries on:
 1. **Ledger first.** On start, the crew reads the ledger in `.omega/night.sqlite` and resumes every bug that is not finished. The night's base commit is read from the ledger too, never recomputed.
 2. **Workflow checkpoints.** Each bug runs as an Omega workflow (`defineWorkflow` + `AgentWorkflowRunner`) that saves a checkpoint before each next step. A restart runs only what is left. Verified on 17 Dec with a probe: a workflow killed with `SIGKILL` mid-step resumed and re-ran only the interrupted step.
 3. **Journal for outside effects.** Push, open PR and comment are journaled steps with idempotency keys (`runOmegaDurableTaskEpoch` with `SqliteOmegaDurableTaskJournalStore`). A finished effect is read back, never repeated, so a kill during "open PR" never makes two PRs. The Publisher also looks up an existing PR for the branch before opening one.
-4. **Leftover Tirion processes.** A killed crew can leave a Tirion child running *(verify)*. Tirion runs with `--in-process` in its own process group, and its PID is written to the ledger. On restart, the crew stops any recorded Tirion process that is still alive before resuming that bug's session.
+4. **Leftover Tirion processes.** A killed crew can leave a Tirion child running *(verify)*. Before every launch, the runner scans `/proc/*/cmdline` for a `tirion` process with `--session-id <this session>` and kills it, so a crashed night never blocks its own resume. What it kills is logged.
 5. **Every step is safe to run twice.** The interrupted step may run again, so no step depends on running exactly once.
 
 ## 6. How Omega runs Tirion
 
-Omega launches Tirion as a supervised command (`CommandSubagentRunner`):
+Omega launches Tirion as a supervised command (`CommandSubagentRunner`, with `createShellSubagentProfile` and `LocalSandbox({ mode: "local", root: <worktree>, inheritEnv: false })`; `src/tirion/runner.ts`). The prompt goes on stdin:
 
 ```sh
-tirion --prompt @task.md --in-process \
-  --session-id bug-<id> --resume-existing \
-  --output-schema @schemas/<step>.json \
-  --format result-json --result-file <run-dir>/<step>.json \
-  --prompt-permission-mode fail-on-ask \
-  --timeout 900
+tirion --prompt - --session-id hs-<night>-<bug> --resume-existing --in-process \
+  --format result-json --result-file <tmp>/result.json \
+  --prompt-permission-mode allow-and-record \
+  --timeout <sec> -q
 ```
 
-Each flag exists in `tirion --help` 0.5.0; this combination is still to be tested *(verify)*.
+There is no `--allow-network`, so Tirion's shell keeps its default network (package registries only), and `allow-and-record` still refuses every network request and anything only a person may approve (D22). Triage runs in its own session, `hs-<night>-<bug>-triage`; the Reproducer, the Verifier's retries and later the Fixer share `hs-<night>-<bug>`.
 
 | Behaviour | Rule |
 |---|---|
-| Typed answers | `--output-schema` makes Tirion return JSON that our code validates |
-| Never waits for a person | Anything needing approval fails the step, and the reason is logged |
-| Exit code `75` | Model connection lost; rerun automatically, which is safe |
-| Omega's default subagent limit | 2 minutes, which is too short: set `timeoutMs` above Tirion's `--timeout` |
+| Typed answers | Default `fenced` mode (D25): no `--output-schema`, since Tirion on the `claude_code` provider does not support it. The prompt ends with an instruction to finish with one fenced `json` block matching `src/tirion/schemas/<step>.json`, shown inline; our code takes the last `json` block of the result's `final_text`, parses it and checks it against that schema (`src/tirion/fenced.ts`, `schema-check.ts`) |
+| Unusable answer | A missing, unparsable or invalid block gets one repair turn in the same session, quoting the exact error and asking for only the corrected block; if that fails too, the step throws, naming the session id and the error |
+| `native` mode | `answerMode: "native"` adds `--output-schema @src/tirion/schemas/<step>.json` and reads `structured_output`, checked against the same schema again; for providers that support it |
+| Never waits for a person | `allow-and-record` allows each local request once and records it; the result's `permissions` are counted per run |
+| Exit code `75` | Model connection lost; rerun once with the same session id, which is safe |
+| Exit code `143` and other failures | The step throws, naming the session id and exit code; the bug stops with that reason |
+| Omega's default subagent limit | 2 minutes, which is too short: `timeoutMs` is `(--timeout + 60) * 1000` |
+| Environment | Only `HOME`, `PATH` and `LANG`; never `GITHUB_TOKEN` or `SONAR_TOKEN` |
+| Cost | Each launch's (a retry or repair turn included) session id, exit classification, estimated cost (`usage.session.estimated_usd_micros`) and permission count go to the ledger's `tirion_runs` table, so the report can sum cost per bug |
 | Running the target's tests | Tirion uses a `./hs-test` wrapper in the worktree, the same one the Verifier uses, so both see the same environment |
 
 ## 7. Security: bug reports are untrusted input
@@ -113,12 +116,21 @@ Strangers write bug reports, and Tirion can run shell commands. A report saying 
 
 - **Data, not instructions.** Report text goes into prompts inside clearly marked delimiters, with an instruction to treat it as data. Triage flags reports that try to give orders, and those are stopped.
 - **No secrets in Tirion's environment.** Omega's sandbox does not pass our environment on (`inheritEnv: false`). Tirion gets only what it needs: its own model login and the SonarQube read token for its MCP tools. It never gets the GitHub token. Only the Publisher pushes.
-- **Tirion's sandbox stays on.** Workspace-only file access; network closed to shell commands except package registries (Tirion's default); `fail-on-ask`.
+- **Tirion's sandbox stays on.** Workspace-only file access; network closed to shell commands except package registries (Tirion's default); `allow-and-record` without `--allow-network` (D22).
 - **Least-privilege tokens.** The GitHub token is fine-grained to the fork only. The SonarQube MCP server has read tools only; tools that change issue status are never enabled.
 
 ## 8. Environment for the target's tests
 
 Start simple: a per-target environment on the host, such as a Python venv or `node_modules`, built once per night at the base commit. `./hs-test` runs the suite and reports pass, fail or cannot-run, with the failure message. Docker only if the target needs system packages. Whether Docker works from inside Tirion's sandbox is untested *(verify)*.
+
+For a Python target (`src/target/`):
+
+- **One venv per base commit** at `.omega/envs/<repo>-<base12>`, built from the clone in `.omega/targets/<repo>` checked out at the base: `uv` when it is on `PATH`, otherwise `python -m venv` and pip 25.1 or later (for `--group`). A marker file written last makes it reusable across bugs and restarts; a failed install leaves no marker and is rebuilt.
+- **Each bug gets a worktree** at `.omega/worktrees/<night>/<bug>` on branch `hindsight/<night>/<bug>`, at the base. The night is in the branch name so that a second night can take up the same bug while the first night's worktree still holds its branch; a rerun of the same night reuses its worktree and branch.
+- **The editable install points at the clone, not the worktree.** So `hs-test` puts `<worktree>/src` first on `PYTHONPATH` and runs `<venv>/bin/python -m pytest "$@"`; Python then imports the worktree's code. It also sets `PYTHONDONTWRITEBYTECODE=1`, and runs are made with `-p no:cacheprovider`, so a test run leaves the worktree unchanged. `hs-test` is written per worktree and listed in its `info/exclude`, so it is never committed. Next to it, `hs-expect-fail` runs `hs-test` and inverts the result for a test meant to fail: exit 0 when pytest exits 1, 1 when it exits 0, 2 when the tests cannot run (D27).
+- **`runTests`** calls `./hs-test <selector> -p no:cacheprovider --junitxml=<tmp>` and reads the JUnit XML: `pass`, `fail`, or `cannot_run` (pytest exit 2 to 5, a time limit, no report, or a collection error).
+
+Measured on 20 Dec at black `27ded0d` (WSL2): `tests/test_format.py` 366 passed in 32 s; the whole suite 774 passed and 4 skipped in 40 s.
 
 For bisect, older commits may need their own dependencies. The wrapper installs per commit with a cache, and treats an install failure as "skip".
 
@@ -165,7 +177,7 @@ From the environment or a local `.env` that Git ignores. Never in code, prompts,
 |---|---|---|
 | `GITHUB_TOKEN` | Dispatcher (read upstream issues), Publisher (push, open PR) | Fine-grained: contents and PRs on the fork only |
 | `SONAR_TOKEN` | Gatekeeper; Tirion's SonarQube MCP server | User token |
-| Omega agent model key | Triage, Reporter | Provider not chosen yet: see `DECISIONS.md` |
+| Omega agent model key | Reporter (Triage runs on Tirion, D21) | Provider not chosen yet: see `DECISIONS.md` |
 | Tirion's model | Tirion | Configured inside Tirion |
 
 ## 13. Known traps
