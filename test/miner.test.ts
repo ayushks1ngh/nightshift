@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { backtestBugId, mineBacktestBugs, monthsBefore } from "../src/backtest/miner.js";
 import { getTarget } from "../src/target/config.js";
+import { instantRetry } from "./helpers.js";
 
 const BLACK = getTarget("ayushks1ngh/black");
 const API = "https://api.example";
@@ -85,6 +86,24 @@ function history(): Record<string, Page> {
 }
 
 describe("mineBacktestBugs", () => {
+  it("survives the blip that ended a real backtest: the first request fails, then GitHub answers", async () => {
+    const { fetch } = fakeFetch(history());
+    let first = true;
+    const flaky = (async (url: string, init: RequestInit) => {
+      if (first) {
+        first = false;
+        throw new TypeError("fetch failed");
+      }
+      return fetch(url, init);
+    }) as unknown as typeof globalThis.fetch;
+    const retry = instantRetry();
+    const cases = await mineBacktestBugs(BLACK, { since: SINCE, limit: 10, fetch: flaky, api: API, retry });
+    expect(cases.map((kase) => kase.issue.number)).toEqual([16, 10]);
+    expect(retry.lines).toEqual([
+      "GitHub: reading closed issues of psf/black (page 1): try 1 of 5 failed: GitHub: reading closed issues of psf/black (page 1) failed: fetch failed; trying again in 2 s",
+    ]);
+  });
+
   it("keeps bugs closed by one merged PR that changed code and tests, newest first, and says why it skips the rest", async () => {
     const { fetch, calls } = fakeFetch(history());
     const logs: string[] = [];
@@ -140,7 +159,9 @@ describe("mineBacktestBugs", () => {
     const broken = (async () => {
       throw new Error("socket hang up");
     }) as unknown as typeof globalThis.fetch;
-    await expect(mineBacktestBugs(BLACK, { since: SINCE, limit: 1, api: API, fetch: broken })).rejects.toThrow("(page 1) failed: socket hang up");
+    const retry = instantRetry();
+    await expect(mineBacktestBugs(BLACK, { since: SINCE, limit: 1, api: API, fetch: broken, retry })).rejects.toThrow("(page 1) failed: socket hang up");
+    expect(retry.waits).toHaveLength(4);
     const loop = fakeFetch({ [ISSUES]: { body: [], link: `<${ISSUES}>; rel="next"` } });
     await expect(mineBacktestBugs(BLACK, { since: SINCE, limit: 1, api: API, fetch: loop.fetch })).rejects.toThrow("more than 20 pages");
   });

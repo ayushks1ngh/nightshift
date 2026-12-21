@@ -1,6 +1,7 @@
 import { MAX_GATE_ROUNDS } from "../bug/states.js";
 import { createComment, jobLog, prComments, runJobs, workflowRuns, type GitHub, type WorkflowRun } from "../github/api.js";
-import { getBug, getNote, listEvents, moveBug, setNote, unfinishedBugs, type Bug } from "../ledger/index.js";
+import { getBug, getNote, listEvents, moveBug, recordOutsideError, setNote, unfinishedBugs, type Bug } from "../ledger/index.js";
+import { outsideError, withRetry } from "../net/retry.js";
 import type { Clock } from "../log.js";
 import type { GateContext, GatePass } from "../night-runner.js";
 import { EffectClaimedError, runEffectOnce } from "../omega/effects.js";
@@ -65,6 +66,9 @@ function stop(context: GateContext, bug: Bug, reason: string): void {
  */
 function handleError(deps: GateDeps, context: GateContext, bug: Bug, error: Error): void {
   context.log(`gate: check failed: ${error.message}`, bug.id);
+  if (outsideError(error) !== undefined) {
+    recordOutsideError(context.ledger, context.nightId, "gate", error.message, bug.id);
+  }
   const current = getBug(context.ledger, context.nightId, bug.id);
   const expired = nowOf(deps).getTime() - prOpenedAt(context, bug.id) > CI_LIMIT_MS + SONAR_LIMIT_MS;
   if (current === undefined || !expired) {
@@ -223,7 +227,8 @@ export function passedComment(header: string, round: number, sha: string, condit
 
 /**
  * For a bug at `gate_passed`: posts one comment with the gate result through the journal (skipped
- * when a comment with our marker is already there), then moves the bug to `ready_for_review`.
+ * when a comment with our marker is already there), then moves the bug to `ready_for_review`. A
+ * transient failure is tried again inside the same effect, looking for the comment again first.
  */
 async function finishPassed(deps: GateDeps, context: GateContext, bug: Bug): Promise<void> {
   const prNumber = bug.prNumber as number;
@@ -233,15 +238,20 @@ async function finishPassed(deps: GateDeps, context: GateContext, bug: Bug): Pro
       taskId: `${context.nightId}/${bug.id}`,
       stepId: "gate-comment",
       claimLeaseMs: deps.claimLeaseMs ?? EFFECT_LEASE_MS,
-      handler: async () => {
-        const header = marker(context, bug);
-        if ((await prComments(deps.github, prNumber)).some((body) => body.includes(header))) {
-          return { posted: false };
-        }
-        const gate = await gateStatus(deps.sonar, prNumber);
-        await createComment(deps.github, prNumber, passedComment(header, round(bug), sha, gate.conditions));
-        return { posted: true };
-      },
+      handler: () =>
+        withRetry(
+          `GitHub: commenting on PR ${prNumber}`,
+          async () => {
+            const header = marker(context, bug);
+            if ((await prComments(deps.github, prNumber)).some((body) => body.includes(header))) {
+              return { posted: false };
+            }
+            const gate = await gateStatus(deps.sonar, prNumber);
+            await createComment(deps.github, prNumber, passedComment(header, round(bug), sha, gate.conditions));
+            return { posted: true };
+          },
+          deps.github.retry,
+        ),
     });
   } catch (error) {
     if (error instanceof EffectClaimedError) {

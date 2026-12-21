@@ -7,7 +7,7 @@ import { ENV_MARKER, envDir, ensureEnv, installCommands } from "../src/target/en
 import { exec, execOk, onPath, tail, withoutSecrets, type Exec } from "../src/target/exec.js";
 import { baseCommit, bugBranch, changedFiles, commitFile, ensureClone, ensureWorktree, gitEnv, type Clone } from "../src/target/git.js";
 import { hsExpectFailScript, hsTestScript, writeHsTest } from "../src/target/hs-test.js";
-import { git as run, makeRepo, tempDir } from "./helpers.js";
+import { git as run, instantRetry, makeRepo, tempDir } from "./helpers.js";
 
 const BLACK = getTarget("ayushks1ngh/black");
 
@@ -32,6 +32,10 @@ describe("target config", () => {
     expect(BLACK.projectRules).toContain("`Preview` feature in `src/black/mode.py`");
     expect(BLACK.projectRules).toContain("a crash, output that is not valid Python or whose AST differs");
     expect(BLACK.projectRules).toContain("is `not_bug`, unless it is one of the exceptions");
+    expect(BLACK.projectRules).toContain("A regression is an exception too: stable output that changed by accident in a recent release");
+    expect(BLACK.projectRules).toContain("It is fixed in the stable style by restoring the earlier stable output.");
+    expect(BLACK.projectRules).toContain("a regression is a `bug` with the `area` `regression`");
+    expect(BLACK.projectRules).toContain("For a `regression`, format without preview and assert the earlier stable output.");
     const preview = BLACK.preview as NonNullable<TargetConfig["preview"]>;
     for (const text of ["# flags: --preview\n", "black.Mode(preview=True)", "Mode(enabled_features={Preview.hug_parens})", "# flags: --unstable"]) {
       expect(preview.testText.test(text)).toBe(true);
@@ -122,6 +126,23 @@ describe("clone, worktrees and commits", () => {
     expect(existsSync(`${clone.dir}.partial`)).toBe(false);
     const again = await ensureClone(BLACK, join(temp.dir, "targets"), { url });
     expect(again.dir).toBe(clone.dir);
+  });
+
+  it("tries a clone and a fetch again after a network failure", async () => {
+    const failed: string[] = [];
+    const flaky: Exec = async (command, args, options) => {
+      const verb = args.find((arg) => arg === "clone" || arg === "fetch");
+      if (verb !== undefined && !failed.includes(verb)) {
+        failed.push(verb);
+        return { code: 128, stdout: "", stderr: "fatal: unable to access: Could not resolve host: github.com", timedOut: false };
+      }
+      return exec(command, args, options);
+    };
+    const retry = instantRetry();
+    const fresh = await ensureClone(BLACK, join(temp.dir, "other-targets"), { url, exec: flaky, retry });
+    expect(run(fresh.dir, "rev-parse", "upstream/main")).toMatch(/^[0-9a-f]{40}$/);
+    expect(failed).toEqual(["clone", "fetch"]);
+    expect(retry.lines.map((line) => line.split(":")[1])).toEqual([" cloning ayushks1ngh/black", " fetching ayushks1ngh/black"]);
   });
 
   it("names the bug branch after the night and the bug", () => {

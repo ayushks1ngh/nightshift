@@ -1,5 +1,6 @@
-import { REQUEST_MS, requestJson } from "../http.js";
+import { request, requestJson } from "../http.js";
 import type { Clock } from "../log.js";
+import type { RetryOptions } from "../net/retry.js";
 import { byCodeUnit } from "../order.js";
 import { GITHUB_API, nextPage } from "../roles/dispatcher.js";
 import { repoName, type TargetConfig } from "../target/config.js";
@@ -32,6 +33,8 @@ export interface MineOptions {
   api?: string;
   now?: Clock;
   log?: (message: string) => void;
+  /** How a transient failure is retried; injected in tests. */
+  retry?: RetryOptions;
 }
 
 interface RawIssue {
@@ -185,9 +188,8 @@ function reader(repo: string, options: MineOptions): Reader {
   const url = (path: string) => `${options.api ?? GITHUB_API}/repos/${repo}${path}`;
   return {
     get: <T>(path: string, what: string) =>
-      requestJson<T>(url(path), { headers }, `GitHub: reading ${what} of ${repo}`, { fetch: options.fetch }),
+      requestJson<T>(url(path), { headers }, `GitHub: reading ${what} of ${repo}`, { fetch: options.fetch, retry: options.retry }),
     pages: async <T>(path: string, what: string) => {
-      const get = options.fetch ?? fetch;
       const items: T[] = [];
       let next: string | undefined = url(path);
       for (let page = 1; next !== undefined; page++) {
@@ -195,17 +197,15 @@ function reader(repo: string, options: MineOptions): Reader {
         if (page > MAX_PAGES) {
           throw new Error(`${where}: more than ${MAX_PAGES} pages`);
         }
-        let response: Response;
-        try {
-          response = await get(next, { headers, signal: AbortSignal.timeout(REQUEST_MS) });
-        } catch (error) {
-          throw new Error(`${where} failed: ${(error as Error).message}`, { cause: error });
-        }
-        if (!response.ok) {
-          throw new Error(`${where} failed: HTTP ${response.status}`);
-        }
-        items.push(...((await response.json()) as T[]));
-        next = nextPage(response.headers.get("link"));
+        const read: { items: T[]; next: string | undefined } = await request(
+          next,
+          { headers },
+          where,
+          async (response) => ({ items: (await response.json()) as T[], next: nextPage(response.headers.get("link")) }),
+          { fetch: options.fetch, retry: options.retry },
+        );
+        items.push(...read.items);
+        next = read.next;
       }
       return items;
     },

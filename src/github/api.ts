@@ -1,4 +1,5 @@
 import { REQUEST_MS, requestJson, requestText } from "../http.js";
+import { HttpError, withRetry, type RetryOptions } from "../net/retry.js";
 import { assertNoUpstreamMention } from "./mentions.js";
 
 export const GITHUB_API = "https://api.github.com";
@@ -10,6 +11,8 @@ export interface GitHub {
   token: string;
   fetch?: typeof fetch;
   api?: string;
+  /** How a transient failure is retried; injected in tests. */
+  retry?: RetryOptions;
 }
 
 export interface PullRequest {
@@ -48,7 +51,7 @@ function call<T>(gh: GitHub, method: string, path: string, what: string, body?: 
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     },
     `GitHub: ${what}`,
-    { fetch: gh.fetch },
+    { fetch: gh.fetch, retry: gh.retry },
   );
 }
 
@@ -140,27 +143,37 @@ export async function runJobs(gh: GitHub, runId: number): Promise<Job[]> {
 export async function jobLog(gh: GitHub, jobId: number): Promise<string> {
   const what = `GitHub: reading the log of job ${jobId}`;
   const get = gh.fetch ?? fetch;
-  let response: Response;
-  try {
-    response = await get(`${gh.api ?? GITHUB_API}/repos/${gh.repo}/actions/jobs/${jobId}/logs`, {
-      redirect: "manual",
-      headers: {
-        accept: "application/vnd.github+json",
-        "x-github-api-version": "2022-11-28",
-        "user-agent": "hindsight-night-crew",
-        authorization: `Bearer ${gh.token}`,
-      },
-      signal: AbortSignal.timeout(REQUEST_MS),
-    });
-  } catch (error) {
-    throw new Error(`${what} failed: ${(error as Error).message}`, { cause: error });
+  const answer = await withRetry(
+    what,
+    async (): Promise<{ location: string } | { text: string }> => {
+      let response: Response;
+      try {
+        response = await get(`${gh.api ?? GITHUB_API}/repos/${gh.repo}/actions/jobs/${jobId}/logs`, {
+          redirect: "manual",
+          headers: {
+            accept: "application/vnd.github+json",
+            "x-github-api-version": "2022-11-28",
+            "user-agent": "hindsight-night-crew",
+            authorization: `Bearer ${gh.token}`,
+          },
+          signal: AbortSignal.timeout(REQUEST_MS),
+        });
+      } catch (error) {
+        throw new Error(`${what} failed: ${(error as Error).message}`, { cause: error });
+      }
+      const location = response.headers.get("location");
+      if (response.status >= 300 && response.status < 400 && location !== null) {
+        return { location };
+      }
+      if (!response.ok) {
+        throw new HttpError(`${what} failed: HTTP ${response.status}`, response.status, response.headers);
+      }
+      return { text: await response.text() };
+    },
+    gh.retry,
+  );
+  if ("text" in answer) {
+    return answer.text;
   }
-  const location = response.headers.get("location");
-  if (response.status >= 300 && response.status < 400 && location !== null) {
-    return requestText(location, {}, what, { fetch: gh.fetch, timeoutMs: 60_000 });
-  }
-  if (!response.ok) {
-    throw new Error(`${what} failed: HTTP ${response.status}`);
-  }
-  return response.text();
+  return requestText(answer.location, {}, what, { fetch: gh.fetch, timeoutMs: 60_000, retry: gh.retry });
 }

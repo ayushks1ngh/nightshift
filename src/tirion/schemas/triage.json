@@ -9,8 +9,8 @@
     "reason": { "type": "string", "description": "One or two sentences on why." },
     "area": {
       "type": "string",
-      "enum": ["style", "crash", "invalid_output", "unstable", "other"],
-      "description": "The kind of defect: style (valid, stable output formatted wrongly), crash, invalid_output (not valid Python or a changed AST), unstable (a second pass changes the output), or other."
+      "enum": ["style", "regression", "crash", "invalid_output", "unstable", "other"],
+      "description": "The kind of defect: style (valid, stable output formatted wrongly), regression (stable output changed by accident in a recent release), crash, invalid_output (not valid Python or a changed AST), unstable (a second pass changes the output), or other."
     },
     "question": { "type": "string", "description": "For needs_info: the question to ask the reporter. Otherwise empty." }
   },

@@ -17,6 +17,7 @@ import {
   type Ledger,
 } from "./ledger/index.js";
 import { formatLine, log, type Clock, type Writer } from "./log.js";
+import { outsideError, withRetry } from "./net/retry.js";
 import { runNight } from "./night-runner.js";
 import { fetchOpenBugs, takeBugs } from "./roles/dispatcher.js";
 import { realSteps } from "./roles/steps.js";
@@ -106,27 +107,18 @@ export function requireTokens(env: NodeJS.ProcessEnv = process.env): { github: s
 /**
  * A real night: clone and fetch the fork, take the night's base (kept from the ledger when the night
  * resumes), build the environment, run the baseline suite (once per base), queue upstream's open
- * bugs (new nights only), and run the work lane and the gate lane.
+ * bugs (new nights only), and run the work lane and the gate lane. A setup that fails on an outside
+ * error after its calls' own retries is tried again `SETUP_TRIES` times in all, `SETUP_WAIT_MS` apart
+ * (D43); only then does the night give up, since it has nothing to work on.
  */
 export async function runRealNight(args: NightArgs, config: TargetConfig, logOptions: RunLogOptions): Promise<void> {
   const say = (message: string) => log(message, logOptions);
   const tokens = requireTokens();
-  const clone = await ensureClone(config);
-  const existing = withLedger((ledger) => currentNight(ledger, config.key));
-  const base = existing?.baseSha ?? (await baseCommit(clone));
-  say(`${existing === undefined ? "new night at" : "resuming the night at"} base ${base}`);
-  const env = await ensureEnv(config, clone, base, { log: say });
-  let baseline: Baseline;
-  try {
-    baseline = await withLedgerAsync((ledger) => ensureBaseline(ledger, config, clone, env, base, { log: say }));
-  } catch (error) {
-    throw new Error(`baseline: ${(error as Error).message}`, { cause: error });
-  }
-  // A resumed night keeps its queue: bugs reported during the night wait for the next one (D11).
-  const bugs = existing === undefined ? takeBugs(await fetchOpenBugs(config, { token: tokens.github }), args.limit) : [];
-  if (existing === undefined) {
-    say(`read ${bugs.length} open bug(s) from ${config.upstream}`);
-  }
+  const { clone, base, env, baseline, bugs } = await withRetry("setting up the night", () => setUpNight(args, config, tokens.github, say), {
+    tries: SETUP_TRIES,
+    waitMs: () => SETUP_WAIT_MS,
+    transient: (error) => outsideError(error)?.transient === true,
+  });
   const github = { repo: config.fork, token: tokens.github };
   const mine = (limit: number) => mineBacktestBugs(config, { limit, token: tokens.github, log: say });
   const summary = await runNight({
@@ -143,6 +135,31 @@ export async function runRealNight(args: NightArgs, config: TargetConfig, logOpt
   logOutcomes(summary.nightId, logOptions);
 }
 
+/** How many times a real night tries its setup when an outside error stops it, and the wait between. */
+export const SETUP_TRIES = 4;
+export const SETUP_WAIT_MS = 5 * 60_000;
+
+/** Clone and fetch, the base, the environment, the baseline, and (new nights only) upstream's open bugs. */
+async function setUpNight(args: NightArgs, config: TargetConfig, token: string, say: (message: string) => void) {
+  const clone = await ensureClone(config, undefined, { log: say });
+  const existing = withLedger((ledger) => currentNight(ledger, config.key));
+  const base = existing?.baseSha ?? (await baseCommit(clone));
+  say(`${existing === undefined ? "new night at" : "resuming the night at"} base ${base}`);
+  const env = await ensureEnv(config, clone, base, { log: say });
+  let baseline: Baseline;
+  try {
+    baseline = await withLedgerAsync((ledger) => ensureBaseline(ledger, config, clone, env, base, { log: say }));
+  } catch (error) {
+    throw new Error(`baseline: ${(error as Error).message}`, { cause: error });
+  }
+  // A resumed night keeps its queue: bugs reported during the night wait for the next one (D11).
+  const bugs = existing === undefined ? takeBugs(await fetchOpenBugs(config, { token }), args.limit) : [];
+  if (existing === undefined) {
+    say(`read ${bugs.length} open bug(s) from ${config.upstream}`);
+  }
+  return { clone, base, env, baseline, bugs };
+}
+
 /**
  * `--backtest`: past bugs of the target, each worked in a workspace with no history and graded by the
  * hidden scorer. Reads upstream only; opens no PR and touches no gate. The GitHub token, when set, is
@@ -151,7 +168,7 @@ export async function runRealNight(args: NightArgs, config: TargetConfig, logOpt
 export async function runRealBacktest(args: NightArgs, config: TargetConfig, logOptions: RunLogOptions): Promise<void> {
   const say = (message: string) => log(message, logOptions);
   const token = process.env.GITHUB_TOKEN?.trim() || undefined;
-  const clone = await ensureClone(config);
+  const clone = await ensureClone(config, undefined, { log: say });
   const mine = (limit: number) => mineBacktestBugs(config, { limit, token, log: say });
   const result = await runBacktest({ deps: realBacktestDeps({ config, clone, mine }), limit: args.limit, log: logOptions });
   say(`scorecard: ${result.scorecard}${result.finished ? "" : " (some bugs are not scored yet; run again to go on)"}`);

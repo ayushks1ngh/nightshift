@@ -1,11 +1,25 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { backtestFill, BATCH_SIZE, openBacktestNight, queueCases, runBacktest, runBatch, type BacktestDeps } from "../src/backtest/lane.js";
+import { backtestFill, BATCH_SIZE, MINE_AGAIN_MS, openBacktestNight, queueCases, runBacktest, runBatch, type BacktestDeps } from "../src/backtest/lane.js";
 import type { BacktestCase } from "../src/backtest/miner.js";
 import { buildScorecard, scorecardMarkdown } from "../src/backtest/scorecard.js";
 import type { Score } from "../src/backtest/scorer.js";
-import { closeLedger, getBug, getNote, listNightEvents, moveBug, openLedger, recordTirionRun, setNote, type Ledger } from "../src/ledger/index.js";
+import {
+  closeLedger,
+  countOutsideErrors,
+  getBug,
+  getNote,
+  listNightEvents,
+  moveBug,
+  openLedger,
+  recordTirionRun,
+  setNote,
+  startOrResumeNight,
+  type Ledger,
+} from "../src/ledger/index.js";
+import { withRetry } from "../src/net/retry.js";
+import { MAX_OUTSIDE_DEFERRALS } from "../src/night-runner.js";
 import { openJournal } from "../src/omega/effects.js";
 import { getTarget } from "../src/target/config.js";
 import { recordingSteps, tempDir } from "./helpers.js";
@@ -180,6 +194,38 @@ describe("runBacktest", () => {
     expect(out.join("")).toContain("[bt-black-2] backtest: stopped; hidden scorer: cannot score (the scorer failed: disk full)");
   });
 
+  it("leaves a bug for a later batch after a transient outside error, and stops it after too many", async () => {
+    let blips = 2;
+    const outside = () => withRetry("GitHub: reading", () => Promise.reject(new TypeError("fetch failed")), { tries: 1 });
+    const d = deps([1, 2].map(kase), {
+      stepsFor: async (_context, _night, bug) =>
+        recordingSteps(async (name) => {
+          if (name === "triage" && (bug.id === "bt-black-2" || blips-- > 0)) {
+            await outside();
+          }
+          return undefined;
+        }).steps,
+    });
+    await runBacktest(options(d));
+    withLedger((ledger) => {
+      expect(getBug(ledger, NIGHT, "bt-black-1")?.state).toBe("fixed");
+      expect(getBug(ledger, NIGHT, "bt-black-2")?.stopReason).toBe("error: fetch failed");
+      expect(countOutsideErrors(ledger, NIGHT, "deferred", "bt-black-1")).toBe(2);
+      expect(countOutsideErrors(ledger, NIGHT, "deferred", "bt-black-2")).toBe(MAX_OUTSIDE_DEFERRALS);
+      expect(countOutsideErrors(ledger, NIGHT, "stopped")).toBe(1);
+    });
+    expect(out.join("")).toContain("[bt-black-1] outside error; leaving the bug for a later batch: fetch failed");
+  });
+
+  it("ends a backtest alone with a clear error when mining fails", async () => {
+    const d = deps([], {
+      mine: async () => {
+        throw new Error("GitHub: reading closed issues of psf/black (page 1) failed: fetch failed");
+      },
+    });
+    await expect(runBacktest(options(d))).rejects.toThrow("backtest: mining past bugs failed: GitHub: reading closed issues");
+  });
+
   it("stops a bug that makes no progress", async () => {
     const d = deps([kase(1)], { stepsFor: async () => recordingSteps(() => ({ skipped: true })).steps });
     await runBacktest(options(d, 1));
@@ -207,6 +253,41 @@ describe("backtestFill", () => {
       const card = buildScorecard(ledger, NIGHT);
       expect(card.totals.attempted).toBe(5);
       expect(scorecardMarkdown(card)).toContain("# Backtest scorecard: ayushks1ngh/black");
+    } finally {
+      journal.close();
+      closeLedger(ledger);
+    }
+  });
+
+  it("logs a mining failure, waits, and mines again on a later batch", async () => {
+    let clock = Date.parse("2026-12-20T21:30:00.000Z");
+    const ledger = openLedger(join(temp.dir, "night.sqlite"), { now: () => new Date(clock) });
+    const journal = await openJournal(join(temp.dir, "journal.sqlite"));
+    try {
+      const live = startOrResumeNight(ledger, "ayushks1ngh/black", "abc").night.id;
+      const log = (message: string, bugId?: string) => out.push(`[${bugId ?? "night"}] ${message}`);
+      const context = { ledger, journal, log, nightId: live };
+      let failures = 1;
+      const d = deps([kase(1)], {
+        mine: async (limit) => {
+          if (failures-- > 0) {
+            throw new Error("GitHub: reading closed issues of psf/black (page 1) failed: fetch failed");
+          }
+          return [kase(1)].slice(0, limit);
+        },
+      });
+      const fill = backtestFill(d, 5);
+      expect(await fill(context, () => true)).toBe("wait");
+      expect(out).toContain(
+        "[night] backtest: mining past bugs failed; trying again after 2026-12-20T21:35:00.000Z: GitHub: reading closed issues of psf/black (page 1) failed: fetch failed",
+      );
+      expect(countOutsideErrors(ledger, live, "mining")).toBe(1);
+      clock += MINE_AGAIN_MS - 1;
+      expect(await fill(context, () => true)).toBe("wait");
+      clock += 1;
+      // The one past bug is scored in this batch, so the filler is done.
+      expect(await fill(context, () => true)).toBe(false);
+      expect(scored).toEqual(["bt-black-1"]);
     } finally {
       journal.close();
       closeLedger(ledger);

@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { freezeTest, type Ledger } from "../ledger/index.js";
-import type { TargetConfig } from "../target/config.js";
+import type { PreviewRules, TargetConfig } from "../target/config.js";
 import { exec as realExec, type Exec } from "../target/exec.js";
 import { changedFiles, commitFile } from "../target/git.js";
 import { isNode } from "../target/junit.js";
@@ -118,6 +118,28 @@ export interface VerifyInput extends Omit<CheckInput, "repro"> {
   retry: (reason: string) => Promise<Reproduction>;
   log: (message: string) => void;
   check?: (repro: Reproduction) => Promise<Verdict>;
+  /**
+   * Set for a formatting style bug on a target with a preview style: the test must turn preview on,
+   * or it is rejected before it runs and goes back to Tirion (D44).
+   */
+  preview?: PreviewRules;
+}
+
+/**
+ * Why the test at `expectedPath` cannot be accepted for a style bug: nothing in it turns preview on.
+ * Undefined when it does, when there are no preview rules, or when the file is missing (the check
+ * says so).
+ */
+export function previewProblem(worktree: string, expectedPath: string, preview: PreviewRules | undefined): string | undefined {
+  const file = join(worktree, expectedPath);
+  if (preview === undefined || !existsSync(file) || preview.testText.test(readFileSync(file, "utf8"))) {
+    return undefined;
+  }
+  return (
+    `this is a formatting style bug, and the project's rules put a style fix behind preview, so the test must format with preview on ` +
+    `(for example \`black.Mode(preview=True)\` or a test data case whose first line is \`# flags: --preview\`); ` +
+    `nothing in ${expectedPath} turns preview on. A test that fails in the stable style can only pass if the stable style changes, which the rules forbid`
+  );
 }
 
 export type VerifyOutcome =
@@ -129,7 +151,8 @@ export const sha256File = (path: string) => createHash("sha256").update(readFile
 /**
  * Checks the reproduction, sends a rejection back to Tirion at most `MAX_VERIFY_RETRIES` times in
  * all, and on acceptance freezes the test (path and sha256 in the ledger) and commits it on the
- * worktree's branch as Hindsight.
+ * worktree's branch as Hindsight. For a style bug (`preview`), a test that does not turn preview on
+ * is rejected before it runs.
  */
 export async function verifyReproduction(input: VerifyInput): Promise<VerifyOutcome> {
   const check = input.check ?? ((repro: Reproduction) => checkReproduction({ ...input, repro }));
@@ -137,7 +160,8 @@ export async function verifyReproduction(input: VerifyInput): Promise<VerifyOutc
   let retries = input.retriesUsed;
   let failure: string | undefined;
   for (;;) {
-    const verdict = await check(repro);
+    const problem = previewProblem(input.worktree, input.expectedPath, input.preview);
+    const verdict: Verdict = problem === undefined ? await check(repro) : { ok: false, reason: problem };
     if (verdict.ok) {
       failure = verdict.failure;
       break;

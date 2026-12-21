@@ -3,6 +3,7 @@ import { createComment, createPr, findOpenPr, jobLog } from "../src/github/api.j
 import { requestJson } from "../src/http.js";
 import { gateStatus, newCoverage, newIssues, pullRequestAnalyses } from "../src/sonar/api.js";
 import { memoryApi } from "./fakes/api.js";
+import { instantRetry } from "./helpers.js";
 
 describe("requestJson", () => {
   it("names the call and the status on an HTTP error, with the start of the answer", async () => {
@@ -10,13 +11,33 @@ describe("requestJson", () => {
     await expect(requestJson("https://x.test/a", {}, "GitHub: reading", { fetch })).rejects.toThrow("GitHub: reading failed: HTTP 403: rate limited");
   });
 
-  it("names the call on a network error or time-out", async () => {
+  it("names the call on a network error or time-out, after trying it 5 times", async () => {
+    let calls = 0;
     const fetch = (async () => {
+      calls++;
       throw new Error("The operation was aborted due to timeout");
     }) as typeof globalThis.fetch;
-    await expect(requestJson("https://x.test/a", {}, "SonarQube: reading", { fetch })).rejects.toThrow(
+    const retry = instantRetry();
+    await expect(requestJson("https://x.test/a", {}, "SonarQube: reading", { fetch, retry })).rejects.toThrow(
       "SonarQube: reading failed: The operation was aborted due to timeout",
     );
+    expect(calls).toBe(5);
+    expect(retry.lines[0]).toBe("SonarQube: reading: try 1 of 5 failed: SonarQube: reading failed: The operation was aborted due to timeout; trying again in 2 s");
+  });
+
+  it("retries a GET after a 502 and returns the answer, but sends a POST once", async () => {
+    const answers = [new Response("bad gateway", { status: 502 }), new Response('{"ok":true}')];
+    const fetch = (async () => answers.shift() as Response) as typeof globalThis.fetch;
+    const retry = instantRetry();
+    expect(await requestJson("https://x.test/a", {}, "GitHub: reading", { fetch, retry })).toEqual({ ok: true });
+    expect(retry.waits).toEqual([2000]);
+    let posts = 0;
+    const failing = (async () => {
+      posts++;
+      return new Response("down", { status: 503 });
+    }) as typeof globalThis.fetch;
+    await expect(requestJson("https://x.test/a", { method: "POST" }, "GitHub: writing", { fetch: failing, retry })).rejects.toThrow("HTTP 503");
+    expect(posts).toBe(1);
   });
 
   it("names the call when the answer is not JSON", async () => {
@@ -43,10 +64,32 @@ describe("GitHub API", () => {
     expect(await jobLog({ repo: "o/r", token: "t", fetch: direct }, 1)).toBe("the log");
     const missing = (async () => new Response("gone", { status: 410 })) as typeof fetch;
     await expect(jobLog({ repo: "o/r", token: "t", fetch: missing }, 1)).rejects.toThrow("GitHub: reading the log of job 1 failed: HTTP 410");
+    let tries = 0;
     const down = (async () => {
+      tries++;
       throw new Error("ECONNRESET");
     }) as typeof fetch;
-    await expect(jobLog({ repo: "o/r", token: "t", fetch: down }, 1)).rejects.toThrow("GitHub: reading the log of job 1 failed: ECONNRESET");
+    const retry = instantRetry();
+    await expect(jobLog({ repo: "o/r", token: "t", fetch: down, retry }, 1)).rejects.toThrow("GitHub: reading the log of job 1 failed: ECONNRESET");
+    expect(tries).toBe(5);
+  });
+
+  it("retries a job log's redirect after a blip, and follows it without the token", async () => {
+    const seen: { url: string; auth: string | undefined }[] = [];
+    let first = true;
+    const fetch = (async (url: string, init: RequestInit) => {
+      seen.push({ url, auth: (init.headers as Record<string, string> | undefined)?.authorization });
+      if (url.endsWith("/logs")) {
+        if (first) {
+          first = false;
+          return new Response("busy", { status: 503 });
+        }
+        return new Response(null, { status: 302, headers: { location: "https://blob.test/log" } });
+      }
+      return new Response("from the blob");
+    }) as unknown as typeof globalThis.fetch;
+    expect(await jobLog({ repo: "o/r", token: "t", fetch, retry: instantRetry() }, 7)).toBe("from the blob");
+    expect(seen.map((s) => s.auth)).toEqual(["Bearer t", "Bearer t", undefined]);
   });
 });
 
