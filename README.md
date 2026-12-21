@@ -1,34 +1,50 @@
 # Hindsight
 
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=ayushks1ngh_nightshift&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=ayushks1ngh_nightshift)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
-Our entry for the [WeMakeDevs Night Shift hackathon](https://www.wemakedevs.org/hackathons/nightshift), 17 to 23 December 2026.
+**Hindsight turns your open bug reports into review-ready pull requests while you sleep.**
 
-**Hindsight is a night crew of AI agents that turns a project's open bug reports into proof by morning.** For each bug it produces a failing test that shows the bug, the commit that caused it, and a fix that SonarQube has passed, waiting for a person to approve.
+Run one command before you leave. Overnight, a crew of AI agents works through the bug tracker. For each real bug it writes a test that fails for the reported reason, traces regressions to the commit that caused them, writes a fix, and opens a pull request that has already passed your CI and your SonarQube quality gate. In the morning you get a report and a short list of pull requests to review. Nothing merges without you.
 
-**The end state** ([PRD section 1](docs/PRD.md#1-the-end-state)): at 22:00 an engineer runs one command and goes to bed. Overnight, with no one touching it, the crew syncs our fork with the real project and reads its open bug reports (read-only). For each bug, Tirion writes a reproducing test, and code runs it to check that it fails for the reported reason. Regressions are bisected to the commit that caused them. Tirion then writes a fix, and the crew opens a pull request on our fork that SonarQube Cloud must pass. Progress is saved after every step: kill the machine, run the command again, and it carries on with no duplicate pull requests and no repeated paid model calls. At 07:00 the engineer opens a morning report. For every bug it says how far the crew got (not reproduced, reproduced, located, fixed), what went wrong and what it cost, and every number is counted from saved records.
+> **Morning report**
+>
+> **8 bugs read** · 1 triaged as a bug · 1 reproduced · 1 fixed · **1 passed SonarQube, waiting for you**
+>
+> **Needs you:** review PR #3, "string_processing: makes it impossible to use a comment to ignore a static type violation"
 
-## How it uses each tool
+<sub>From a real morning report on [psf/black](https://github.com/psf/black). Every number in a report is counted from saved records, not written by a model.</sub>
 
-**Omega** (`@future-agi/omega-core`) runs the night. Each bug is a durable Omega workflow (`defineWorkflow` + `AgentWorkflowRunner`) with one step per role, and a checkpoint is stored in SQLite after every step. Outside effects (push a branch, open a pull request, comment) go through Omega's journal with an idempotency key, so a rerun never repeats one. Omega's `CommandSubagentRunner` supervises every Tirion run in a `LocalSandbox` with a timeout and only `HOME`, `PATH` and `LANG` in its environment. After `kill -9`, the same command resumes each bug from its last checkpoint (`test/pull-the-plug.test.ts`).
+## What you get for each bug
 
-**Tirion** wrote this repository, task by task: every task prompt we gave it is in [`docs/prompts/`](docs/prompts/), from the skeleton to this README. At night it is the crew's only code-writing worker, running headless. It triages each report in a session of its own, then writes the reproduction test and the fix in the bug's session, which it resumes for retries and gate rounds. Plain code checks everything it produces.
+| | |
+|---|---|
+| **A verdict** | bug, not a bug, out of scope, or needs more information, with the reason in one paragraph. |
+| **A frozen failing test** | a new test file that fails on today's code with the reported symptom. Code runs it to check; the test is then locked by its hash. |
+| **The commit that caused it** | when an older release passes the test, `git bisect` names the commit where it broke. |
+| **A fix that passed your gate** | a pull request with the test, the fix and the evidence. It has passed your full test suite with nothing newly failing and passed the SonarQube quality gate. If the gate fails, the findings go back to the agent, up to 3 rounds. |
+| **Cost and time** | per bug, in the morning report. |
 
-**SonarQube Cloud** is the gate in two places. It analyses every pull request of this repository in GitHub Actions, with coverage. It also gates every fix the crew proposes on our fork, `ayushks1ngh/black`. The crew polls CI and the quality gate for each PR, and a failed gate sends SonarQube's findings back to Tirion in the same session, up to 3 rounds, until the gate passes. Nothing merges without a person.
+## Use cases
 
-## System view
+- **Clear a bug backlog.** Point it at a project with dozens of open bug reports. By morning, each report is either sorted out with a reason or has a pull request waiting for review.
+- **Triage without the busywork.** Feature requests, editor-specific problems and reports with no reproduction are labelled with a reason, so people spend their time on real bugs.
+- **Turn a vague report into a failing test.** Even when no fix is proposed, the frozen test is a precise, runnable statement of the bug that anyone can pick up.
+- **Find out what broke it.** For regressions, it bisects between the last good release and today to name the culprit commit.
+- **Respect the project's own rules.** Each project can give its contribution rules to the crew, and some are enforced in code. For black, for example, a style fix must go behind a preview feature, and code checks that stable output does not change.
+- **Measure before you trust it.** Backtest mode replays bugs your maintainers already fixed, on code with no history, and scores the crew's fixes with the maintainers' own tests, which the agents never see. You get a scorecard for *your* project before you rely on it.
 
-From [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#1-system-view):
+## How it works
 
 ```
- GitHub                                    our machine
+ GitHub                                    your machine
 ┌──────────────────────┐     ┌──────────────────────────────────────────────────────────────┐
 │ upstream project      │read │  Omega crew  (Node 22, TypeScript, one process: npm run night)│
 │ (open bug reports)    │────▶│                                                              │
 └──────────────────────┘     │  ┌──────────┐   ┌────────────────── WORK LANE ────────────┐  │
                               │  │Dispatcher│──▶│ Triage → Reproducer → Verifier          │  │
 ┌──────────────────────┐     │  └──────────┘   │        → Locator → Fixer → Publisher    │  │
-│ our fork              │◀────┼── push branch ─┤   (one bug at a time; Tirion does the   │  │
+│ your fork             │◀────┼── push branch ─┤   (one bug at a time; Tirion does the   │  │
 │ default branch frozen │     │    open PR     │    writing, plain code does the checks) │  │
 │ for the night         │     │                └───────────────────┬─────────────────────┘  │
 └──────────┬───────────┘     │                                    │ PR waiting              │
@@ -46,81 +62,90 @@ From [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#1-system-view):
 └──────────────────────┘
 ```
 
-## How to run
+- **One durable workflow per bug.** Triage, Reproduce, Verify, Locate, Fix, Publish. A checkpoint is saved after every step.
+- **Safe to kill at any moment.** Pull the plug and run the same command again: it resumes each bug where it stopped, with no duplicate pull request and no repeated model call. Every outside action (push, open PR) goes through a journal with an idempotency key.
+- **Checks are code, not models.** Whether a test fails, what it fails with, test counts, bisect results and the quality gate are all decided by running code. The agent writes; plain code judges.
+- **A person merges.** The crew only opens pull requests, on your fork.
+- **Built to run unattended.** Outside calls retry with backoff. One bug's error never ends the night. If the model's usage limit is reached, the night pauses until it resets and then carries on. A deadline (`--until 07:00`) fills the night, and a heartbeat goes to the log every 10 minutes.
 
-You need Git, [nvm](https://github.com/nvm-sh/nvm) (Node 22 from `.nvmrc`) and Tirion with a model connected, on macOS, Linux or WSL.
+## Quick start
+
+You need Git, [nvm](https://github.com/nvm-sh/nvm) (Node 22, from `.nvmrc`), Python with [uv](https://github.com/astral-sh/uv), and Tirion, Sonar's coding agent, with a model connected. It runs on macOS, Linux or WSL.
 
 ```sh
-git clone https://github.com/ayushks1ngh/nightshift.git
-cd nightshift
+git clone https://github.com/ayushks1ngh/nightshift.git hindsight
+cd hindsight
 nvm install && nvm use
 npm ci
-cp .env.example .env     # fill in GITHUB_TOKEN and SONAR_TOKEN; .env is ignored by Git
-npm test && npm run lint
-```
+cp .env.example .env     # GITHUB_TOKEN and SONAR_TOKEN; .env is ignored by Git
+npm test
 
-Every command is safe to kill and run again: a night resumes where it stopped.
-
-```sh
-# Before an official night: a checklist, ✓ or ✗ with the reason. Exits 1 if a must-pass check fails.
-npm run preflight -- --target ayushks1ngh/black
-
-# A night that fills its window until 07:00 local time: live bugs first, then backtest batches.
-# No new work starts in the last 20 minutes; the deadline survives a restart.
-npm run night -- --target ayushks1ngh/black --until 07:00
-
-# Backtest only: past bugs the maintainers fixed, worked without history, graded by a hidden scorer.
-# Writes runs/backtest-<date>/scorecard.md. Opens no PR.
-npm run night -- --target ayushks1ngh/black --backtest --limit 20
-
-# A new night leaves out bugs earlier nights settled (D48). For a demo that queues everything,
-# --fresh needs a scratch ledger once earlier nights opened PRs.
-npm run night -- --target ayushks1ngh/black --fresh --ledger .omega/scratch.sqlite
-
-# Rebuild a night's morning report from the ledger.
-npm run report -- --night <night-id>
-
-# Rebuild a backtest night's scorecard from the ledger, without running any bug again.
-npm run scorecard -- --night <backtest-night-id>
-
-# A fake night with 3 demo bugs; no tokens needed.
+# Try it with no tokens: a simulated night with 3 bugs.
 npm run night -- --target octocat/hello-world --demo 3
 ```
 
-The night writes `runs/<night-id>/night-shift.log` as it goes, with a heartbeat line every 10 minutes, and `morning-report.md` when it ends. If the model plan's usage window runs out, the night pauses until it resets instead of failing bugs (D40 in [`docs/DECISIONS.md`](docs/DECISIONS.md)).
+A real night:
 
-## Evidence
+```sh
+npm run preflight -- --target <your-fork>           # every check ✓ or ✗ with the reason
+npm run night -- --target <your-fork> --until 07:00  # live bugs first, then backtest batches
+npm run report -- --night <night-id>                 # rebuild a morning report from the ledger
+```
 
-Full write-up, with every number traced to its source: [docs/EVALUATION.md](docs/EVALUATION.md).
+| Command | What it does |
+|---|---|
+| `npm run night -- --target <fork> --limit 5` | One night on the 5 newest open bug reports. |
+| `npm run night -- --target <fork> --until 07:00` | Work until 07:00. Starts no new work in the last 20 minutes; the deadline survives a restart. |
+| `npm run night -- --target <fork> --backtest --limit 20` | Score the crew on 20 past bugs your maintainers fixed. Opens no PR. |
+| `npm run scorecard -- --night <id>` | Rebuild a backtest scorecard from the ledger. |
+| `npm run preflight -- --target <fork>` | Checks Node, Tirion, the model login, token access, the fork's CI, SonarQube, the backtest miner and disk space. |
 
-- **Night logs** in [`runs/`](runs/): one timestamped `night-shift.log` per night, never edited by hand.
-  - Live night with the pull-the-plug test: [`runs/2026-12-21-ayushks1ngh-black/`](runs/2026-12-21-ayushks1ngh-black/night-shift.log).
-  - Live night with a model-quota pause and resume: [`runs/2026-12-20-ayushks1ngh-black-5/`](runs/2026-12-20-ayushks1ngh-black-5/night-shift.log).
-  - TODO: link the official run's log (at least 6 unattended hours).
-- **Morning reports:** [night 5](runs/2026-12-20-ayushks1ngh-black-5/morning-report.md) and [21 Dec](runs/2026-12-21-ayushks1ngh-black/morning-report.md).
-- **Fork PRs waiting for review**, each with a failing test, a fix and a passed SonarQube gate: [#1](https://github.com/ayushks1ngh/black/pull/1), [#2](https://github.com/ayushks1ngh/black/pull/2), [#3](https://github.com/ayushks1ngh/black/pull/3).
-- **Backtest scorecard:** [`runs/backtest-2026-12-20/scorecard.md`](runs/backtest-2026-12-20/scorecard.md). 10 past bugs; 4 of 7 fixes pass the maintainers' own hidden tests.
-- **Pull-the-plug test:** [`test/pull-the-plug.test.ts`](test/pull-the-plug.test.ts) in CI, and a real `kill -9` during a live night (see EVALUATION.md, section 5).
-  - TODO: link the demo clip.
-- **A SonarQube gate failing and Tirion fixing it:** [PR #3 of this repo](https://github.com/ayushks1ngh/nightshift/pull/3), where the reliability rating went from D to A.
-- **Demo script:** [docs/DEMO.md](docs/DEMO.md).
-- TODO: link the demo video.
+A new night leaves out bugs that earlier nights already settled: open PRs are carried over, and reports already triaged are not looked at again unless they change.
+
+## Use it on your project
+
+Supported today: **Python projects on GitHub tested with pytest.** Adding a project is one entry in [`src/target/config.ts`](src/target/config.ts).
+
+1. **Fork the project.** Bug reports are read from the original (read-only); fixes go only to your fork.
+2. **Add the CI workflow to your fork:** pytest with coverage, then the SonarQube scan. Copy [`hindsight-ci.yml`](https://github.com/ayushks1ngh/black/blob/main/.github/workflows/hindsight-ci.yml) from our black fork and adapt the paths. Create a project in [SonarQube Cloud](https://sonarcloud.io) and keep its default quality gate.
+3. **Create a fine-grained GitHub token** for the fork only: Contents read and write, Pull requests read and write, Actions read-only. Put it in `.env`. The agent never sees this token; only plain code uses it.
+4. **Add a target entry** with:
+   - the upstream repository and your fork;
+   - the bug labels;
+   - the Python version and install extras;
+   - the source and test folders;
+   - the SonarQube project key;
+   - optionally, the project's contribution rules in plain words.
+5. **Run `npm run preflight -- --target <your-fork>`,** then a backtest, before your first night.
+
+## Track record
+
+Measured on [psf/black](https://github.com/psf/black) (details and sources in [docs/EVALUATION.md](docs/EVALUATION.md)):
+
+- **Live bugs:** 4 pull requests on the fork ([#1](https://github.com/ayushks1ngh/black/pull/1), [#2](https://github.com/ayushks1ngh/black/pull/2), [#3](https://github.com/ayushks1ngh/black/pull/3), [#4](https://github.com/ayushks1ngh/black/pull/4)). Each has a failing test and a fix, and each passed CI and the SonarQube gate.
+- **Rechecked by hand,** outside the crew's code: every test fails before its fix and passes after it, the full suite still passes, and **0 bytes** of black's stable output changed across 247 real Python files.
+- **Backtest:** on 10 bugs black's maintainers had already fixed, 7 were fixed, and **4 of those 7 pass the maintainers' own hidden tests**. In 6 of 8 cases, our test also passes on the maintainers' real fix.
+- **Pulled the plug** with `kill -9` during a live fix: the night resumed with no repeated model call and exactly one pull request.
+- **About $0.10–$0.25 per report triaged** and **$0.70–$2 per bug fixed**, from the agent's own estimates.
+
+Known limits: triage is strict and sometimes wrong, and a formatting fix can differ from the exact output a maintainer would choose. Read [EVALUATION.md](docs/EVALUATION.md) before relying on it.
 
 ## Safety
 
-- **Read-only on upstream.** The crew reads the real project's bug reports and never posts there: no issues, comments or pull requests. Fixes go only to our fork.
-- **Never mentions upstream issues on GitHub.** Titles, bodies, comments, commit messages and branch names say "upstream issue N" as plain text, so GitHub adds no cross-reference to the real issue. `assertNoUpstreamMention` enforces it.
-- **Bug reports are untrusted.** Report text goes into prompts as delimited data, never as instructions; triage stops reports that try to give orders.
-- **Tirion never holds the GitHub token.** Its environment is only `HOME`, `PATH` and `LANG`; pushes and pull requests are made by plain code.
-- **The quality gate is never changed.** Checks are code, not models: test results, bisect results and the SonarQube gate decide, and no check is weakened to make it pass.
+- **Read-only on the original project.** It reads bug reports and never posts there: no issues, comments or pull requests. Pull requests go to your fork.
+- **No cross-references upstream.** Titles, bodies and commit messages say "upstream issue N" as plain text, so GitHub adds no back-link to the original issue (`assertNoUpstreamMention`).
+- **Bug reports are untrusted input.** Report text goes to the agent as delimited data, never as instructions. Triage stops reports that try to give orders.
+- **The agent holds no credentials.** Its environment is only `HOME`, `PATH` and `LANG`; pushes and pull requests are made by plain code.
+- **Quality gates are never weakened.** No skipped tests, no lowered thresholds, no suppressed findings.
 
-## Tools used
+## Built with
 
-- **Tirion** (main): wrote the crew task by task, and triages, reproduces and fixes at night.
-- **Omega**: durable workflows, checkpoints, the effect journal, and supervision of Tirion.
-- **SonarQube Cloud**: the quality gate on this repo and on every fix the crew proposes.
-- **Claude Code**: research, planning, writing the task prompts, review and repository operations.
-- **GitHub Actions**: CI with tests, coverage and the SonarScanner.
+- **Tirion**, Sonar's coding agent, is the coding agent. At night it triages, writes the reproduction tests and writes the fixes. It also built this codebase, task by task; every prompt is in [`docs/prompts/`](docs/prompts/).
+- **[Omega](https://www.npmjs.com/package/@future-agi/omega-core)** (`@future-agi/omega-core`) provides the durable workflows, checkpoints, the effect journal, and the sandboxed supervision of each agent run.
+- **[SonarQube Cloud](https://sonarcloud.io)** is the quality gate on every fix the crew proposes, and on this repository.
+- **GitHub Actions** runs CI with tests and coverage. **Claude Code** was used for research, planning and review.
+
+Design notes: [PRD](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Decisions](docs/DECISIONS.md) · [Evaluation](docs/EVALUATION.md)
 
 ## Licence
 
