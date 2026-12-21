@@ -55,7 +55,7 @@ flowchart LR
   subgraph M[Your machine: npm run night]
     D[Dispatcher] --> W
     subgraph W[Omega workflow, one per bug]
-      T[Triage] --> R[Reproducer] --> V[Verifier] --> L[Locator<br/>git bisect] --> F[Fixer] --> P[Publisher]
+      T[Triage] --> R[Reproducer] --> V[Verifier] --> L[Locator<br/>git bisect] --> F[Fixer] --> K[Skeptic] --> P[Publisher]
     end
     G[Gatekeeper lane]
     B[Backtest lane<br/>fills idle time]
@@ -66,6 +66,7 @@ flowchart LR
   UP -- read only --> D
   R -. writes the test .-> TI
   F -. writes the fix .-> TI
+  K -. tries to break the fix .-> TI
   G -. reworks a failed gate .-> TI
   P -- push + open PR, once --> FK
   FK --> CI --> SQ
@@ -138,17 +139,17 @@ npm ci && npm run demo:plug
 It starts a simulated night of 3 bugs in a fresh folder under `.omega/demo-plug/`, checks that a second start on the same ledger is refused, kills the night's whole process group with `SIGKILL` while bug 2 is mid-step, starts the same night again, and judges the result from the ledger and the journal, not from the log. It exits 0 only when every check holds. A real run:
 
 ```text
-demo:plug: a demo night with 3 bugs, state in .omega/demo-plug/2026-12-21T15-35-03-989Z
-night started (pid 409665, in its own process group)
+demo:plug: a demo night with 3 bugs, state in .omega/demo-plug/2026-12-21T23-57-52-233Z
+night started (pid 566543, in its own process group)
 lock check: a second start was refused with exit 3 ✓
-pulled the plug at 2026-12-21T15:35:13.549Z during demo-2 reproduce
-started the same night again: took over a stale lock from pid 409665 (not running)
+pulled the plug at 2026-12-21T23:58:02.841Z during demo-2 reproduce
+started the same night again: took over a stale lock from pid 566543 (not running)
 night finished (exit 0)
 
-bug     finished before the kill                    ran once  PRs  state
-demo-1  triage reproduce verify locate fix publish  ✓         1 ✓  pr_open ✓
-demo-2  triage                                      ✓         1 ✓  pr_open ✓
-demo-3  (none)                                      ✓         1 ✓  pr_open ✓
+bug     finished before the kill                              ran once  PRs  state
+demo-1  triage reproduce verify locate fix challenge publish  ✓         1 ✓  pr_open ✓
+demo-2  triage                                                ✓         1 ✓  pr_open ✓
+demo-3  (none)                                                ✓         1 ✓  pr_open ✓
 
 PASS: nothing that finished before the kill ran again, one PR per bug, every bug at pr_open
 ```
@@ -165,6 +166,7 @@ npm run report -- --night <night-id>                 # rebuild a morning report 
 |---|---|
 | `npm run night -- --target <fork> --limit 5` | One night on the 5 newest open bug reports. |
 | `npm run night -- --target <fork> --until 07:00` | Work until 07:00. Starts no new work in the last 20 minutes; the deadline survives a restart. |
+| `npm run night -- --target <fork> --no-skeptic` | Skip the Skeptic, the agent that tries to break each fix. The PRs and the report say it was skipped. |
 | `npm run night -- --target <fork> --backtest --limit 20` | Score the crew on 20 past bugs your maintainers fixed. Opens no PR. |
 | `npm run scorecard -- --night <id>` | Rebuild a backtest scorecard from the ledger. |
 | `npm run preflight -- --target <fork>` | Checks Node, Tirion, the model login, token access, the fork's CI, SonarQube, the backtest miner and disk space. |

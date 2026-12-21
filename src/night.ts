@@ -229,7 +229,7 @@ export async function runRealNight(args: NightArgs, config: TargetConfig, logOpt
     ledgerPath,
     journalPath: journalPathFor(args.ledger),
     nightTag: nightTagFor(args.ledger),
-    steps: realSteps({ config, clone, env, baseline, github, bank: true }),
+    steps: realSteps({ config, clone, env, baseline, github, bank: true, skeptic: args.noSkeptic !== true }),
     bank: ({ ledger, nightId, log: say }) => rerunBank({ ledger, nightId, config, clone, python: env.python, log: say }),
     gate: gateLane({ github, sonar: { projectKey: config.sonarProjectKey, token: tokens.sonar } }),
     log: logOptions,

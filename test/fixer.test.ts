@@ -95,6 +95,28 @@ describe("checkFix", () => {
     });
   });
 
+  it("leaves the Skeptic's kept tests as they are, and must pass them", async () => {
+    const path = "tests/hindsight/skeptic_black_7.py";
+    writeFileSync(join(worktree, path), "def test_more():\n    assert True\n");
+    const keptTests = [{ path, sha256: sha256File(join(worktree, path)), mustPass: true }];
+    const good = input(PASSING_TEST);
+    expect(await checkFix({ ...good, keptTests })).toEqual({ ok: true });
+    expect(good.runs).toEqual([TEST_ID, path, "tests"]);
+
+    const broken = testRun("fail", [tc("tests.hindsight.skeptic_black_7::test_more", "failed", "boom")]);
+    const runTests: FixCheckInput["runTests"] = async (_worktree, selector) => (selector === path ? broken : PASSING_TEST);
+    expect(await checkFix({ ...good, keptTests, runTests })).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining(`the Skeptic's kept tests ${path} do not pass (fail):\ntests.hindsight.skeptic_black_7::test_more: boom`) as string,
+    });
+
+    writeFileSync(join(worktree, path), "def test_more():\n    pass\n");
+    expect(await checkFix({ ...good, keptTests })).toEqual({
+      ok: false,
+      reason: `the Skeptic's tests ${path} were changed or deleted; they must stay exactly as they are`,
+    });
+  });
+
   it("rejects a fix that changes nothing", async () => {
     git(worktree, "checkout", "--", "src");
     expect(await checkFix(input(PASSING_TEST))).toEqual({ ok: false, reason: "nothing under src/ changed, so there is no fix" });

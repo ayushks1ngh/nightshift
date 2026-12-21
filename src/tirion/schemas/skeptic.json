@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "properties": {
+    "tests": {
+      "type": "array",
+      "description": "One entry per test function you wrote, at most 5.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "testId": { "type": "string", "description": "The node id: <file path>::<test function name>." },
+          "intent": { "type": "string", "description": "One line: what input or edge case the test probes, and why the fix might be wrong there." }
+        },
+        "required": ["testId", "intent"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["tests"],
+  "additionalProperties": false
+}

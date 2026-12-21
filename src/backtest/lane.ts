@@ -179,6 +179,8 @@ async function work(context: BacktestContext, deps: BacktestDeps, night: Night, 
         setNote(l, nightId, b.id, "locate", { located: false, reason: "backtest: the workspace has no history to bisect" });
         return { skipped: true };
       },
+      // The backtest measures the Fixer; the Skeptic challenges live fixes only (D56).
+      challenge: async () => ({ skipped: true }),
       publish: async () => ({ skipped: true }),
     };
     const state = await resumeBug({ ledger, journal: context.journal, nightId: night.id, steps: backtestSteps, log }, bug);

@@ -29,10 +29,10 @@ describe("verdict", () => {
     expect(result.rows.map((row) => row.ok)).toEqual([true, true, true]);
     expect(formatVerdict(result)).toBe(
       [
-        "bug     finished before the kill                    ran once  PRs  state",
-        "demo-1  triage reproduce verify locate fix publish  ✓         1 ✓  pr_open ✓",
-        "demo-2  triage                                      ✓         1 ✓  pr_open ✓",
-        "demo-3  (none)                                      ✓         1 ✓  pr_open ✓",
+        "bug     finished before the kill                              ran once  PRs  state",
+        "demo-1  triage reproduce verify locate fix challenge publish  ✓         1 ✓  pr_open ✓",
+        "demo-2  triage                                                ✓         1 ✓  pr_open ✓",
+        "demo-3  (none)                                                ✓         1 ✓  pr_open ✓",
         "",
         "PASS: nothing that finished before the kill ran again, one PR per bug, every bug at pr_open",
       ].join("\n"),

@@ -239,6 +239,27 @@ describe("buildMorningReport", () => {
     expect(section(report, "Case files")).toContain("- Also fixes: upstream issue 13 (their banked tests pass with this fix)");
   });
 
+  it("shows what the Skeptic found per fix, and counts the fixes it sent back", () => {
+    const test = (name: string, outcome: "extra_proof" | "gap" | "regression") => ({ testId: `p::${name}`, intent: `probes ${name}`, outcome });
+    setNote(ledger, nightId, "black-ready", "skeptic", {
+      path: "tests/hindsight/skeptic_black_ready.py",
+      tests: [test("a", "extra_proof"), test("b", "gap"), test("c", "extra_proof")],
+      sentBack: true,
+      keptSha: "s",
+      done: true,
+    });
+    setNote(ledger, nightId, "black-notbug", "skeptic", { path: "p", tests: [], skipped: "--no-skeptic", done: true });
+    const report = buildMorningReport(ledger, nightId);
+    const cases = section(report, "Case files");
+    expect(cases).toContain(
+      "- Skeptic: 3 tests: 2 extra proof, 1 gap, 0 regressions; sent the fix back to the Fixer once\n" +
+        "  - Kept in the PR: `tests/hindsight/skeptic_black_ready.py`\n" +
+        "  - Open question (fails with and without the fix): probes b",
+    );
+    expect(cases).toContain("- Skeptic: did not run for this bug");
+    expect(section(report, "Night facts")).toContain("- Skeptic: 1 fix(es) challenged, 1 sent back to the Fixer, 0 stopped as a regression, 1 skipped");
+  });
+
   it("says when no banked test passes at upstream's head", () => {
     keepBankHead(ledger, nightId, "ayushks1ngh/black", "e".repeat(40));
     expect(section(buildMorningReport(ledger, nightId), "Already fixed upstream: candidates to close")).toContain("None tonight");

@@ -358,6 +358,7 @@ describe("the night with the gate lane", () => {
       "black-1:verify",
       "black-1:locate",
       "black-1:fix",
+      "black-1:challenge",
       "black-1:publish",
       "black-1:fix",
       "black-1:publish",

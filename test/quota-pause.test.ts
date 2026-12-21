@@ -137,7 +137,7 @@ describe("a model quota pause", () => {
     expect(summary.finished).toBe(true);
     // Triage is not repeated; the reproduce step that hit the quota runs again.
     expect(calls.filter((c) => c.startsWith("2:"))).toEqual(
-      ["triage", "reproduce", "reproduce", "verify", "locate", "fix", "publish"].map((s) => `2:${s}`),
+      ["triage", "reproduce", "reproduce", "verify", "locate", "fix", "challenge", "publish"].map((s) => `2:${s}`),
     );
     const launches = tirionCalls();
     expect(launches).toHaveLength(2);

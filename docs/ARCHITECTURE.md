@@ -93,6 +93,8 @@ sequenceDiagram
   C->>C: git bisect with the frozen test → culprit commit
   O->>T: Fix it (src/ only, stable style unchanged)
   C->>C: Frozen test passes, full suite = baseline, stable corpus unchanged
+  O->>T: Try to break the fix: at most 5 tests next to it (own session, the Skeptic)
+  C->>C: Run each without and with the fix; a regression goes back to the Fixer once
   O->>GH: Push branch + open PR (journalled, runs once)
   GH->>S: CI runs tests, coverage, scan
   O->>S: Poll the quality gate
@@ -115,6 +117,7 @@ Models are used only where judgement is needed. Anything that can be decided by 
 | **Verifier** | Plain code | Runs the test. Accepts only if it fails **with the reported symptom**, not an import or setup error. Then records the test file's hash: the test is frozen from here on | Verified test, or retry with feedback (max 2) |
 | **Locator** | Plain code | Tries up to 6 release tags (fetched read-only from upstream into the clone, D47), newest first, for one where the frozen test passes; then `git bisect run` with a wrapper script: pass = good, fails with the symptom = bad, cannot run (or cannot import black) = skip (exit 125), each skip logged with its reason. Old commits run with pytest's own deprecation warnings ignored, since the night's environment has the base's newer pytest (D49). Only when some older release passes (`src/roles/locator.ts`) | Culprit commit; "not a regression" only when the oldest tag tried fails with the symptom; otherwise "could not tell", with the skipped tags and why |
 | **Fixer** | Tirion, same session, then plain code | Tirion writes the fix from the report, the frozen test's failure and the culprit diff. Plain code checks it: frozen test unchanged, only `src/` changed, frozen test passes, no full-suite failure beyond the night's baseline, passed count not lower. A rejection goes back to Tirion at most 2 more times; an accepted fix is committed as Hindsight (`src/roles/fixer.ts`) | Fix commit |
+| **Skeptic** | Tirion, own session, then plain code (D56) | The `challenge` step. One turn sees the report, the frozen test, the fix diff and the project's rules, and writes at most 5 tests to `tests/hindsight/skeptic_<bug>.py`. Code runs each at the base and with the fix. Passes then fails: a regression, sent back to the Fixer once; still failing stops the bug. Fails then passes: extra proof, kept in the PR once it passes inside the full suite. Fails on both: a gap, listed in the PR as an open question. Anything else is dropped. An answer that changes any other file is rejected; the fix stands (`src/roles/skeptic.ts`) | Kept tests, open questions |
 | **Publisher** | Plain code | Pushes the bug's branch (`push-<round>`) and opens a PR into the fork's default branch (`open-pr`), both journaled, after looking up an open PR for the branch (`src/roles/publisher.ts`) | PR number |
 | **Gatekeeper** | Plain code | Polls CI (`hindsight-ci`, up to 40 minutes) and then the SonarQube gate (up to 15 minutes) for every open PR (`src/lanes/gate.ts`). Pass → one PR comment with the conditions, then ready for a person. Fail → CI's failed job and log tail, or SonarQube's failed conditions, new issues and coverage, become a new work item for the Fixer, same session | Gate result per PR |
 | **Reporter** | Plain code + Omega agent | Builds the morning report. Numbers come only from the ledger; the model writes only a labelled short summary | `runs/<night-id>/morning-report.md` |
@@ -127,6 +130,8 @@ queued ─▶ triaged ─▶ reproduced ─▶ verified ─▶ located* ─▶ f
                                                              └─ gate_failed (round ≤ 3)
 any state ─▶ stopped(reason)          * skipped when the bug is not a regression
 ```
+
+The Skeptic's `challenge` step runs between `fixed` and `pr_open`. It has a checkpoint of its own but no state: the bug stays `fixed`. It runs once per bug, not in gate rounds.
 
 Every state change is written to the ledger before the next step starts. `stopped` always carries a reason ("not reproducible", "fix broke other tests", "gate failed 3 times", "timed out"), and that reason goes straight into the morning report.
 
@@ -150,7 +155,7 @@ Kill the process at any moment, run `npm run night` again, and it carries on:
 4. **Leftover Tirion processes.** A killed crew can leave a Tirion child running *(verify)*. Before every launch, the runner scans `/proc/*/cmdline` for a `tirion` process with `--session-id <this session>` and kills it, so a crashed night never blocks its own resume. What it kills is logged.
 5. **Every step is safe to run twice.** The interrupted step may run again, so no step depends on running exactly once.
 6. **An effect a dead run still holds is deferred, not failed.** When the crew died inside push or "open PR", Omega's claim on that journal step refuses a rerun until its lease ends. The step then marks the bug `deferred_until` the lease's end and leaves it in its state; the night runner retries deferred bugs after the rest of the queue (D30). Push, open-PR and the gate comment use a 3-minute lease; the open-PR lookup (before the effect and again inside it) prevents a duplicate PR.
-7. **What later steps need is in the ledger.** The verified reproduction, the Locator's result, the fix summary, the pushed head and the gate findings are `bug_notes` rows, so a gate round or a restart never depends on data passed between workflow steps (D32).
+7. **What later steps need is in the ledger.** The verified reproduction, the Locator's result, the fix summary, the pushed head and the gate findings are `bug_notes` rows, so a gate round or a restart never depends on data passed between workflow steps (D32). The `skeptic` note also records how far the challenge got (answer, results, sent back, judged again), so a kill or a quota pause inside it goes on from there.
 8. **One night at a time per ledger.** A night takes `night.lock` beside its ledger (`O_EXCL`; pid, start time, command line, host) before it opens the ledger. A second night on the same ledger exits 3 while the first runs; a lock whose pid is dead (after `kill -9`) is taken over and logged. Live nights, `--backtest` and `--demo` take it; `report` and `scorecard` only read (D53). `npm run demo:plug` runs the whole kill-and-resume test, lock check included, and judges it from the ledger and journal.
 
 ## 6. How Omega runs Tirion
@@ -164,7 +169,7 @@ tirion --prompt - --session-id hs-<night>-<bug> --resume-existing --in-process \
   --timeout <sec> -q
 ```
 
-There is no `--allow-network`, so Tirion's shell keeps its default network (package registries only), and `allow-and-record` still refuses every network request and anything only a person may approve (D22). Triage runs in its own session, `hs-<night>-<bug>-triage`; the Reproducer, the Verifier's retries and later the Fixer share `hs-<night>-<bug>`.
+There is no `--allow-network`, so Tirion's shell keeps its default network (package registries only), and `allow-and-record` still refuses every network request and anything only a person may approve (D22). Triage runs in its own session, `hs-<night>-<bug>-triage`, and so does the Skeptic, `hs-<night>-<bug>-skeptic`, so it never sees the Fixer's reasoning; the Reproducer, the Verifier's retries and later the Fixer share `hs-<night>-<bug>`.
 
 | Behaviour | Rule |
 |---|---|
@@ -227,7 +232,7 @@ Measures accuracy. It opens no PRs and touches no gate. Code: `src/backtest/`.
 
 1. **Miner** (`miner.ts`): upstream issues with the target's bug labels, closed in the last 12 months (or `since`), that a merged PR closed, found through GraphQL's `closedByPullRequestsReferences` (50 issues per query, with a token), or through the issue's REST timeline when GraphQL has none or there is no token (D52). It warns when 20 or more closed bugs have no fixing PR at all. Only PRs that add or change files under the target's test folder are kept. Each case records the issue, the PR's merge commit, its first parent (the **base**) and the maintainers' test files. Read-only, paginated, with a timeout per call.
 2. **No peeking** (`workspace.ts`, D36): each bug is worked in `.omega/backtest/<night>/<bug>/work`, made with `git archive <base> | tar -x`, `git init` and one commit. It has no history, so the fix cannot be found in it. The venv is one per base (`ensureEnvAt`).
-3. **Pipeline** (`lane.ts`): triage → reproduce → verify → fix, with the same roles and checks as a live night. Locate, publish and the gate are skipped. Bugs run in batches of 3, in a ledger night with target `backtest:<fork>`.
+3. **Pipeline** (`lane.ts`): triage → reproduce → verify → fix, with the same roles and checks as a live night. Locate, the Skeptic's challenge, publish and the gate are skipped. Bugs run in batches of 3, in a ledger night with target `backtest:<fork>`.
 4. **Hidden scorer** (`scorer.ts`, D37): once the agent is done with a bug, a second history-free workspace at the base gets the maintainers' tests. They must fail at the base (else `invalid oracle`); with our fix's `src/` diff applied they all pass (`matches maintainers`), some fail (`differs`), or they cannot run (`cannot score`); with no accepted fix it is `no fix`. Our frozen test is also run on the maintainers' real `src/` change: `our test agrees with the real fix: yes/no`.
 5. **Scorecard** (`scorecard.ts`): `runs/backtest-<date>/scorecard.md` and `scorecard.json`, rewritten after every bug, every rate with its raw counts, and a note that the model may have seen some upstream fixes in training. `npm run scorecard -- --night <id>` rebuilds them from the ledger without running any bug again (`cli.ts`).
 
@@ -273,6 +278,7 @@ From the environment or a local `.env` that Git ignores. Never in code, prompts,
 | Omega file stores give up on a lock after 15 s | SQLite stores only |
 | Durable-task claims expire after 10 minutes (Omega 1.5.0 default, checked 20 Dec) | Journal only short effects (push, PR, comment) with a 3-minute lease; a rerun inside a dead attempt's lease defers the bug (section 5); Tirion runs are workflow steps, not journal claims |
 | Tirion ignores allow rules for MCP servers passed with `--mcp-config` | Add the SonarQube MCP server in Tirion's user settings |
+| pytest does not collect `skeptic_*.py`, and pytest 9 drops a file given beside its own folder | The full suite with the Skeptic's file runs with `-o python_files=...` naming it; a gate round runs the file by its path (D56) |
 | SonarQube checks sometimes stay "Expected" | Gate polling has a time limit; on timeout the bug stops with that reason |
 | Forked repos have issues and Actions turned off | Read issues from upstream; turn Actions on in the fork |
 | The machine sleeps, logins expire, usage limits hit | Pre-flight checklist before each official run |

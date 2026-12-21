@@ -41,8 +41,21 @@ export interface FixCheckInput {
    * output without preview, so it need not turn preview on; the rest of the suite keeps the D41 check (D46).
    */
   regression?: boolean;
+  /**
+   * Skeptic tests the worktree keeps beside the frozen test: each may differ from the base and must
+   * stay exactly as it is, like the frozen test.
+   */
+  keptTests?: readonly KeptTest[];
   exec?: Exec;
   runTests?: typeof realRunTests;
+}
+
+/** A test file outside `src/` that a fix must leave as it is. */
+export interface KeptTest {
+  path: string;
+  sha256: string;
+  /** The fix must also pass it: set once the file is committed beside the frozen test. */
+  mustPass?: boolean;
 }
 
 const firstLines = (text: string, n = 10) => text.trim().split("\n").slice(0, n).join("\n");
@@ -73,7 +86,15 @@ export async function checkFix(input: FixCheckInput): Promise<Verdict> {
         "so a fix that makes it pass changes the stable style, which the project's rules forbid",
     };
   }
-  const changed = (await changedFiles(input.worktree, input.base, input.exec ?? realExec)).filter((path) => path !== input.testPath);
+  const kept = input.keptTests ?? [];
+  for (const test of kept) {
+    const file = join(input.worktree, test.path);
+    if (!existsSync(file) || sha256File(file) !== test.sha256) {
+      return reject(`the Skeptic's tests ${test.path} were changed or deleted; they must stay exactly as they are`);
+    }
+  }
+  const fixed = new Set([input.testPath, ...kept.map((test) => test.path)]);
+  const changed = (await changedFiles(input.worktree, input.base, input.exec ?? realExec)).filter((path) => !fixed.has(path));
   const outside = changed.filter((path) => !path.startsWith(FIX_DIR));
   if (outside.length > 0) {
     return reject(`only files under ${FIX_DIR} may change, but the worktree also changes ${outside.join(", ")}`);
@@ -87,6 +108,14 @@ export async function checkFix(input: FixCheckInput): Promise<Verdict> {
     const failed = test.tests.find((t) => isNode(t, input.testId));
     const why = test.reason ?? (failed === undefined ? test.output : `${failed.outcome}: ${failed.message}\n${failed.text}`);
     return reject(`the frozen test ${input.testId} does not pass (${test.status}):\n${firstLines(why, 30)}`);
+  }
+  // The full suite does not collect the Skeptic's files, so each runs by its path.
+  for (const keep of kept.filter((k) => k.mustPass === true)) {
+    const result = await run(input.worktree, keep.path, VERIFY_TEST_MS);
+    if (result.status !== "pass") {
+      const failed = result.tests.find((t) => t.outcome !== "passed");
+      return reject(`the Skeptic's kept tests ${keep.path} do not pass (${result.status}):\n${firstLines(failed === undefined ? result.output : `${failed.id}: ${failed.message}\n${failed.text}`, 30)}`);
+    }
   }
   const suite = await run(input.worktree, input.testDir, SUITE_MS);
   if (suite.status === "cannot_run") {

@@ -159,11 +159,11 @@ describe("pull the plug", () => {
 
       expect(summary.resumed).toBe(true);
       expect(summary.states).toEqual(ALL_PR_OPEN);
-      for (const step of ["triage", "reproduce", "verify", "locate", "fix", "publish"]) {
+      for (const step of ["triage", "reproduce", "verify", "locate", "fix", "challenge", "publish"]) {
         expect(count("bug-1", "step", step), `bug-1 ${step}`).toBe(1);
         expect(count("bug-3", "step", step), `bug-3 ${step}`).toBe(1);
       }
-      for (const step of ["triage", "reproduce", "verify", "locate", "publish"]) {
+      for (const step of ["triage", "reproduce", "verify", "locate", "challenge", "publish"]) {
         expect(count("bug-2", "step", step), `bug-2 ${step}`).toBe(1);
       }
       expect(count("bug-2", "step", "fix")).toBe(2);
@@ -172,6 +172,29 @@ describe("pull the plug", () => {
       }
       const log = readFileSync(nightLogPath(summary.nightId, paths(temp.dir).runs), "utf8");
       expect(log).toContain("[bug-2] resuming after triage, reproduce, verify, locate");
+    },
+    TEST_MS,
+  );
+
+  it(
+    "resumes a bug killed during the Skeptic's challenge without running the fix again",
+    async () => {
+      const started = startChild({ dir: temp.dir, hang: { bug: "bug-2", step: "challenge" } });
+      await waitFor(
+        "bug-2 to hang in challenge at fixed",
+        () => stateOf("bug-2") === "fixed" && count("bug-2", "step", "challenge") === 1,
+        started,
+      );
+      await killChild(started);
+
+      const summary = await runFixtureNight({ dir: temp.dir });
+
+      expect(summary.states).toEqual(ALL_PR_OPEN);
+      expect(count("bug-2", "step", "fix")).toBe(1);
+      expect(count("bug-2", "step", "challenge")).toBe(2);
+      expect(count("bug-2", "effect", "open-pr")).toBe(1);
+      const log = readFileSync(nightLogPath(summary.nightId, paths(temp.dir).runs), "utf8");
+      expect(log).toContain("[bug-2] resuming after triage, reproduce, verify, locate, fix");
     },
     TEST_MS,
   );

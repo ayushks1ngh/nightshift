@@ -41,7 +41,7 @@ Sources:
 
 | Omega feature | Docs | Where we use it | What it gives us |
 |---|---|---|---|
-| `defineWorkflow` and `AgentWorkflowRunner` with an `OmegaRuntime` | `docs/public-docs/orchestration/workflows.md`: "recording a checkpoint after each round so a run can wait, fail and resume" | [`src/omega/bug-workflow.ts:101-182`](../src/omega/bug-workflow.ts) | One durable workflow per bug: triage → reproduce → verify → locate → fix → publish. Each step is a role with typed input and output. |
+| `defineWorkflow` and `AgentWorkflowRunner` with an `OmegaRuntime` | `docs/public-docs/orchestration/workflows.md`: "recording a checkpoint after each round so a run can wait, fail and resume" | [`src/omega/bug-workflow.ts:102-183`](../src/omega/bug-workflow.ts) | One durable workflow per bug: triage → reproduce → verify → locate → fix → challenge → publish. Each step is a role with typed input and output. |
 | `runOmegaDurableTaskEpoch` and `SqliteOmegaDurableTaskJournalStore` | `docs/public-docs/orchestration/durable-runs.md`; cookbook 39, "crash-safe workflow" | [`src/omega/effects.ts:61-78`](../src/omega/effects.ts) (`runEffectOnce`) | Every outside effect is journalled under an idempotency key: push, open PR, PR comment, gate rework. A restart replays the receipt instead of doing the effect again. |
 | `CommandSubagentRunner`, `createShellSubagentProfile` and `LocalSandbox` | `docs/public-docs/orchestration/subagents.md`; `integrations/tools/code-workers.md`; cookbook 52, "supervise CLI subagents" | [`src/tirion/runner.ts`](../src/tirion/runner.ts) | Omega supervises Tirion as a worker: timeout, sandbox, a scrubbed environment and the exit code. |
 | A nightly schedule | cookbook 41, "nightly scheduled agent" | `npm run night -- --until 07:00`, with checks before the run ([`src/preflight.ts`](../src/preflight.ts)) | One night runs once and stops before the deadline; the run log is in `runs/<night>/`. |
@@ -53,6 +53,7 @@ Sources:
 - **Verifier.** Code checks that the test fails on the default branch for the reported reason.
 - **Locator.** `git bisect` with that test finds the culprit commit.
 - **Fixer.** Tirion writes the fix; code checks it.
+- **Skeptic.** A separate Tirion session writes tests to break the fix; code runs them without and with it, and a regression goes back to the Fixer once (decision D56).
 - **Publisher.** Pushes to the fork and opens the PR, journalled.
 - **Gatekeeper lane.** Polls CI and the SonarQube gate, and sends findings back to Tirion, for at most 3 rounds.
 - **Backtest lane.** Runs in idle time.

@@ -41,6 +41,7 @@ describe("parseArgs", () => {
       args: { ...base, fresh: true, ledger: "/tmp/scratch.sqlite" },
     });
     expect(parseArgs(["--target", "a/b", "--fresh"])).toEqual({ ok: true, args: { ...base, fresh: true } });
+    expect(parseArgs(["--target", "a/b", "--no-skeptic"])).toEqual({ ok: true, args: { ...base, noSkeptic: true } });
   });
 
   it("accepts dots and underscores in the repository name", () => {
@@ -89,6 +90,8 @@ describe("parseArgs", () => {
     [["--target", "a/b", "--ledger"], "--ledger needs a path to a ledger file"],
     [["--target", "a/b", "--backtest", "--fresh"], "--fresh and --ledger are for a live night, not --backtest"],
     [["--target", "a/b", "--demo", "2", "--ledger", "x.sqlite"], "--fresh and --ledger are for a live night; --demo keeps its own ledger"],
+    [["--target", "a/b", "--backtest", "--no-skeptic"], "--no-skeptic is for a live night, not --backtest or --demo"],
+    [["--target", "a/b", "--demo", "2", "--no-skeptic"], "--no-skeptic is for a live night, not --backtest or --demo"],
     [["--target", "a/b", "--demo-dir", "/tmp/plug"], "--demo-dir and --demo-step-ms are for --demo"],
     [["--target", "a/b", "--demo-step-ms", "5"], "--demo-dir and --demo-step-ms are for --demo"],
     [["--target", "a/b", "--demo", "2", "--demo-step-ms", "0"], '--demo-step-ms "0" must be a whole number from 1 to 60000'],

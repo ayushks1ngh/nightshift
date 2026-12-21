@@ -469,6 +469,28 @@ The morning report has two new sections: "Already fixed upstream: candidates to 
 
 **Gave up:** Rewriting a bank row in place (the ledger is evidence; a newer row refreshes it); comparing the full failure text (line numbers and paths change between commits, so only the gist is compared); bisecting without checking the broken end first (a base the test no longer fails at would make git name a wrong commit); running the cross-fix check on tests that changed or could not tell (no clean before to compare with); linking the fixing commit (it is upstream's; the report names it as plain text); banking backtest reproductions (no history).
 
+## D56. The Skeptic: a separate agent tries to break each fix, and code decides whether it did (22 Dec 2026)
+
+**Decided:** A new Omega step, `challenge`, runs between `fix` and `publish`. One Tirion turn in its own session writes at most 5 tests next to the fix, in `<reproDir>/skeptic_<bug>.py`, and answers with their ids and a one-line intent each (fenced JSON, one repair turn, as for the other roles). Code (`src/roles/skeptic.ts`, and `challenge` in `src/roles/steps.ts`) then:
+
+- checks the answer: that file is the only change since the fix's commit, the frozen test's sha256 still matches, the file holds only imports and plain `def test_...` functions, and a style bug's tests turn preview on (D44). An answer that breaks a rule, or a turn that fails, is rejected and the worktree is put back at the fix's commit; the fix stands;
+- runs each test at the night's base, in a scratch worktree, and with the fix. Pass then fail is a regression; fail then pass is extra proof; fail on both is a gap; everything else, a setup error included, is not informative;
+- sends the fix back to the Fixer once for a regression, in the Fixer's session, with the failing tests as findings. The Fixer's usual checks apply; then all the Skeptic's tests are judged again. If one is still a regression, or the second fix is not accepted, the bug stops with `Skeptic found a regression`;
+- commits the extra proof beside the frozen test, if it also passes inside the full suite. A later gate round must leave that file as it is and pass it. Gaps are listed in the PR body under "Open questions for the reviewer".
+
+The `skeptic` note in the ledger records each phase, so a kill or a quota pause goes on from there and never spends a second Skeptic turn. If a kill loses the answer after the turn was recorded, the file it left is judged without its intents. `--no-skeptic` skips the step, and the PR and the report say so; like the other flags except the deadline, it must be given again on a restart. The backtest skips it too: it measures the Fixer.
+
+**Choices the task left open, or where the build differs from it:**
+
+- The session id is `hs-<night>-<bug>-skeptic`, not `<night>/<bug>/skeptic`: Tirion accepts only letters, digits, `.`, `_` and `-`.
+- The rerun after the Fixer's second fix runs the same tests again by code. It asks the Skeptic for no new ones, so the second fix is judged by what the first one failed.
+- No decorators, so no parametrized tests: one would be many tests under one name, past the limit of 5.
+- pytest collects `test_*.py`, not `skeptic_*.py`, and pytest 9 drops a file given beside the folder that holds it. So the full-suite run names the file with `-o python_files=...`. The project's own CI does not run a kept Skeptic file unless it is given by path.
+
+**Why:** A fix that makes one frozen test pass can still be wrong next to it, and the agent that wrote it is the worst one to ask. A separate session has no stake in the fix, and since code compares both trees, a wrong Skeptic test costs time but can never pass or fail a fix by opinion.
+
+**Gave up:** Asking a model whether the fix is right (rule 4); stopping a bug for a gap (the fix is still an improvement; the reviewer decides); a new bug state for the step (the ledger's states stay as they are, so older nights still resume); challenging each gate round again (cost).
+
 ---
 
 ## Open decisions

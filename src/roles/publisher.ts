@@ -127,6 +127,12 @@ export interface PrText {
   fixSummary: string;
   /** Upstream issues whose banked tests fail without this fix and pass with it (D55); plain numbers, never links. */
   alsoFixes?: readonly number[];
+  /** What the Skeptic's tests showed, as one line starting `Skeptic: ` (D56). */
+  skeptic?: string;
+  /** The file with the Skeptic's tests kept in the PR, when any were. */
+  skepticPath?: string;
+  /** Intents of Skeptic tests that fail with and without the fix. */
+  openQuestions?: readonly string[];
 }
 
 // Inside a code span GitHub links nothing; a backtick would end the span early.
@@ -139,6 +145,28 @@ function alsoFixesLines(issues: readonly number[]): string[] {
   }
   const list = issues.map((n) => `upstream issue ${n}`).join(", ");
   return [`**Also fixes:** ${list}. Their banked reproduction tests fail without this fix and pass with it.`, ""];
+}
+
+function skepticLines(text: PrText): string[] {
+  if (text.skeptic === undefined) {
+    return [];
+  }
+  const kept = text.skepticPath === undefined ? "" : `. The extra proof fails without this fix and passes with it: ${code(text.skepticPath)}`;
+  const questions = text.openQuestions ?? [];
+  return [
+    `**${text.skeptic.replace(/^Skeptic: /, "Skeptic:** ")}${kept}`,
+    "",
+    ...(questions.length === 0
+      ? []
+      : [
+          "### Open questions for the reviewer",
+          "",
+          "The Skeptic's tests for these fail with and without this fix, so the fix does not cover them:",
+          "",
+          ...questions.map((q) => `- ${code(q)}`),
+          "",
+        ]),
+  ];
 }
 
 /** The PR's title and body. Text from the report or a model is scrubbed of upstream mentions, then all of it is checked. */
@@ -160,6 +188,11 @@ export function prText(text: PrText): { title: string; body: string } {
     `**Fix:** ${scrubUpstreamMentions(text.fixSummary)}`,
     "",
     ...alsoFixesLines(text.alsoFixes ?? []),
+    ...skepticLines({
+      ...text,
+      ...(text.skeptic === undefined ? {} : { skeptic: scrubUpstreamMentions(text.skeptic) }),
+      openQuestions: (text.openQuestions ?? []).map(scrubUpstreamMentions),
+    }),
     "Checked by code before this PR was opened: the frozen test passes, the full suite has no new failures and no fewer passing tests, and only files under `src/` changed. A person reviews and merges; Hindsight never merges.",
   ].join("\n");
   assertNoUpstreamMention(title, "a PR title");

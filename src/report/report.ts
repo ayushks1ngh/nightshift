@@ -30,6 +30,7 @@ import {
 } from "../ledger/index.js";
 import type { CrossFixHit } from "../bank/cross-fix.js";
 import { noCulprit, type LocateResult } from "../roles/locator.js";
+import { gapIntents, skepticLine, type SkepticNote } from "../roles/skeptic.js";
 import type { FixNote } from "../roles/steps.js";
 import type { Reproduction } from "../roles/verifier.js";
 import { DEFAULT_RUNS_DIR } from "../run-log.js";
@@ -44,7 +45,7 @@ const STEP_IN: Readonly<Record<BugState, string>> = {
   reproduced: "verify",
   verified: "locate or fix",
   located: "fix",
-  fixed: "publish",
+  fixed: "challenge or publish",
   pr_open: "gate",
   gate_passed: "gate comment",
   gate_failed: "fix (gate round)",
@@ -286,10 +287,32 @@ function caseFiles(ledger: Ledger, facts: Facts, bugs: readonly Bug[]): string[]
     if (also.length > 0) {
       out.push(`- Also fixes: ${also.map((hit) => `upstream issue ${hit.issue}`).join(", ")} (their banked tests pass with this fix)`);
     }
+    if (reached(facts, bug.id, "fixed")) {
+      out.push(...skepticFacts(note<SkepticNote>(ledger, facts.night, bug.id, "skeptic")));
+    }
     out.push("- Gate history:", ...gateHistory(facts, bug.id));
     out.push(`- Final state: **${bug.state}**${bug.stopReason === undefined ? "" : `: ${oneLine(bug.stopReason)}`}`, "");
   }
   return out;
+}
+
+/** What the Skeptic's tests showed, by code, and the gaps left for the reviewer (D56). */
+function skepticFacts(found: SkepticNote | undefined): string[] {
+  const gaps = gapIntents(found);
+  return [
+    `- ${skepticLine(found)}`,
+    ...(found?.keptSha === undefined ? [] : [`  - Kept in the PR: \`${found.path}\``]),
+    ...gaps.map((intent) => `  - Open question (fails with and without the fix): ${oneLine(intent)}`),
+  ];
+}
+
+/** How many fixes the Skeptic challenged, sent back, and stopped as a regression. */
+function skepticTotals(ledger: Ledger, facts: Facts): string {
+  const notes = facts.bugs.flatMap((bug) => note<SkepticNote>(ledger, facts.night, bug.id, "skeptic") ?? []);
+  const count = (pick: (n: SkepticNote) => boolean) => notes.filter(pick).length;
+  const back = count((n) => n.sentBack === true);
+  const stopped = count((n) => n.done === true && n.tests.some((t) => t.outcome === "regression"));
+  return `- Skeptic: ${count((n) => n.skipped === undefined)} fix(es) challenged, ${back} sent back to the Fixer, ${stopped} stopped as a regression, ${count((n) => n.skipped !== undefined)} skipped`;
 }
 
 /** Where a stop happened; a baseline error is an outside error, not a stop of the bug's own (D54). */
@@ -376,6 +399,7 @@ function nightFacts(ledger: Ledger, facts: Facts): string[] {
     `- Tirion sessions run: ${sessions} (${facts.runs.length} launches)`,
     `- Model quota pauses: ${pauses.length} (${minutes} min paused)`,
     outsideErrorsLine(outside),
+    skepticTotals(ledger, facts),
     ...(ender === undefined
       ? []
       : [`- Ended early: the model quota ran out at ${ender.at} and resets at ${ender.resetsAt}, after the night's stop time, so the night ended there`]),

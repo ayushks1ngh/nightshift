@@ -14,6 +14,8 @@ export interface NightArgs {
   hours?: number;
   /** Ignore earlier nights and queue every open bug; for demos with a scratch ledger (D48). */
   fresh?: boolean;
+  /** Skip the Skeptic's challenge of each fix (D56). */
+  noSkeptic?: boolean;
   /** The night ledger to use instead of the default; its journal sits beside it. */
   ledger?: string;
   /** With `demo`: where the demo keeps its state, instead of `.omega/demo`. */
@@ -25,7 +27,7 @@ export interface NightArgs {
 export type ParseResult = { ok: true; args: NightArgs } | { ok: false; error: string };
 
 export const USAGE =
-  "usage: npm run night -- --target <owner>/<repo> [--limit <n>] [--until <HH:MM> | --hours <n>] [--fresh] [--ledger <path>] [--backtest] [--demo <n> [--demo-dir <path>] [--demo-step-ms <n>]]";
+  "usage: npm run night -- --target <owner>/<repo> [--limit <n>] [--until <HH:MM> | --hours <n>] [--fresh] [--no-skeptic] [--ledger <path>] [--backtest] [--demo <n> [--demo-dir <path>] [--demo-step-ms <n>]]";
 
 export const MAX_DEMO_BUGS = 100;
 export const DEFAULT_LIMIT = 10;
@@ -53,7 +55,7 @@ const FLAGS: Readonly<Record<string, string>> = {
 };
 
 /** Flags without a value. */
-const SWITCHES = new Set(["--backtest", "--fresh"]);
+const SWITCHES = new Set(["--backtest", "--fresh", "--no-skeptic"]);
 
 function wholeNumber(flag: string, value: string | undefined, max: number, fallback?: number): number | string {
   if (value === undefined) {
@@ -110,11 +112,14 @@ export function parseArgs(argv: readonly string[]): ParseResult {
   if (backtest && (window.until !== undefined || window.hours !== undefined)) {
     return fail("--backtest runs until every past bug is scored; --until and --hours are for a live night");
   }
+  if (values.has("--no-skeptic") && (backtest || values.has("--demo"))) {
+    return fail("--no-skeptic is for a live night, not --backtest or --demo");
+  }
   const history = historyFlags(values);
   if (backtest && Object.keys(history).length > 0) {
     return fail("--fresh and --ledger are for a live night, not --backtest");
   }
-  const args: NightArgs = { ...parsed.args, limit, ...window, ...(backtest ? { backtest } : {}), ...history };
+  const args: NightArgs = { ...parsed.args, limit, ...window, ...(backtest ? { backtest } : {}), ...(values.has("--no-skeptic") ? { noSkeptic: true } : {}), ...history };
   const demo = values.get("--demo");
   const demoDir = values.get("--demo-dir");
   const stepMs = values.get("--demo-step-ms");
