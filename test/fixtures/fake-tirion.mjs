@@ -31,7 +31,8 @@ const write = (exitCode, extra) =>
       exit_classification: exitCode === 0 ? "success" : exitCode === 75 ? "connection_lost" : "terminated",
       final_text: "done",
       permissions: [{ tool: "shell", action: "allow" }],
-      usage: { session: { estimated_usd_micros: config.cost ?? 1500 } },
+      // Like Tirion: `turn` is this run's own cost, `session` the running total of every run so far.
+      usage: { turn: { estimated_usd_micros: config.cost ?? 1500 }, session: { estimated_usd_micros: (config.cost ?? 1500) * calls } },
       ...extra,
     }),
   );

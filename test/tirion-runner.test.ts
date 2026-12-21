@@ -73,7 +73,6 @@ describe("runTirion in native mode", () => {
       answer: { color: "blue" },
       sessionId: "hs-night-black-1",
       exitClassification: "success",
-      costUsdMicros: 1500,
       permissionDecisions: 1,
       launches: 1,
     });
@@ -127,7 +126,6 @@ describe("runTirion in fenced mode", () => {
       answer: { color: "green" },
       sessionId: "hs-night-black-1",
       exitClassification: "success",
-      costUsdMicros: 1500,
       permissionDecisions: 1,
       launches: 1,
     });
@@ -151,7 +149,10 @@ describe("runTirion in fenced mode", () => {
     expect(second?.argv[3]).toBe(first?.argv[3]);
     expect(second?.argv).toContain("--resume-existing");
     expect(second?.stdin).toBe(repairPrompt("the answer has no fenced code block tagged json"));
-    expect(launches.map((l) => l.costUsdMicros)).toEqual([1500, 1500]);
+    expect(launches.map((l) => [l.turnCostUsdMicros, l.sessionCostUsdMicros])).toEqual([
+      [1500, 1500],
+      [1500, 3000],
+    ]);
     expect(logs.join("\n")).toContain("asking once for a repair");
   });
 
@@ -170,7 +171,6 @@ describe("runTirion in fenced mode", () => {
       answer: { color: "plum" },
       sessionId: "hs-night-black-1",
       exitClassification: "incomplete",
-      costUsdMicros: 1500,
       permissionDecisions: 1,
       launches: 1,
       incomplete: true,
@@ -260,10 +260,23 @@ describe("parseTirionResult", () => {
       sessionId: "",
       exitCode: -1,
       exitClassification: "unknown",
-      costUsdMicros: 0,
       permissionDecisions: 0,
       answerError: '{"why":"bad"}',
     });
+  });
+
+  it("reads the run's own cost from usage.turn and the session's running total from usage.session", () => {
+    const usage = (value: unknown) => {
+      const parsed = parseTirionResult(JSON.stringify({ usage: value }), COLOR);
+      return [parsed.turnCostUsdMicros, parsed.sessionCostUsdMicros];
+    };
+    // Shaped like a real result file of a resumed session.
+    expect(usage({ turn: { estimated_usd_micros: 2951929, input_tokens: 3079381 }, session: { estimated_usd_micros: 6211817 } })).toEqual([
+      2951929, 6211817,
+    ]);
+    expect(usage({ session: { estimated_usd_micros: 849967 } })).toEqual([undefined, 849967]);
+    expect(usage({ turn: { estimated_usd_micros: "1" }, session: { estimated_usd_micros: -5 } })).toEqual([undefined, undefined]);
+    expect(usage(undefined)).toEqual([undefined, undefined]);
   });
 
   it("counts permissions in the shapes Tirion may use", () => {

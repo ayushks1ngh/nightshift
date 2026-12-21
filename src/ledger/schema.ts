@@ -1,3 +1,7 @@
+/** Keeps `tirion_runs` append-only; dropped only inside the one-off cost correction (D51). */
+export const TIRION_RUNS_NO_UPDATE = `CREATE TRIGGER IF NOT EXISTS tirion_runs_no_update BEFORE UPDATE ON tirion_runs
+BEGIN SELECT RAISE(ABORT, 'tirion runs are append-only'); END;`;
+
 /** The night ledger's tables. Every statement is safe to run on an existing database. */
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS nights (
@@ -54,6 +58,8 @@ CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events
 BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
 
 -- One row per Tirion launch, so the morning report can sum cost per bug.
+-- cost_usd_micros is the launch's own cost; cost_basis says how it was found (D51).
+-- session_cost_usd_micros is the session's running total after the launch, when known.
 CREATE TABLE IF NOT EXISTS tirion_runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   night_id TEXT NOT NULL,
@@ -65,10 +71,11 @@ CREATE TABLE IF NOT EXISTS tirion_runs (
   cost_usd_micros INTEGER NOT NULL,
   permission_decisions INTEGER NOT NULL,
   at TEXT NOT NULL,
+  session_cost_usd_micros INTEGER,
+  cost_basis TEXT,
   FOREIGN KEY (night_id, bug_id) REFERENCES bugs (night_id, bug_id)
 );
-CREATE TRIGGER IF NOT EXISTS tirion_runs_no_update BEFORE UPDATE ON tirion_runs
-BEGIN SELECT RAISE(ABORT, 'tirion runs are append-only'); END;
+${TIRION_RUNS_NO_UPDATE}
 CREATE TRIGGER IF NOT EXISTS tirion_runs_no_delete BEFORE DELETE ON tirion_runs
 BEGIN SELECT RAISE(ABORT, 'tirion runs are append-only'); END;
 
@@ -159,6 +166,12 @@ export const ADDED_BUG_COLUMNS: Readonly<Record<string, string>> = {
   frozen_test_sha: "TEXT",
   pr_number: "INTEGER",
   deferred_until: "TEXT",
+};
+
+/** Columns `tirion_runs` gained later (D51); added to an older file when missing. */
+export const ADDED_TIRION_RUN_COLUMNS: Readonly<Record<string, string>> = {
+  session_cost_usd_micros: "INTEGER",
+  cost_basis: "TEXT",
 };
 
 /** Columns `nights` gained later; added to an older file when missing. */

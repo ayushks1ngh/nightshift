@@ -55,7 +55,6 @@ export interface TirionAnswer<T> {
   answer: T;
   sessionId: string;
   exitClassification: string;
-  costUsdMicros: number;
   permissionDecisions: number;
   /** How many times Tirion was launched (more than 1 after a lost connection or a repair turn). */
   launches: number;
@@ -239,7 +238,6 @@ export async function runTirion<T>(options: TirionRunOptions): Promise<TirionAns
     answer: result.answer as T,
     sessionId: options.sessionId,
     exitClassification: result.exitClassification,
-    costUsdMicros: result.costUsdMicros,
     permissionDecisions: result.permissionDecisions,
     launches,
     ...(incomplete ? { incomplete: true as const } : {}),

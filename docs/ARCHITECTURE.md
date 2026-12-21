@@ -113,7 +113,7 @@ There is no `--allow-network`, so Tirion's shell keeps its default network (pack
 | Exit code `143` and other failures | The step throws, naming the session id and exit code; the bug stops with that reason |
 | Omega's default subagent limit | 2 minutes, which is too short: `timeoutMs` is `(--timeout + 60) * 1000` |
 | Environment | Only `HOME`, `PATH` and `LANG`; never `GITHUB_TOKEN` or `SONAR_TOKEN` |
-| Cost | Each launch's (a retry or repair turn included) session id, exit classification, estimated cost (`usage.session.estimated_usd_micros`) and permission count go to the ledger's `tirion_runs` table, so the report can sum cost per bug |
+| Cost | Each launch's (a retry or repair turn included) session id, exit classification, own estimated cost (`usage.turn.estimated_usd_micros`; without it, the session total less the session's previous total), the session's running total, the cost's basis and permission count go to the ledger's `tirion_runs` table, so the report can sum cost per bug (D51) |
 | Running the target's tests | Tirion uses a `./hs-test` wrapper in the worktree, the same one the Verifier uses, so both see the same environment |
 
 ## 7. Security: bug reports are untrusted input
@@ -164,7 +164,7 @@ Measures accuracy. It opens no PRs and touches no gate. Code: `src/backtest/`.
 2. **No peeking** (`workspace.ts`, D36): each bug is worked in `.omega/backtest/<night>/<bug>/work`, made with `git archive <base> | tar -x`, `git init` and one commit. It has no history, so the fix cannot be found in it. The venv is one per base (`ensureEnvAt`).
 3. **Pipeline** (`lane.ts`): triage → reproduce → verify → fix, with the same roles and checks as a live night. Locate, publish and the gate are skipped. Bugs run in batches of 3, in a ledger night with target `backtest:<fork>`.
 4. **Hidden scorer** (`scorer.ts`, D37): once the agent is done with a bug, a second history-free workspace at the base gets the maintainers' tests. They must fail at the base (else `invalid oracle`); with our fix's `src/` diff applied they all pass (`matches maintainers`), some fail (`differs`), or they cannot run (`cannot score`); with no accepted fix it is `no fix`. Our frozen test is also run on the maintainers' real `src/` change: `our test agrees with the real fix: yes/no`.
-5. **Scorecard** (`scorecard.ts`): `runs/backtest-<date>/scorecard.md` and `scorecard.json`, rewritten after every bug, every rate with its raw counts, and a note that the model may have seen some upstream fixes in training.
+5. **Scorecard** (`scorecard.ts`): `runs/backtest-<date>/scorecard.md` and `scorecard.json`, rewritten after every bug, every rate with its raw counts, and a note that the model may have seen some upstream fixes in training. `npm run scorecard -- --night <id>` rebuilds them from the ledger without running any bug again (`cli.ts`).
 
 Run it alone with `npm run night -- --target <fork> --backtest --limit 20`, or let a night with `--until`/`--hours` fill its spare time with it (D38): live queue first, then the gate lane, then backtest batches, no new work 20 minutes before the deadline, a heartbeat every 10 minutes, and the deadline kept in the ledger across restarts.
 
@@ -181,7 +181,7 @@ src/
   sonar/              gate polling, MCP readiness check
   target/             fork sync, worktrees, hs-test wrapper, bisect script
   report/             morning report builder; npm run report
-  backtest/           miner, history-free workspaces, hidden scorer, scorecard
+  backtest/           miner, history-free workspaces, hidden scorer, scorecard; npm run scorecard
   preflight.ts        npm run preflight
 test/                 unit tests; the pull-the-plug test
 runs/<night-id>/      night-shift.log, events.jsonl, morning-report.md (committed)
