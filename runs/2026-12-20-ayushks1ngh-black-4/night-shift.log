@@ -1,0 +1,38 @@
+2026-12-20T15:42:38.070Z [night] starting night 2026-12-20-ayushks1ngh-black-4 for ayushks1ngh/black at base 27ded0d7558a028361aa00c0417f0f6520816dd5
+2026-12-20T15:42:38.070Z [night] log file: runs/2026-12-20-ayushks1ngh-black-4/night-shift.log
+2026-12-20T15:42:38.073Z [night] queued 5 new bug(s)
+2026-12-20T15:42:38.093Z [black-5691] triage started
+2026-12-20T15:42:57.151Z [black-5691] tirion triage session hs-2026-12-20-ayushks1ngh-black-4-black-5691-triage: success, 0 permission decision(s), est. $0.1215
+2026-12-20T15:42:57.169Z [black-5691] triage done, now triaged
+2026-12-20T15:42:57.176Z [black-5691] reproduce started
+2026-12-20T15:43:39.334Z [black-5691] tirion reproduce session hs-2026-12-20-ayushks1ngh-black-4-black-5691: incomplete, 0 permission decision(s), est. $0.2148
+2026-12-20T15:43:39.341Z [black-5691] tirion session hs-2026-12-20-ayushks1ngh-black-4-black-5691 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-20T15:43:39.344Z [black-5691] reproduce done, now reproduced
+2026-12-20T15:43:39.348Z [black-5691] verify started
+2026-12-20T15:43:39.779Z [black-5691] reproduction accepted and frozen: tests/hindsight/test_black_5691.py sha256 1974beddf287, commit 4f64504cb9da
+2026-12-20T15:43:39.782Z [black-5691] verify done, now verified
+2026-12-20T15:43:39.786Z [black-5691] locate started
+2026-12-20T15:43:39.788Z [black-5691] stopped at locate: not built yet (task 04)
+2026-12-20T15:43:39.798Z [black-5691] workflow ended at stopped
+2026-12-20T15:43:39.803Z [black-5656] triage started
+2026-12-20T15:44:12.572Z [black-5656] tirion triage session hs-2026-12-20-ayushks1ngh-black-4-black-5656-triage: success, 0 permission decision(s), est. $0.1481
+2026-12-20T15:44:12.582Z [black-5656] stopped at triage: triage: not_bug: Black deliberately never splits inside lambda parameters (the BracketTracker lambda-argument depth handling, added in #133), and its docs say lines may go over the limit when they can't be split safely. The only split available is the call's brackets, so the long first line is expected.
+2026-12-20T15:44:12.589Z [black-5656] workflow ended at stopped
+2026-12-20T15:44:12.594Z [black-4411] triage started
+2026-12-20T15:44:31.731Z [black-4411] tirion triage session hs-2026-12-20-ayushks1ngh-black-4-black-4411-triage: success, 0 permission decision(s), est. $0.1173
+2026-12-20T15:44:31.740Z [black-4411] stopped at triage: triage: not_bug: Black's docs say a project pyproject.toml takes precedence over the user-level config even without a [tool.black] section, and --config is the documented way to use the global file. The report asks for different config-discovery behaviour, so it is a feature request, not a formatting or parsing defect.
+2026-12-20T15:44:31.747Z [black-4411] workflow ended at stopped
+2026-12-20T15:44:31.752Z [black-4208] triage started
+2026-12-20T15:44:48.187Z [black-4208] tirion triage session hs-2026-12-20-ayushks1ngh-black-4-black-4208-triage: success, 0 permission decision(s), est. $0.0866
+2026-12-20T15:44:48.195Z [black-4208] stopped at triage: triage: out_of_scope: This is a design proposal about the future of the `string_processing` preview feature (stop splitting strings and move its other changes into separate preview features), not a reproducible formatting defect.
+2026-12-20T15:44:48.202Z [black-4208] workflow ended at stopped
+2026-12-20T15:44:48.205Z [black-4196] triage started
+2026-12-20T15:45:03.974Z [black-4196] tirion triage session hs-2026-12-20-ayushks1ngh-black-4-black-4196-triage: success, 0 permission decision(s), est. $0.0895
+2026-12-20T15:45:03.984Z [black-4196] stopped at triage: triage: out_of_scope: The reporter wants the `string_processing` unstable feature to work without enabling `--preview`, as `experimental-string-processing` did before. That is a feature or design discussion about how `--preview` and `string_processing` are gated, not a formatting defect.
+2026-12-20T15:45:03.992Z [black-4196] workflow ended at stopped
+2026-12-20T15:45:03.994Z [night] work lane idle; 5 stopped; night finished
+2026-12-20T15:45:03.998Z [black-5691] outcome stopped: not built yet (task 04); tirion cost est. $0.3363
+2026-12-20T15:45:03.998Z [black-5656] outcome stopped: triage: not_bug: Black deliberately never splits inside lambda parameters (the BracketTracker lambda-argument depth handling, added in #133), and its docs say lines may go over the limit when they can't be split safely. The only split available is the call's brackets, so the long first line is expected.; tirion cost est. $0.1481
+2026-12-20T15:45:03.998Z [black-4411] outcome stopped: triage: not_bug: Black's docs say a project pyproject.toml takes precedence over the user-level config even without a [tool.black] section, and --config is the documented way to use the global file. The report asks for different config-discovery behaviour, so it is a feature request, not a formatting or parsing defect.; tirion cost est. $0.1173
+2026-12-20T15:45:03.998Z [black-4208] outcome stopped: triage: out_of_scope: This is a design proposal about the future of the `string_processing` preview feature (stop splitting strings and move its other changes into separate preview features), not a reproducible formatting defect.; tirion cost est. $0.0866
+2026-12-20T15:45:03.999Z [black-4196] outcome stopped: triage: out_of_scope: The reporter wants the `string_processing` unstable feature to work without enabling `--preview`, as `experimental-string-processing` did before. That is a feature or design discussion about how `--preview` and `string_processing` are gated, not a formatting defect.; tirion cost est. $0.0895

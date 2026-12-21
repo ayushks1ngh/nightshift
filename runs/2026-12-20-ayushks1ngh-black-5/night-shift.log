@@ -1,0 +1,90 @@
+2026-12-20T21:47:13.569Z [night] starting night 2026-12-20-ayushks1ngh-black-5 for ayushks1ngh/black at base 27ded0d7558a028361aa00c0417f0f6520816dd5
+2026-12-20T21:47:13.569Z [night] log file: runs/2026-12-20-ayushks1ngh-black-5/night-shift.log
+2026-12-20T21:47:13.573Z [night] queued 3 new bug(s)
+2026-12-20T21:47:13.599Z [black-5691] triage started
+2026-12-20T21:47:22.902Z [black-5691] tirion triage session hs-2026-12-20-ayushks1ngh-black-5-black-5691-triage: failure, 0 permission decision(s), est. $0.0000
+2026-12-20T21:47:22.902Z [black-5691] tirion session hs-2026-12-20-ayushks1ngh-black-5-black-5691-triage hit the model quota (quota exhausted; resets in 3h 42m (2026-12-21 07:00)); resets at 2026-12-21T01:30:00.000Z
+2026-12-20T21:47:22.929Z [black-5691] model quota exhausted; pausing until 2026-12-21 07:02 UTC+05:30
+2026-12-20T21:57:44.911Z [night] heartbeat: 3 queued; paused for the model quota until 2026-12-21 07:02 UTC+05:30
+2026-12-20T22:08:17.868Z [night] heartbeat: 3 queued; paused for the model quota until 2026-12-21 07:02 UTC+05:30
+2026-12-20T22:18:48.511Z [night] heartbeat: 3 queued; paused for the model quota until 2026-12-21 07:02 UTC+05:30
+2026-12-20T22:29:19.672Z [night] heartbeat: 3 queued; paused for the model quota until 2026-12-21 07:02 UTC+05:30
+2026-12-20T22:39:50.080Z [night] heartbeat: 3 queued; paused for the model quota until 2026-12-21 07:02 UTC+05:30
+2026-12-20T22:50:21.351Z [night] heartbeat: 3 queued; paused for the model quota until 2026-12-21 07:02 UTC+05:30
+2026-12-20T23:00:51.266Z [night] heartbeat: 3 queued; paused for the model quota until 2026-12-21 07:02 UTC+05:30
+2026-12-20T23:11:24.099Z [night] heartbeat: 3 queued; paused for the model quota until 2026-12-21 07:02 UTC+05:30
+2026-12-20T23:21:56.148Z [night] heartbeat: 3 queued; paused for the model quota until 2026-12-21 07:02 UTC+05:30
+2026-12-20T23:32:28.382Z [night] heartbeat: 3 queued; paused for the model quota until 2026-12-21 07:02 UTC+05:30
+2026-12-20T23:43:00.135Z [night] heartbeat: 3 queued; paused for the model quota until 2026-12-21 07:02 UTC+05:30
+2026-12-20T23:53:33.667Z [night] heartbeat: 3 queued; paused for the model quota until 2026-12-21 07:02 UTC+05:30
+2026-12-21T00:04:04.836Z [night] heartbeat: 3 queued; paused for the model quota until 2026-12-21 07:02 UTC+05:30
+2026-12-21T00:14:28.023Z [night] heartbeat: 3 queued; paused for the model quota until 2026-12-21 07:02 UTC+05:30
+2026-12-21T00:24:52.533Z [night] heartbeat: 3 queued; paused for the model quota until 2026-12-21 07:02 UTC+05:30
+2026-12-21T00:35:20.878Z [night] heartbeat: 3 queued; paused for the model quota until 2026-12-21 07:02 UTC+05:30
+2026-12-21T00:45:49.865Z [night] heartbeat: 3 queued; paused for the model quota until 2026-12-21 07:02 UTC+05:30
+2026-12-21T00:56:23.597Z [night] heartbeat: 3 queued; paused for the model quota until 2026-12-21 07:02 UTC+05:30
+2026-12-21T01:06:54.808Z [night] heartbeat: 3 queued; paused for the model quota until 2026-12-21 07:02 UTC+05:30
+2026-12-21T01:17:25.646Z [night] heartbeat: 3 queued; paused for the model quota until 2026-12-21 07:02 UTC+05:30
+2026-12-21T01:27:56.910Z [night] heartbeat: 3 queued; paused for the model quota until 2026-12-21 07:02 UTC+05:30
+2026-12-21T01:32:00.007Z [night] model quota pause over; resuming bug black-5691
+2026-12-21T01:32:00.009Z [black-5691] resuming after no finished steps
+2026-12-21T01:32:00.023Z [black-5691] triage started
+2026-12-21T01:32:25.325Z [black-5691] tirion triage session hs-2026-12-20-ayushks1ngh-black-5-black-5691-triage: success, 0 permission decision(s), est. $0.1599
+2026-12-21T01:32:25.352Z [black-5691] triage done, now triaged
+2026-12-21T01:32:25.359Z [black-5691] reproduce started
+2026-12-21T01:33:11.069Z [black-5691] tirion reproduce session hs-2026-12-20-ayushks1ngh-black-5-black-5691: incomplete, 0 permission decision(s), est. $0.2274
+2026-12-21T01:33:11.077Z [black-5691] tirion session hs-2026-12-20-ayushks1ngh-black-5-black-5691 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-21T01:33:11.079Z [black-5691] reproduce done, now reproduced
+2026-12-21T01:33:11.083Z [black-5691] verify started
+2026-12-21T01:33:11.521Z [black-5691] reproduction accepted and frozen: tests/hindsight/test_black_5691.py sha256 35723ebd9af5, commit 60fcb78c36d1
+2026-12-21T01:33:11.526Z [black-5691] verify done, now verified
+2026-12-21T01:33:11.529Z [black-5691] locate started
+2026-12-21T01:33:11.550Z [black-5691] locate: not a regression: no release tag to compare with
+2026-12-21T01:33:11.550Z [black-5691] locate skipped
+2026-12-21T01:33:11.555Z [black-5691] fix started
+2026-12-21T01:34:16.841Z [black-5691] tirion fix-1 session hs-2026-12-20-ayushks1ngh-black-5-black-5691: success, 0 permission decision(s), est. $0.5809
+2026-12-21T01:35:07.342Z [black-5691] fix accepted and committed: 4d59bb0536bf
+2026-12-21T01:35:07.344Z [black-5691] fix done, now fixed
+2026-12-21T01:35:07.349Z [black-5691] publish started
+2026-12-21T01:35:09.178Z [black-5691] pushed hindsight/2026-12-20-ayushks1ngh-black-5/black-5691 at 4d59bb0536bf (push-1)
+2026-12-21T01:35:11.768Z [black-5691] opened PR #1 on ayushks1ngh/black
+2026-12-21T01:35:11.771Z [black-5691] publish done, now pr_open
+2026-12-21T01:35:11.782Z [black-5691] workflow ended at pr_open
+2026-12-21T01:35:12.232Z [black-5656] triage started
+2026-12-21T01:35:56.724Z [black-5656] tirion triage session hs-2026-12-20-ayushks1ngh-black-5-black-5656-triage: success, 0 permission decision(s), est. $0.2039
+2026-12-21T01:35:56.734Z [black-5656] triage done, now triaged
+2026-12-21T01:35:56.738Z [black-5656] reproduce started
+2026-12-21T01:36:42.650Z [black-5656] tirion reproduce session hs-2026-12-20-ayushks1ngh-black-5-black-5656: incomplete, 0 permission decision(s), est. $0.2235
+2026-12-21T01:36:42.655Z [black-5656] tirion session hs-2026-12-20-ayushks1ngh-black-5-black-5656 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-21T01:36:42.657Z [black-5656] reproduce done, now reproduced
+2026-12-21T01:36:42.661Z [black-5656] verify started
+2026-12-21T01:36:42.976Z [black-5656] reproduction accepted and frozen: tests/hindsight/test_black_5656.py sha256 b8d5f799105a, commit 6fbe25b16e2a
+2026-12-21T01:36:42.982Z [black-5656] verify done, now verified
+2026-12-21T01:36:42.985Z [black-5656] locate started
+2026-12-21T01:36:43.007Z [black-5656] locate: not a regression: no release tag to compare with
+2026-12-21T01:36:43.007Z [black-5656] locate skipped
+2026-12-21T01:36:43.011Z [black-5656] fix started
+2026-12-21T01:38:27.086Z [night] heartbeat: 1 pr_open, 1 verified, 1 queued
+2026-12-21T01:41:44.876Z [black-5656] tirion fix-1 session hs-2026-12-20-ayushks1ngh-black-5-black-5656: success, 0 permission decision(s), est. $1.7865
+2026-12-21T01:42:36.579Z [black-5656] fix accepted and committed: 474c7a4c0b94
+2026-12-21T01:42:36.582Z [black-5656] fix done, now fixed
+2026-12-21T01:42:36.586Z [black-5656] publish started
+2026-12-21T01:42:38.549Z [black-5656] pushed hindsight/2026-12-20-ayushks1ngh-black-5/black-5656 at 474c7a4c0b94 (push-1)
+2026-12-21T01:42:40.690Z [black-5656] opened PR #2 on ayushks1ngh/black
+2026-12-21T01:42:40.693Z [black-5656] publish done, now pr_open
+2026-12-21T01:42:40.703Z [black-5656] workflow ended at pr_open
+2026-12-21T01:42:41.204Z [black-5691] gate: CI passed for 4d59bb0536bf; waiting for SonarQube
+2026-12-21T01:42:42.171Z [black-5691] gate: quality gate passed for PR 1
+2026-12-21T01:42:44.636Z [black-5691] gate: PR 1 is ready for review
+2026-12-21T01:42:45.109Z [black-4411] triage started
+2026-12-21T01:43:10.921Z [black-4411] tirion triage session hs-2026-12-20-ayushks1ngh-black-5-black-4411-triage: success, 0 permission decision(s), est. $0.1232
+2026-12-21T01:43:10.971Z [black-4411] stopped at triage: triage: not_bug: This is a feature request about config discovery, not a formatting defect: `find_pyproject_toml` in `src/black/files.py` deliberately uses the project's `pyproject.toml` whenever one exists and only falls back to the user-level config (`find_user_pyproject_toml`) when there is none. No formatting output is involved.
+2026-12-21T01:43:10.980Z [black-4411] workflow ended at stopped
+2026-12-21T01:45:21.411Z [black-5656] gate: CI passed for 474c7a4c0b94; waiting for SonarQube
+2026-12-21T01:45:22.442Z [black-5656] gate: quality gate passed for PR 2
+2026-12-21T01:45:24.201Z [black-5656] gate: PR 2 is ready for review
+2026-12-21T01:45:24.206Z [night] work lane idle; 2 ready_for_review, 1 stopped; night finished
+2026-12-21T01:45:24.210Z [night] morning report: runs/2026-12-20-ayushks1ngh-black-5/morning-report.md
+2026-12-21T01:45:24.218Z [black-5691] outcome ready_for_review; tirion cost est. $0.9681
+2026-12-21T01:45:24.219Z [black-5656] outcome ready_for_review; tirion cost est. $2.2139
+2026-12-21T01:45:24.219Z [black-4411] outcome stopped: triage: not_bug: This is a feature request about config discovery, not a formatting defect: `find_pyproject_toml` in `src/black/files.py` deliberately uses the project's `pyproject.toml` whenever one exists and only falls back to the user-level config (`find_user_pyproject_toml`) when there is none. No formatting output is involved.; tirion cost est. $0.1232

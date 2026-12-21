@@ -1,0 +1,83 @@
+2026-12-21T02:08:23.244Z [night] starting night 2026-12-21-ayushks1ngh-black for ayushks1ngh/black at base 27ded0d7558a028361aa00c0417f0f6520816dd5
+2026-12-21T02:08:23.245Z [night] log file: runs/2026-12-21-ayushks1ngh-black/night-shift.log
+2026-12-21T02:08:23.251Z [night] queued 8 new bug(s)
+2026-12-21T02:08:23.251Z [black-5691] not queued: fork PR #1 waiting for a person at ready_for_review from night 2026-12-20-ayushks1ngh-black-5
+2026-12-21T02:08:23.251Z [black-5656] not queued: fork PR #2 waiting for a person at ready_for_review from night 2026-12-20-ayushks1ngh-black-5
+2026-12-21T02:08:23.251Z [black-4411] not queued: triaged as not_bug in night 2026-12-20-ayushks1ngh-black-5 at 2026-12-21T01:43:10.959Z; the upstream issue has not changed since
+2026-12-21T02:08:23.251Z [black-4208] not queued: triaged as out_of_scope in night 2026-12-20-ayushks1ngh-black-4 at 2026-12-20T15:44:48.193Z; the upstream issue has not changed since
+2026-12-21T02:08:23.251Z [black-4196] not queued: triaged as out_of_scope in night 2026-12-20-ayushks1ngh-black-4 at 2026-12-20T15:45:03.982Z; the upstream issue has not changed since
+2026-12-21T02:08:23.253Z [night] carried over 5 bug(s) from earlier nights
+2026-12-21T02:08:23.276Z [black-4177] triage started
+2026-12-21T02:08:43.665Z [black-4177] tirion triage session hs-2026-12-21-ayushks1ngh-black-black-4177-triage: success, 0 permission decision(s), est. $0.1077
+2026-12-21T02:08:43.684Z [black-4177] stopped at triage: triage: not_bug: Black's line splitting in linegen cannot split a dotted module name in a `from ... import`, never introduces backslash continuations, and does not wrap docstring or comment text, so leaving these lines over the limit is designed behaviour. The report asks for a style or feature change and shows no crash, invalid output, instability or regression.
+2026-12-21T02:08:43.693Z [black-4177] workflow ended at stopped
+2026-12-21T02:08:43.701Z [black-4156] triage started
+2026-12-21T02:09:01.073Z [black-4156] tirion triage session hs-2026-12-21-ayushks1ngh-black-black-4156-triage: success, 0 permission decision(s), est. $0.1066
+2026-12-21T02:09:01.087Z [black-4156] stopped at triage: triage: out_of_scope: This is about using Black in GitHub Actions (CI). The action in action.yml runs `--check --diff` by default, which only reports files that would be reformatted and exits 1 on purpose, so this is expected behaviour, not a formatting or parsing defect.
+2026-12-21T02:09:01.096Z [black-4156] workflow ended at stopped
+2026-12-21T02:09:01.103Z [black-4001] triage started
+2026-12-21T02:09:40.045Z [black-4001] tirion triage session hs-2026-12-21-ayushks1ngh-black-black-4001-triage: success, 0 permission decision(s), est. $0.2357
+2026-12-21T02:09:40.059Z [black-4001] stopped at triage: triage: not_bug: The report is a style question and suggestion: should non-fluent attribute chains be left unwrapped like names and strings when they are too long either way? Black's current output is valid, keeps the AST, is stable and is intended. The `can_be_split` heuristic used by `_maybe_split_omitting_optional_parens` in linegen.py only skips the optional parentheses for bodies it can show cannot be split, so asking to treat attribute chains the same way is a style preference, not a defect.
+2026-12-21T02:09:40.066Z [black-4001] workflow ended at stopped
+2026-12-21T02:09:40.072Z [black-3955] triage started
+2026-12-21T02:10:00.169Z [black-3955] tirion triage session hs-2026-12-21-ayushks1ngh-black-black-3955-triage: success, 0 permission decision(s), est. $0.1183
+2026-12-21T02:10:00.181Z [black-3955] stopped at triage: triage: out_of_scope: This asks to bring back a behaviour in the unstable `string_processing` preview feature (wrapping implicitly concatenated strings in parentheses) that was reverted on purpose, and proposes new rules for when it applies. That is a design request about what a preview style should become, not a concrete defect in what the feature does now.
+2026-12-21T02:10:00.188Z [black-3955] workflow ended at stopped
+2026-12-21T02:10:00.194Z [black-3946] triage started
+2026-12-21T02:10:28.494Z [black-3946] tirion triage session hs-2026-12-21-ayushks1ngh-black-black-3946-triage: success, 0 permission decision(s), est. $0.1418
+2026-12-21T02:10:28.505Z [black-3946] stopped at triage: triage: not_bug: Black is splitting a line that is too long and moving the trailing comment after the closing bracket, as its normal comment handling does; the output is valid, keeps the AST and is stable. `# pyright:` is not one of the pragma prefixes Black treats specially (`contains_pragma_comment` in comments.py knows only `# type:`, `# noqa` and `# pylint:`), so this is a feature request for new style behaviour.
+2026-12-21T02:10:28.512Z [black-3946] workflow ended at stopped
+2026-12-21T02:10:28.519Z [black-3802] triage started
+2026-12-21T02:11:04.236Z [black-3802] tirion triage session hs-2026-12-21-ayushks1ngh-black-black-3802-triage: success, 0 permission decision(s), est. $0.1989
+2026-12-21T02:11:04.252Z [black-3802] triage done, now triaged
+2026-12-21T02:11:04.258Z [black-3802] reproduce started
+2026-12-21T02:11:49.560Z [black-3802] tirion reproduce session hs-2026-12-21-ayushks1ngh-black-black-3802: incomplete, 0 permission decision(s), est. $0.2263
+2026-12-21T02:11:49.570Z [black-3802] tirion session hs-2026-12-21-ayushks1ngh-black-black-3802 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-21T02:11:49.572Z [black-3802] reproduce done, now reproduced
+2026-12-21T02:11:49.575Z [black-3802] verify started
+2026-12-21T02:11:49.877Z [black-3802] reproduction accepted and frozen: tests/hindsight/test_black_3802.py sha256 3e1901f0a8fb, commit f824c2714abc
+2026-12-21T02:11:49.882Z [black-3802] verify done, now verified
+2026-12-21T02:11:49.885Z [black-3802] locate started
+2026-12-21T02:11:50.474Z [black-3802] locate: at release 26.12.0 the frozen test fails with the symptom
+2026-12-21T02:11:50.843Z [black-3802] locate: at release 26.10.1 the frozen test cannot run (skip)
+2026-12-21T02:11:51.203Z [black-3802] locate: at release 26.10.0 the frozen test cannot run (skip)
+2026-12-21T02:11:51.566Z [black-3802] locate: at release 26.5.1 the frozen test cannot run (skip)
+2026-12-21T02:11:51.918Z [black-3802] locate: at release 26.5.0 the frozen test cannot run (skip)
+2026-12-21T02:11:52.270Z [black-3802] locate: at release 26.3.1 the frozen test cannot run (skip)
+2026-12-21T02:11:52.290Z [black-3802] locate: not a regression: fails at 26.3.1
+2026-12-21T02:11:52.290Z [black-3802] locate skipped
+2026-12-21T02:11:52.294Z [black-3802] fix started
+2026-12-21T02:12:38.948Z [black-3802] tirion fix-1 session hs-2026-12-21-ayushks1ngh-black-black-3802: success, 0 permission decision(s), est. $0.5124
+2026-12-21T02:12:58.023Z [night] resuming night 2026-12-21-ayushks1ngh-black for ayushks1ngh/black at base 27ded0d7558a028361aa00c0417f0f6520816dd5
+2026-12-21T02:12:58.023Z [night] log file: runs/2026-12-21-ayushks1ngh-black/night-shift.log
+2026-12-21T02:12:58.031Z [night] queued 0 new bug(s)
+2026-12-21T02:12:58.033Z [black-3802] resuming after triage, reproduce, verify, locate
+2026-12-21T02:12:58.050Z [black-3802] fix started
+2026-12-21T02:13:38.169Z [black-3802] fix accepted and committed: ea045453c0e3
+2026-12-21T02:13:38.172Z [black-3802] fix done, now fixed
+2026-12-21T02:13:38.177Z [black-3802] publish started
+2026-12-21T02:13:40.016Z [black-3802] pushed hindsight/2026-12-21-ayushks1ngh-black/black-3802 at ea045453c0e3 (push-1)
+2026-12-21T02:13:42.303Z [black-3802] opened PR #3 on ayushks1ngh/black
+2026-12-21T02:13:42.306Z [black-3802] publish done, now pr_open
+2026-12-21T02:13:42.315Z [black-3802] workflow ended at pr_open
+2026-12-21T02:13:42.951Z [black-3694] triage started
+2026-12-21T02:14:06.934Z [black-3694] tirion triage session hs-2026-12-21-ayushks1ngh-black-black-3694-triage: success, 0 permission decision(s), est. $0.1265
+2026-12-21T02:14:06.949Z [black-3694] stopped at triage: triage: out_of_scope: The report is about file discovery: whether .gitignore patterns with a trailing slash exclude directories (gen_python_files / _path_is_ignored in src/black/files.py). That is a file-system matter, not a formatting or parsing defect that format_str can show. The code at this commit also already adds a trailing '/' to directory paths before matching.
+2026-12-21T02:14:06.957Z [black-3694] workflow ended at stopped
+2026-12-21T02:14:07.650Z [black-3666] triage started
+2026-12-21T02:14:29.474Z [black-3666] tirion triage session hs-2026-12-21-ayushks1ngh-black-black-3666-triage: success, 0 permission decision(s), est. $0.1236
+2026-12-21T02:14:29.486Z [black-3666] stopped at triage: triage: out_of_scope: The report is about the blackd HTTP server hanging under concurrent requests on Windows 10 / Python 3.11, which depends on the OS and server concurrency (blackd's executor/event loop), not on formatting or parsing. It gives no input code, and a black.format_str unit test cannot show it.
+2026-12-21T02:14:29.493Z [black-3666] workflow ended at stopped
+2026-12-21T02:16:08.040Z [black-3802] gate: CI passed for ea045453c0e3; waiting for SonarQube
+2026-12-21T02:16:09.710Z [black-3802] gate: quality gate passed for PR 3
+2026-12-21T02:16:11.112Z [black-3802] gate: PR 3 is ready for review
+2026-12-21T02:16:11.115Z [night] work lane idle; 7 stopped, 1 ready_for_review; night finished
+2026-12-21T02:16:11.120Z [night] morning report: runs/2026-12-21-ayushks1ngh-black/morning-report.md
+2026-12-21T02:16:11.126Z [black-4177] outcome stopped: triage: not_bug: Black's line splitting in linegen cannot split a dotted module name in a `from ... import`, never introduces backslash continuations, and does not wrap docstring or comment text, so leaving these lines over the limit is designed behaviour. The report asks for a style or feature change and shows no crash, invalid output, instability or regression.; tirion cost est. $0.1077
+2026-12-21T02:16:11.126Z [black-4156] outcome stopped: triage: out_of_scope: This is about using Black in GitHub Actions (CI). The action in action.yml runs `--check --diff` by default, which only reports files that would be reformatted and exits 1 on purpose, so this is expected behaviour, not a formatting or parsing defect.; tirion cost est. $0.1066
+2026-12-21T02:16:11.126Z [black-4001] outcome stopped: triage: not_bug: The report is a style question and suggestion: should non-fluent attribute chains be left unwrapped like names and strings when they are too long either way? Black's current output is valid, keeps the AST, is stable and is intended. The `can_be_split` heuristic used by `_maybe_split_omitting_optional_parens` in linegen.py only skips the optional parentheses for bodies it can show cannot be split, so asking to treat attribute chains the same way is a style preference, not a defect.; tirion cost est. $0.2357
+2026-12-21T02:16:11.127Z [black-3955] outcome stopped: triage: out_of_scope: This asks to bring back a behaviour in the unstable `string_processing` preview feature (wrapping implicitly concatenated strings in parentheses) that was reverted on purpose, and proposes new rules for when it applies. That is a design request about what a preview style should become, not a concrete defect in what the feature does now.; tirion cost est. $0.1183
+2026-12-21T02:16:11.127Z [black-3946] outcome stopped: triage: not_bug: Black is splitting a line that is too long and moving the trailing comment after the closing bracket, as its normal comment handling does; the output is valid, keeps the AST and is stable. `# pyright:` is not one of the pragma prefixes Black treats specially (`contains_pragma_comment` in comments.py knows only `# type:`, `# noqa` and `# pylint:`), so this is a feature request for new style behaviour.; tirion cost est. $0.1418
+2026-12-21T02:16:11.127Z [black-3802] outcome ready_for_review; tirion cost est. $0.9376
+2026-12-21T02:16:11.127Z [black-3694] outcome stopped: triage: out_of_scope: The report is about file discovery: whether .gitignore patterns with a trailing slash exclude directories (gen_python_files / _path_is_ignored in src/black/files.py). That is a file-system matter, not a formatting or parsing defect that format_str can show. The code at this commit also already adds a trailing '/' to directory paths before matching.; tirion cost est. $0.1265
+2026-12-21T02:16:11.127Z [black-3666] outcome stopped: triage: out_of_scope: The report is about the blackd HTTP server hanging under concurrent requests on Windows 10 / Python 3.11, which depends on the OS and server concurrency (blackd's executor/event loop), not on formatting or parsing. It gives no input code, and a black.format_str unit test cannot show it.; tirion cost est. $0.1236

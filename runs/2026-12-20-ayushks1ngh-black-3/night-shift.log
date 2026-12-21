@@ -1,0 +1,23 @@
+2026-12-20T15:32:28.653Z [night] starting night 2026-12-20-ayushks1ngh-black-3 for ayushks1ngh/black at base 27ded0d7558a028361aa00c0417f0f6520816dd5
+2026-12-20T15:32:28.653Z [night] log file: runs/2026-12-20-ayushks1ngh-black-3/night-shift.log
+2026-12-20T15:32:28.656Z [night] queued 3 new bug(s)
+2026-12-20T15:32:28.677Z [black-5691] triage started
+2026-12-20T15:32:45.930Z [black-5691] tirion triage session hs-2026-12-20-ayushks1ngh-black-3-black-5691-triage: success, 0 permission decision(s), est. $0.1144
+2026-12-20T15:32:45.943Z [black-5691] triage done, now triaged
+2026-12-20T15:32:45.947Z [black-5691] reproduce started
+2026-12-20T15:33:19.455Z [black-5691] tirion reproduce session hs-2026-12-20-ayushks1ngh-black-3-black-5691: incomplete, 0 permission decision(s), est. $0.1925
+2026-12-20T15:33:19.472Z [black-5691] stopping: error: workflow failed: tirion session hs-2026-12-20-ayushks1ngh-black-3-black-5691 exited 1 (incomplete): tirion: session sess_40f894547940f8ae
+warning: stopped early because the model did not produce a usable result after retrying. Completion recovery stopped: the check still fails after one request, with no file changed since. The check `./hs-test tests/hindsight/test_black_5691.py 2>&1 | tail -25` still fails, continue it in the session with `tirion --resume sess_40f894547940f8ae`
+2026-12-20T15:33:19.480Z [black-5656] triage started
+2026-12-20T15:33:52.898Z [black-5656] tirion triage session hs-2026-12-20-ayushks1ngh-black-3-black-5656-triage: success, 0 permission decision(s), est. $0.1593
+2026-12-20T15:33:52.907Z [black-5656] stopped at triage: triage: not_bug: Black deliberately never splits a lambda's parameter list (BracketTracker raises the depth between `lambda` and `:`), so it can only break at the call in the body, and an over-long line is accepted when no valid split exists. Wanting long lambdas reformatted is a feature or style request, not a formatting defect.
+2026-12-20T15:33:52.916Z [black-5656] workflow ended at stopped
+2026-12-20T15:33:52.919Z [black-4411] triage started
+2026-12-20T15:34:14.165Z [black-4411] tirion triage session hs-2026-12-20-ayushks1ngh-black-3-black-4411-triage: success, 0 permission decision(s), est. $0.1249
+2026-12-20T15:34:14.174Z [black-4411] stopped at triage: triage: not_bug: Black's docs state that a project-root pyproject.toml takes precedence over the user-level config even if it has no [tool.black] section, and that --config selects the global file explicitly. The code in find_pyproject_toml matches this, so the report asks for a change in documented config-discovery behavior, not a formatting defect.
+2026-12-20T15:34:14.183Z [black-4411] workflow ended at stopped
+2026-12-20T15:34:14.185Z [night] work lane idle; 3 stopped; night finished
+2026-12-20T15:34:14.189Z [black-5691] outcome stopped: error: workflow failed: tirion session hs-2026-12-20-ayushks1ngh-black-3-black-5691 exited 1 (incomplete): tirion: session sess_40f894547940f8ae
+warning: stopped early because the model did not produce a usable result after retrying. Completion recovery stopped: the check still fails after one request, with no file changed since. The check `./hs-test tests/hindsight/test_black_5691.py 2>&1 | tail -25` still fails, continue it in the session with `tirion --resume sess_40f894547940f8ae`; tirion cost est. $0.3068
+2026-12-20T15:34:14.189Z [black-5656] outcome stopped: triage: not_bug: Black deliberately never splits a lambda's parameter list (BracketTracker raises the depth between `lambda` and `:`), so it can only break at the call in the body, and an over-long line is accepted when no valid split exists. Wanting long lambdas reformatted is a feature or style request, not a formatting defect.; tirion cost est. $0.1593
+2026-12-20T15:34:14.189Z [black-4411] outcome stopped: triage: not_bug: Black's docs state that a project-root pyproject.toml takes precedence over the user-level config even if it has no [tool.black] section, and that --config selects the global file explicitly. The code in find_pyproject_toml matches this, so the report asks for a change in documented config-discovery behavior, not a formatting defect.; tirion cost est. $0.1249

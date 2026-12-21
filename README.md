@@ -91,17 +91,19 @@ The night writes `runs/<night-id>/night-shift.log` as it goes, with a heartbeat 
 
 ## Evidence
 
-Links are added after the official run. Nothing here is a result until it is linked.
+Full write-up, with every number traced to its source: [docs/EVALUATION.md](docs/EVALUATION.md).
 
 - **Night logs** in [`runs/`](runs/): one timestamped `night-shift.log` per night, never edited by hand.
+  - Live night with the pull-the-plug test: [`runs/2026-12-21-ayushks1ngh-black/`](runs/2026-12-21-ayushks1ngh-black/night-shift.log).
+  - Live night with a model-quota pause and resume: [`runs/2026-12-20-ayushks1ngh-black-5/`](runs/2026-12-20-ayushks1ngh-black-5/night-shift.log).
   - TODO: link the official run's log (at least 6 unattended hours).
-- **Morning reports**: `runs/<night-id>/morning-report.md`.
-  - TODO: link at least one real morning report.
-- **Backtest scorecard**: `runs/backtest-<date>/scorecard.md`.
-  - TODO: link the scorecard of the real backtest run.
-- **Pull-the-plug test**: [`test/pull-the-plug.test.ts`](test/pull-the-plug.test.ts) kills the crew with SIGKILL during a step and during "open PR", restarts it, and checks there is no duplicate PR and no repeated finished step.
+- **Morning reports:** [night 5](runs/2026-12-20-ayushks1ngh-black-5/morning-report.md) and [21 Dec](runs/2026-12-21-ayushks1ngh-black/morning-report.md).
+- **Fork PRs waiting for review**, each with a failing test, a fix and a passed SonarQube gate: [#1](https://github.com/ayushks1ngh/black/pull/1), [#2](https://github.com/ayushks1ngh/black/pull/2), [#3](https://github.com/ayushks1ngh/black/pull/3).
+- **Backtest scorecard:** [`runs/backtest-2026-12-20/scorecard.md`](runs/backtest-2026-12-20/scorecard.md). 10 past bugs; 4 of 7 fixes pass the maintainers' own hidden tests.
+- **Pull-the-plug test:** [`test/pull-the-plug.test.ts`](test/pull-the-plug.test.ts) in CI, and a real `kill -9` during a live night (see EVALUATION.md, section 5).
   - TODO: link the demo clip.
-- **A SonarQube gate failing and Tirion fixing it**: [PR #3 of this repo](https://github.com/ayushks1ngh/nightshift/pull/3), where the reliability rating went from D to A.
+- **A SonarQube gate failing and Tirion fixing it:** [PR #3 of this repo](https://github.com/ayushks1ngh/nightshift/pull/3), where the reliability rating went from D to A.
+- **Demo script:** [docs/DEMO.md](docs/DEMO.md).
 - TODO: link the demo video.
 
 ## Safety
