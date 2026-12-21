@@ -378,6 +378,14 @@ Format: **Decision**, then why, then what we gave up.
 
 **Gave up:** Telling a regression apart by code (by running the frozen test at the previous release): the Locator already does that for the culprit, but only after the test is frozen, and a regression's test must be written without preview from the start; letting a regression's fix change any other stable output.
 
+## D47. The clone fetches upstream's release tags, read-only (21 Dec 2026)
+
+**Decision:** Every time `ensureClone` sets up or refreshes the target clone, after the branch fetches, it fetches upstream's tags into the local clone only: `git -c credential.helper= -c http.extraHeader= fetch --quiet --no-recurse-submodules --no-tags https://github.com/<upstream>.git +refs/tags/*:refs/tags/*`, an explicit refspec so it takes exactly upstream's tags (`+` follows a tag that moved). It is a public read with no credentials: the environment has no secrets and no `GIT_*` variables (`gitEnv`), `GIT_CONFIG_GLOBAL=/dev/null` and `GIT_CONFIG_NOSYSTEM=1` drop every credential helper, stored header and URL rewrite, and `GIT_TERMINAL_PROMPT=0` stops a prompt. It runs through `withRetry` (D42); when it still fails, the night logs `git: could not fetch release tags from <upstream>, going on without them: ...` and goes on, and the Locator says "no release tag" as before. Tags never go to the fork: nothing pushes them, and the publisher's push now passes `--no-follow-tags`, because the fix branches contain upstream's history, so a `push.followTags` setting on the machine would otherwise send every annotated release tag along. Backtest workspaces get no tags: they are history-free on purpose (D36) and the backtest lane skips the Locator ("the workspace has no history to bisect"), so a tag would have nothing to point at there.
+
+**Why:** The first real night logged `locate: not a regression: no release tag to compare with` for every bug. The fork was created from the default branch only, which drops tags, so the crew could never name the commit that caused a bug, one of its three promised outputs. Upstream has every release tag.
+
+**Gave up:** Pushing the tags to the fork once (a write the crew does not need, and a fork's tags are ours to keep clean); fetching tags with the `upstream` remote's default refspec (`--tags` on a named remote would also follow its config, which a machine can change); ending the night when the tags cannot be fetched (the other two outputs do not need them).
+
 ---
 
 ## Open decisions

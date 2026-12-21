@@ -141,7 +141,7 @@ export const SETUP_WAIT_MS = 5 * 60_000;
 
 /** Clone and fetch, the base, the environment, the baseline, and (new nights only) upstream's open bugs. */
 async function setUpNight(args: NightArgs, config: TargetConfig, token: string, say: (message: string) => void) {
-  const clone = await ensureClone(config);
+  const clone = await ensureClone(config, undefined, { log: say });
   const existing = withLedger((ledger) => currentNight(ledger, config.key));
   const base = existing?.baseSha ?? (await baseCommit(clone));
   say(`${existing === undefined ? "new night at" : "resuming the night at"} base ${base}`);
@@ -168,7 +168,7 @@ async function setUpNight(args: NightArgs, config: TargetConfig, token: string, 
 export async function runRealBacktest(args: NightArgs, config: TargetConfig, logOptions: RunLogOptions): Promise<void> {
   const say = (message: string) => log(message, logOptions);
   const token = process.env.GITHUB_TOKEN?.trim() || undefined;
-  const clone = await ensureClone(config);
+  const clone = await ensureClone(config, undefined, { log: say });
   const mine = (limit: number) => mineBacktestBugs(config, { limit, token, log: say });
   const result = await runBacktest({ deps: realBacktestDeps({ config, clone, mine }), limit: args.limit, log: logOptions });
   say(`scorecard: ${result.scorecard}${result.finished ? "" : " (some bugs are not scored yet; run again to go on)"}`);

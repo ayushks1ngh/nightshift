@@ -78,6 +78,7 @@ All crew code is written with Tirion. If you use another AI tool, add it to the 
 - [x] Pause the night when the model quota runs out, and resume the same step after the reset (D40). (Tirion)
 - [x] A night that survives the network: retries for every outside call, no outside error ends the night, a preview check at verify time, triage keeps preview-feature defects (D42–D45). (Tirion)
 - [x] Stable-style regressions: a `regression` triage area, fixed in the stable style by restoring the earlier output, with the rest of the stable suite unchanged (D46). (Tirion)
+- [x] The Locator gets release tags: the clone fetches upstream's tags read-only and without credentials, never pushes them, and goes on without them if the fetch fails (D47). (Tirion)
 - [x] README rewritten for the judges; evidence links still to add after the official run. (Tirion)
 - [ ] Record the pull-the-plug clip for the demo.
 - [ ] Polish the morning report; decide on Slack or Discord delivery.

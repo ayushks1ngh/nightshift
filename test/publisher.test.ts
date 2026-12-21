@@ -43,7 +43,7 @@ describe("pushBranch", () => {
     expect(await push(2)).toBe("abc123");
     const pushes = calls.filter((c) => c.includes("push"));
     expect(pushes).toHaveLength(2);
-    expect(pushes[0]).toEqual(["git", "-c", authHeaderConfig(TOKEN), "push", "--quiet", "--force-with-lease", "origin", `${BRANCH}:refs/heads/${BRANCH}`]);
+    expect(pushes[0]).toEqual(["git", "-c", authHeaderConfig(TOKEN), "push", "--quiet", "--force-with-lease", "--no-follow-tags", "origin", `${BRANCH}:refs/heads/${BRANCH}`]);
     expect(authHeaderConfig(TOKEN)).toBe(`http.extraheader=AUTHORIZATION: basic ${Buffer.from(`x-access-token:${TOKEN}`).toString("base64")}`);
     expect(pushes[0]?.some((arg) => arg.includes("https://"))).toBe(false);
   });

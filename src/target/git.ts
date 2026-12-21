@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { assertNoUpstreamMention } from "../github/mentions.js";
+import { log as stdoutLog } from "../log.js";
 import { withRetry, type RetryOptions } from "../net/retry.js";
 import { byCodeUnit } from "../order.js";
 import { repoName, type TargetConfig } from "./config.js";
@@ -25,6 +26,8 @@ export interface CloneOptions {
   url?: (ownerRepo: string) => string;
   /** How a transient clone or fetch failure is retried; injected in tests. */
   retry?: RetryOptions;
+  /** Where a failed tag fetch is reported; stdout by default. */
+  log?: (message: string) => void;
 }
 
 const githubUrl = (ownerRepo: string) => `https://github.com/${ownerRepo}.git`;
@@ -44,9 +47,9 @@ export function git(run: Exec, cwd: string, args: readonly string[], timeoutMs =
 }
 
 /**
- * Clones the fork into `<root>/<repo>` (once), makes sure `upstream` is set, and fetches both.
- * Safe to run again at any point: a clone cut short is thrown away and redone. The clone and each
- * fetch are tried again after a network failure (`withRetry`).
+ * Clones the fork into `<root>/<repo>` (once), makes sure `upstream` is set, fetches both, and then
+ * upstream's tags (`fetchUpstreamTags`). Safe to run again at any point: a clone cut short is thrown
+ * away and redone. The clone and each fetch are tried again after a network failure (`withRetry`).
  */
 export async function ensureClone(config: TargetConfig, root = DEFAULT_TARGETS_ROOT, options: CloneOptions = {}): Promise<Clone> {
   const run = options.exec ?? realExec;
@@ -76,7 +79,40 @@ export async function ensureClone(config: TargetConfig, root = DEFAULT_TARGETS_R
     withRetry(`git: fetching ${repo}`, () => git(run, dir, ["fetch", "--quiet", "--prune", ...args], FETCH_MS), options.retry);
   await fetchFrom(config.fork, [url(config.fork), "+refs/heads/*:refs/remotes/origin/*"]);
   await fetchFrom(config.upstream, ["--no-tags", url(config.upstream), "+refs/heads/*:refs/remotes/upstream/*"]);
-  return { dir, config };
+  const clone = { dir, config };
+  await fetchUpstreamTags(clone, { ...options, exec: run, url });
+  return clone;
+}
+
+/** `-c` settings that keep any credential out of a public read: no credential helper, no extra header. */
+const NO_CREDENTIALS = ["-c", "credential.helper=", "-c", "http.extraHeader="];
+
+/**
+ * Fetches upstream's tags into the clone, so the Locator has releases to compare with: a fork made
+ * from the default branch only has none (D47). A public, read-only fetch with no credentials: no
+ * secret in the environment, no global or system git config (so no credential helper, stored header
+ * or URL rewrite), and no prompt. Tags are only ever fetched here, never pushed. A failure, after the
+ * retries, is logged and the night goes on: the Locator then finds no release tag, as before.
+ * Returns whether the tags were fetched.
+ */
+export async function fetchUpstreamTags(clone: Clone, options: CloneOptions = {}): Promise<boolean> {
+  const run = options.exec ?? realExec;
+  const url = (options.url ?? githubUrl)(clone.config.upstream);
+  const env = { ...gitEnv(), GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0" };
+  // Explicit refspec with --no-tags: exactly upstream's tags, nothing else; `+` follows a moved tag.
+  const args = [...NO_CREDENTIALS, "fetch", "--quiet", "--no-recurse-submodules", "--no-tags", url, "+refs/tags/*:refs/tags/*"];
+  try {
+    await withRetry(
+      `git: fetching tags from ${clone.config.upstream}`,
+      () => execOk(run, "git", args, { cwd: clone.dir, timeoutMs: FETCH_MS, env }),
+      options.retry,
+    );
+    return true;
+  } catch (error) {
+    const say = options.log ?? ((message: string) => stdoutLog(message));
+    say(`git: could not fetch release tags from ${clone.config.upstream}, going on without them: ${(error as Error).message}`);
+    return false;
+  }
 }
 
 /** The fork's `origin/<default branch>` commit: the base of a new night. */

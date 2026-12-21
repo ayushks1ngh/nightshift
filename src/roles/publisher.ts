@@ -51,6 +51,8 @@ export async function pushBranch(input: PushInput): Promise<string> {
         "push",
         "--quiet",
         "--force-with-lease",
+        // Upstream's tags live in the clone (D47); a `push.followTags` setting must never send them.
+        "--no-follow-tags",
         input.remote ?? "origin",
         `${input.branch}:refs/heads/${input.branch}`,
       ];
