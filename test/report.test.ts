@@ -175,12 +175,12 @@ describe("buildMorningReport", () => {
     // A failure that holds three backticks gets a longer fence.
     expect(cases).toContain("````text\nline 1 ``` not a fence");
     const fixed = cases.slice(cases.indexOf("### black-fixed"), cases.indexOf("### black-located"));
-    expect(fixed).toContain("- Culprit: not a regression (not a regression: fails at 22.1.0)");
+    expect(fixed).toContain("- Culprit: not a regression: fails at 22.1.0\n");
     expect(fixed).toContain("- Failure output:\n");
     expect(fixed).toContain("  - No PR was opened.");
     const triaged = cases.slice(cases.indexOf("### black-triaged"), cases.indexOf("### black-verifystop"));
     expect(triaged).toContain("- Frozen test: none");
-    expect(triaged).toContain("- Culprit: not a regression (the Locator did not run)");
+    expect(triaged).toContain("- Culprit: not found (the Locator did not run)");
     expect(triaged).toContain("- Fix: none");
     expect(cases).toContain("- Final state: **stopped**: verify: reproduction rejected after 2 retries: passes");
     expect(cases).toMatch(/black-gatefail[\s\S]*Round 1: gate failed: CI failed: job tests ended failure/);

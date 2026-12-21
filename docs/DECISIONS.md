@@ -403,6 +403,22 @@ The screen runs before `--limit`, so the limit counts new work. Each bug an earl
 
 **Gave up:** Keeping one night open forever (the report, the base commit and the deadline are per night); skipping every bug an earlier night saw (an issue that gains information, or a bug that hit an outside failure, deserves another try); asking GitHub for every bug's PR by branch (the ledger already has the PR number); one retry ever for a stopped bug (the crew's checks improve between nights, and the task says to go by the newest outcome).
 
+## D49. The Locator runs old commits' tests under the night's pytest, with pytest's deprecations ignored, and says when it could not tell (21 Dec 2026)
+
+**Decision:** Every commit the Locator tries (the release tags and each `git bisect run` step) runs the frozen test with `-W ignore::pytest.PytestDeprecationWarning` (`LOCATE_PYTEST_ARGS`), passed through a new optional `pytestArgs` of `runTests`. A skip now carries its reason: the run's `reason` and the telling line of its output (`outputGist`: the last line naming an error, exception or warning), a failed `import black`, a test missing from the report, or a different failure. The log reads `locate: at release <tag> the frozen test cannot run (skip): <reason>`, and the bisect step prints it too. When no tag passes, the result is `not a regression: fails at <tag>` only when the test failed with the symptom at the oldest tag tried; when the oldest tags were skips it is `could not tell: the test could not run at <tags> (<reasons>); it fails with the symptom at <tag>` (`noPassingRelease`). A tag that fails with the symptom is bad, and the search goes on further back, up to `MAX_TAGS`, as before. The PR and the morning report say `not a regression: ...` only for that reason, and `not found (<reason>)` for any other missing culprit (`noCulprit`), where they used to say "not a regression" for every one.
+
+**Why:** On the first night with release tags, black-3802 logged a skip at every release older than 26.12.0 and then "not a regression: fails at 26.3.1", which was false: the test never ran there. Root cause, reproduced on the real clone: the night's environment is built once, for the base, and its open `pytest>=7` resolved to pytest 9.2.0. Releases up to 26.10.1 have a `tests/optional.py` that reads `config.inicfg`, which pytest 9 deprecates with `PytestRemovedIn10Warning`, and black's `filterwarnings = ["error"]` turns that into an INTERNALERROR in `pytest_configure`: pytest exits 3 and writes no JUnit report, so `runTests` said `cannot_run` and `testCommit` returned 125 (skip). Upstream moved off `config.inicfg` after 26.10.1, so only the newest release ran. With the flag, 26.10.1 back to 26.3.1 fail with the same AssertionError as 26.12.0, and the Locator now says, truthfully, "not a regression: fails at 26.3.1". The fallback text "cannot run (skip)" was the skip's ordinary wording, since `RESULT_WORDS` had no entry for 125; it has one now.
+
+**Gave up:** An environment per tag with the tag's own dependencies (minutes of installs per tag, and per bisect step); pinning an older pytest in the night's environment (the base's own tests are meant to run under the base's resolved dependencies); ignoring every `DeprecationWarning` (it would hide black's own warnings from the frozen test); calling a run of skips "not a regression".
+
+## D50. Triage keeps black's own file discovery and configuration logic in scope (21 Dec 2026)
+
+**Decision:** The triage prompt calls a defect in black's own logic for discovering files, applying include, exclude, `extend-exclude`, `force-exclude` and `.gitignore` rules, or reading its configuration a `bug` when a test with temporary files and directories can show it, and names `gen_python_files` and `_path_is_ignored` in `src/black/files.py` as examples. `out_of_scope` is now for problems that depend on a particular operating system, editor or editor plugin, CI service, way of installing or packaging black, or concurrency, plus preview design discussions (D45). "File systems" as a blanket category is gone.
+
+**Why:** On the same night triage put upstream issue 3694 (`.gitignore` patterns with a trailing slash don't exclude directories) out of scope as "file discovery". That is black's own code, and a test with a temporary directory reproduces it.
+
+**Gave up:** Listing each in-scope function (the prompt names examples, and triage may read black's source).
+
 ---
 
 ## Open decisions

@@ -4,6 +4,7 @@ import { withRetry, type RetryOptions } from "../net/retry.js";
 import { runEffectOnce, type Journal } from "../omega/effects.js";
 import { exec as realExec, tail, type Exec } from "../target/exec.js";
 import { git } from "../target/git.js";
+import { noCulprit } from "./locator.js";
 
 /** How long a push or "open PR" claim blocks a rerun; the existing-PR lookup prevents duplicates. */
 export const EFFECT_LEASE_MS = 3 * 60_000;
@@ -121,7 +122,7 @@ export interface PrText {
   testPath: string;
   testId: string;
   culprit?: { sha: string; subject: string };
-  /** Why there is no culprit, such as "not a regression: fails at 22.1.0". */
+  /** Why there is no culprit, such as "not a regression: fails at 22.1.0" or "could not tell: ...". */
   locateReason?: string;
   fixSummary: string;
 }
@@ -134,7 +135,7 @@ export function prText(text: PrText): { title: string; body: string } {
   const title = `Hindsight: ${scrubUpstreamMentions(text.bugTitle)}`;
   const culprit =
     text.culprit === undefined
-      ? `not a regression${text.locateReason === undefined ? "" : ` (${scrubUpstreamMentions(text.locateReason)})`}`
+      ? noCulprit(text.locateReason === undefined ? undefined : scrubUpstreamMentions(text.locateReason))
       : `${code(text.culprit.sha.slice(0, 12))} ${code(text.culprit.subject)}`;
   const body = [
     `Prepared overnight by Hindsight for upstream issue ${upstreamIssueNumber(text.bugId)} (plain text, no link: we never write to the upstream project).`,
