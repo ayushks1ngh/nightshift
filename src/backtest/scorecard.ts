@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { bugCostMicros, getNight, getNote, listBugs, listEvents, nightIdFor, type Ledger, type Night } from "../ledger/index.js";
+import { bugCostMicros, COST_NOTE, getNight, getNote, listBugs, listEvents, nightIdFor, type Ledger, type Night } from "../ledger/index.js";
 import { DEFAULT_RUNS_DIR } from "../run-log.js";
 import type { TriageVerdict } from "../roles/steps.js";
 import type { BacktestCase } from "./miner.js";
@@ -136,6 +136,8 @@ export function scorecardMarkdown(card: Scorecard): string {
     `- Our frozen test passes on the maintainers' real fix: ${pct(t.ourTestAgrees)} of the frozen tests checked`,
     `- Hidden-scorer verdicts: ${VERDICTS.map((v) => `${v} ${t.verdicts[v]}`).join(", ")}`,
     `- Estimated Tirion cost: ${usd(t.costUsd)}`,
+    "",
+    COST_NOTE,
     "",
     "## Per bug",
     "",

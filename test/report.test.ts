@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { BugState } from "../src/bug/states.js";
 import {
   closeLedger,
+  COST_NOTE,
   enqueueBugs,
   freezeTest,
   moveBug,
@@ -200,6 +201,7 @@ describe("buildMorningReport", () => {
     expect(cost).toContain("| black-queued | 0 | $0.0000 | 0s |");
     expect(cost).toMatch(/\| \*\*Total\*\* \| \*\*3\*\* \| \*\*\$1\.0000\*\* \|/);
     expect(cost).toContain("Cost per bug that reached ready_for_review: $1.0000 ($1.0000 over 1).");
+    expect(cost).toContain(COST_NOTE);
   });
 
   it("states the night's facts, counting only resumes after a crash", () => {

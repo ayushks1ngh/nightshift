@@ -50,8 +50,11 @@ export {
 export { bugsWithNote, getBaseline, getNote, saveBaseline, setNote, type Baseline, type NoteKey } from "./notes.js";
 export {
   bugCostMicros,
+  COST_NOTE,
   listTirionRuns,
   recordTirionRun,
+  type CostBasis,
+  type RecordedCost,
   type TirionRunInput,
   type TirionRunRecord,
 } from "./tirion-runs.js";

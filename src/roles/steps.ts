@@ -142,18 +142,19 @@ export function realSteps(deps: RealStepDeps): StepFns {
       acceptIncomplete: how.kind !== "triage",
       log: (message) => log(message, bug.id),
       onLaunch: (launch) => {
-        recordTirionRun(ledger, nightId, {
+        const cost = recordTirionRun(ledger, nightId, {
           bugId: bug.id,
           step: how.recordAs,
           sessionId,
           exitCode: launch.exitCode,
           exitClassification: launch.exitClassification,
-          costUsdMicros: launch.costUsdMicros,
+          ...(launch.turnCostUsdMicros === undefined ? {} : { costUsdMicros: launch.turnCostUsdMicros }),
+          ...(launch.sessionCostUsdMicros === undefined ? {} : { sessionCostUsdMicros: launch.sessionCostUsdMicros }),
           permissionDecisions: launch.permissionDecisions,
         });
         log(
           `tirion ${how.recordAs} session ${sessionId}: ${launch.exitClassification}, ` +
-            `${launch.permissionDecisions} permission decision(s), est. ${formatUsd(launch.costUsdMicros)}`,
+            `${launch.permissionDecisions} permission decision(s), est. ${formatUsd(cost.costUsdMicros)}`,
           bug.id,
         );
       },

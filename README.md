@@ -80,6 +80,9 @@ npm run night -- --target ayushks1ngh/black --fresh --ledger .omega/scratch.sqli
 # Rebuild a night's morning report from the ledger.
 npm run report -- --night <night-id>
 
+# Rebuild a backtest night's scorecard from the ledger, without running any bug again.
+npm run scorecard -- --night <backtest-night-id>
+
 # A fake night with 3 demo bugs; no tokens needed.
 npm run night -- --target octocat/hello-world --demo 3
 ```

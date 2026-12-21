@@ -58,7 +58,7 @@ function fakeTirion(triage: (bugId: string) => Answer, checks: Verdict[] = [], h
       sessionId: options.sessionId,
       exitCode: 0,
       exitClassification: "success",
-      costUsdMicros: 250_000,
+      turnCostUsdMicros: 250_000,
       permissionDecisions: 2,
     });
     const bugId = options.cwd.split("/").pop() as string;
@@ -74,7 +74,7 @@ function fakeTirion(triage: (bugId: string) => Answer, checks: Verdict[] = [], h
       writeFileSync(join(options.cwd, testPath), `${header(options.prompt)}def test_bug():\n    assert False  # ${prompts.length}\n`);
       answer = { testPath, testId: `${testPath}::test_bug`, expectedSymptom: "x" };
     }
-    return { answer: answer as T, sessionId: options.sessionId, exitClassification: "success", costUsdMicros: 250_000, permissionDecisions: 2, launches: 1 };
+    return { answer: answer as T, sessionId: options.sessionId, exitClassification: "success", permissionDecisions: 2, launches: 1 };
   };
   const check = async (): Promise<Verdict> => checks.shift() ?? { ok: true };
   return { runTirion, prompts, check };
@@ -174,7 +174,7 @@ describe("real steps", () => {
         ["black-2", "reproduce", sessionFor(summary.nightId, "black-2")],
         ["black-2", "fix-1", sessionFor(summary.nightId, "black-2")],
       ]);
-      expect(runs[0]).toMatchObject({ exitClassification: "success", costUsdMicros: 250_000, permissionDecisions: 2 });
+      expect(runs[0]).toMatchObject({ exitClassification: "success", costUsdMicros: 250_000, costBasis: "turn", permissionDecisions: 2 });
     } finally {
       closeLedger(ledger);
     }
@@ -415,7 +415,7 @@ describe("real steps", () => {
     // A Fixer that changes nothing at all.
     const idle = async <T>(options: TirionRunOptions): Promise<TirionAnswer<T>> => {
       tirion.prompts.push({ sessionId: options.sessionId, prompt: options.prompt, cwd: options.cwd, schema: "fix" });
-      return { answer: { summary: "no change", filesChanged: [] } as T, sessionId: options.sessionId, exitClassification: "success", costUsdMicros: 0, permissionDecisions: 0, launches: 1 };
+      return { answer: { summary: "no change", filesChanged: [] } as T, sessionId: options.sessionId, exitClassification: "success", permissionDecisions: 0, launches: 1 };
     };
     const steps = realSteps({
       config: BLACK,

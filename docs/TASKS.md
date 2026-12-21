@@ -82,6 +82,7 @@ All crew code is written with Tirion. If you use another AI tool, add it to the 
 - [x] Across nights: a new night leaves out bugs earlier nights settled (open, merged or closed PRs; triage verdicts until the issue changes; other stops for 24 hours), polls their waiting PRs, lists them as carried over, and `--fresh` for scratch ledgers (D48). (Tirion)
 - [x] The Locator no longer skips every older release: old commits run under the night's newer pytest with its deprecation warnings ignored, skips log their reason, "not a regression" only when the oldest tag tried fails with the symptom, else "could not tell"; triage keeps black's own file discovery and configuration bugs in scope (D49, D50). (Tirion)
 - [x] README rewritten for the judges; evidence links still to add after the official run. (Tirion)
+- [x] Each Tirion run's own cost (`usage.turn`), not its resumed session's running total; existing ledgers corrected once; the report and scorecard say costs are local estimates; `npm run scorecard -- --night <id>` (D51). (Tirion)
 - [ ] Record the pull-the-plug clip for the demo.
 - [ ] Polish the morning report; decide on Slack or Discord delivery.
 - [ ] **Pre-flight checklist**, then **run 2**: a retry if run 1 fell short, otherwise a second night.

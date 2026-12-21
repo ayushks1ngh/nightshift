@@ -7,7 +7,13 @@ export interface TirionResultFile {
   sessionId: string;
   exitCode: number;
   exitClassification: string;
-  costUsdMicros: number;
+  /**
+   * This run's own cost: `usage.turn.estimated_usd_micros`. Undefined when Tirion did not report a
+   * turn; the ledger then works it out from the session total (D51).
+   */
+  turnCostUsdMicros?: number;
+  /** The whole session's running total so far: `usage.session.estimated_usd_micros`. */
+  sessionCostUsdMicros?: number;
   permissionDecisions: number;
   /**
    * The schema-checked answer: `structured_output` in `native` mode, the last fenced `json` block
@@ -23,6 +29,11 @@ export interface TirionResultFile {
 
 const asRecord = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+
+const micros = (usage: unknown): number | undefined => {
+  const cost = asRecord(usage).estimated_usd_micros;
+  return typeof cost === "number" && Number.isFinite(cost) && cost >= 0 ? cost : undefined;
+};
 
 const text = (value: unknown): string | undefined =>
   typeof value === "string" ? value : value === undefined || value === null ? undefined : JSON.stringify(value);
@@ -61,13 +72,15 @@ export function parseTirionResult(json: string, schema: Schema, mode: AnswerMode
   } catch (error) {
     throw new Error(`tirion result file is not JSON: ${(error as Error).message}`, { cause: error });
   }
-  const usage = asRecord(asRecord(raw.usage).session);
-  const cost = usage.estimated_usd_micros;
+  const usage = asRecord(raw.usage);
+  const turnCost = micros(usage.turn);
+  const sessionCost = micros(usage.session);
   const result: TirionResultFile = {
     sessionId: typeof raw.session_id === "string" ? raw.session_id : "",
     exitCode: typeof raw.exit_code === "number" ? raw.exit_code : -1,
     exitClassification: typeof raw.exit_classification === "string" ? raw.exit_classification : "unknown",
-    costUsdMicros: typeof cost === "number" && Number.isFinite(cost) ? cost : 0,
+    ...(turnCost === undefined ? {} : { turnCostUsdMicros: turnCost }),
+    ...(sessionCost === undefined ? {} : { sessionCostUsdMicros: sessionCost }),
     permissionDecisions: countPermissions(raw.permissions),
   };
   const error = text(raw.error);

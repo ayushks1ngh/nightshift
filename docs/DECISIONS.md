@@ -419,6 +419,14 @@ The screen runs before `--limit`, so the limit counts new work. Each bug an earl
 
 **Gave up:** Listing each in-scope function (the prompt names examples, and triage may read black's source).
 
+## D51. A Tirion run's cost is its own turn, not its session's running total (21 Dec 2026)
+
+**Decision:** `parseTirionResult` reads a run's own cost from `usage.turn.estimated_usd_micros` and the session's running total from `usage.session.estimated_usd_micros`, and `recordTirionRun` keeps both. When a result has no `turn`, the run's cost is the session total less the session total recorded by the session's latest earlier run (never below 0), or the session total for the session's first run. Each `tirion_runs` row says how its cost was found in a new `cost_basis` column (`turn`, `session_diff`, `session_total`, or `none` when Tirion reported no cost), next to a new `session_cost_usd_micros`. Opening a ledger from before this corrects its rows once (`src/ledger/cost-migration.ts`): each row without a `cost_basis` held its session's total, which moves to `session_cost_usd_micros`, and its cost becomes the difference from the previous row of the same session in time order (`at`, then id), never below 0. The append-only trigger is lifted for that one update, inside its transaction, and put back. Corrected rows have a `cost_basis`, so a second open changes nothing. The morning report and the backtest scorecard read the corrected rows and say in one line that the costs are Tirion's local estimates, covered by the subscription. `npm run scorecard -- --night <id>` rebuilds a backtest night's `scorecard.md` and `scorecard.json` from the ledger, as `npm run report` already did for morning reports. The night logs keep the costs they logged.
+
+**Why:** The crew resumes one Tirion session across reproduce, the verifier retries and the fix rounds, and `usage.session` is that session's running total. Every resumed run recorded the total so far, and the report summed them: backtest bug bt-black-3925 logged $0.85, $1.16, $1.65, $2.40 and $3.26 for five runs of one session, and the scorecard showed $10.10, where the session cost $3.26, plus $0.78 for its separate triage session.
+
+**Gave up:** Summing only each session's last row (a session that spans steps would charge everything to the last step, and a per-step cost is useful); rewriting the night logs (they are evidence); keeping old rows as they were and correcting only in the report (every reader of `tirion_runs` would have to know).
+
 ---
 
 ## Open decisions

@@ -253,6 +253,7 @@ describe("tirion runs", () => {
       bugId: "1",
       ...run,
       costUsdMicros: 100,
+      costBasis: "turn",
       at: "2026-12-20T21:30:00.000Z",
     });
     expect(bugCostMicros(ledger, id, "1")).toBe(300);
@@ -264,6 +265,98 @@ describe("tirion runs", () => {
     recordTirionRun(ledger, id, { ...run, bugId: "1", costUsdMicros: 1 });
     expect(() => ledger.db.exec("UPDATE tirion_runs SET cost_usd_micros = 0")).toThrow("tirion runs are append-only");
     expect(() => ledger.db.exec("DELETE FROM tirion_runs")).toThrow("tirion runs are append-only");
+  });
+
+  // Backtest bug bt-black-3925: reproduce, three verifier retries and a fix round, all one resumed
+  // session. These are the session's running totals Tirion reported after each run.
+  const TOTALS = [849_967, 1_159_979, 1_647_308, 2_401_549, 3_259_888];
+  const OWN = [849_967, 310_012, 487_329, 754_241, 858_339];
+  const STEPS = ["reproduce", "verify", "verify", "verify", "fix-1"];
+  const SESSION = "hs-2026-12-20-backtest-ayushks1ngh-black-bt-black-3925";
+  const tick = () => (clock = new Date(clock.getTime() + 60_000));
+  const costs = (id: string) => listTirionRuns(ledger, id).map((r) => [r.costUsdMicros, r.costBasis]);
+
+  it("records each run's own turn cost, so a resumed session's runs sum to its total", () => {
+    const id = night();
+    TOTALS.forEach((total, i) => {
+      tick();
+      const cost = recordTirionRun(ledger, id, { ...run, bugId: "1", step: STEPS[i] as string, sessionId: SESSION, costUsdMicros: OWN[i] as number, sessionCostUsdMicros: total });
+      expect(cost).toEqual({ costUsdMicros: OWN[i], costBasis: "turn" });
+    });
+    expect(costs(id)).toEqual(OWN.map((micros) => [micros, "turn"]));
+    expect(listTirionRuns(ledger, id).map((r) => r.sessionCostUsdMicros)).toEqual(TOTALS);
+    expect(bugCostMicros(ledger, id, "1")).toBe(3_259_888);
+  });
+
+  it("without a turn cost, takes the session total less the session's previous total, never below 0", () => {
+    const id = night();
+    const record = (bugId: string, sessionId: string, cost: { costUsdMicros?: number; sessionCostUsdMicros?: number }) => {
+      tick();
+      return recordTirionRun(ledger, id, { ...run, bugId, sessionId, ...cost });
+    };
+    TOTALS.forEach((total) => record("1", SESSION, { sessionCostUsdMicros: total }));
+    expect(costs(id)).toEqual(OWN.map((micros, i) => [micros, i === 0 ? "session_total" : "session_diff"]));
+    expect(bugCostMicros(ledger, id, "1")).toBe(3_259_888);
+    // Another session starts from its own total; a run with no cost at all records 0 and is skipped
+    // when the next run looks for the previous total; a falling total counts as 0.
+    expect(record("2", "s-2", { sessionCostUsdMicros: 500 })).toEqual({ costUsdMicros: 500, costBasis: "session_total" });
+    expect(record("2", "s-2", {})).toEqual({ costUsdMicros: 0, costBasis: "none" });
+    expect(record("2", "s-2", { sessionCostUsdMicros: 650.4 })).toEqual({ costUsdMicros: 150, costBasis: "session_diff" });
+    expect(record("2", "s-2", { sessionCostUsdMicros: 600 })).toEqual({ costUsdMicros: 0, costBasis: "session_diff" });
+    expect(record("2", "s-2", { costUsdMicros: 70, sessionCostUsdMicros: 670 })).toEqual({ costUsdMicros: 70, costBasis: "turn" });
+    expect(record("2", "s-2", { sessionCostUsdMicros: 700 })).toEqual({ costUsdMicros: 30, costBasis: "session_diff" });
+  });
+
+  it("corrects the session totals an older ledger recorded as costs, once, keeping the totals", () => {
+    const path = join(dir, "before-d51.sqlite");
+    const old = new DatabaseSync(path);
+    old.exec(`CREATE TABLE tirion_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, night_id TEXT NOT NULL, bug_id TEXT NOT NULL,
+      step TEXT NOT NULL, session_id TEXT NOT NULL, exit_code INTEGER NOT NULL, exit_classification TEXT NOT NULL,
+      cost_usd_micros INTEGER NOT NULL, permission_decisions INTEGER NOT NULL, at TEXT NOT NULL);
+      CREATE TRIGGER tirion_runs_no_update BEFORE UPDATE ON tirion_runs
+      BEGIN SELECT RAISE(ABORT, 'tirion runs are append-only'); END;`);
+    const insert = old.prepare("INSERT INTO tirion_runs VALUES (NULL, 'n', 'bt-black-3925', ?, ?, 0, 'success', ?, 0, ?)");
+    // The triage session first, then the bug's session, with one verify retry recorded out of id
+    // order (time order decides) and a lone run of a third session.
+    insert.run("triage", `${SESSION}-triage`, 776_962, "2026-12-21T02:53:17.204Z");
+    insert.run("reproduce", SESSION, TOTALS[0] as number, "2026-12-21T02:56:28.682Z");
+    insert.run("verify", SESSION, TOTALS[1] as number, "2026-12-21T02:57:23.515Z");
+    insert.run("verify", SESSION, TOTALS[3] as number, "2026-12-21T06:35:29.530Z");
+    insert.run("verify", SESSION, TOTALS[2] as number, "2026-12-21T06:33:05.206Z");
+    insert.run("fix-1", SESSION, TOTALS[4] as number, "2026-12-21T06:37:03.208Z");
+    old.close();
+
+    const read = () => {
+      const reopened = openLedger(path);
+      try {
+        return listTirionRuns(reopened, "n").map((r) => [r.step, r.costUsdMicros, r.sessionCostUsdMicros, r.costBasis]);
+      } finally {
+        closeLedger(reopened);
+      }
+    };
+    const corrected = [
+      ["triage", 776_962, 776_962, "session_total"],
+      ["reproduce", OWN[0], TOTALS[0], "session_total"],
+      ["verify", OWN[1], TOTALS[1], "session_diff"],
+      ["verify", OWN[3], TOTALS[3], "session_diff"],
+      ["verify", OWN[2], TOTALS[2], "session_diff"],
+      ["fix-1", OWN[4], TOTALS[4], "session_diff"],
+    ];
+    expect(read()).toEqual(corrected);
+    // A second open changes nothing.
+    expect(read()).toEqual(corrected);
+
+    const reopened = openLedger(path);
+    try {
+      expect(bugCostMicros(reopened, "n", "bt-black-3925")).toBe(776_962 + 3_259_888);
+      expect(() => reopened.db.exec("UPDATE tirion_runs SET cost_usd_micros = 0")).toThrow("tirion runs are append-only");
+      // A new run without a turn cost continues from the corrected session's last total.
+      reopened.db.exec("PRAGMA foreign_keys = OFF");
+      const next = recordTirionRun(reopened, "n", { ...run, bugId: "bt-black-3925", sessionId: SESSION, sessionCostUsdMicros: 3_300_000 });
+      expect(next).toEqual({ costUsdMicros: 40_112, costBasis: "session_diff" });
+    } finally {
+      closeLedger(reopened);
+    }
   });
 });
 

@@ -1,12 +1,14 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { backtestFill, BATCH_SIZE, MINE_AGAIN_MS, openBacktestNight, queueCases, runBacktest, runBatch, type BacktestDeps } from "../src/backtest/lane.js";
+import { SCORECARD_USAGE, scorecardMain } from "../src/backtest/cli.js";
 import type { BacktestCase } from "../src/backtest/miner.js";
 import { buildScorecard, scorecardMarkdown } from "../src/backtest/scorecard.js";
 import type { Score } from "../src/backtest/scorer.js";
 import {
   closeLedger,
+  COST_NOTE,
   countOutsideErrors,
   getBug,
   getNote,
@@ -306,5 +308,64 @@ describe("backtestFill", () => {
       journal.close();
       closeLedger(ledger);
     }
+  });
+});
+
+/** Every file under `dir`, with its content. */
+function tree(dir: string): Record<string, string> {
+  return Object.fromEntries(
+    readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => {
+        const path = join(entry.parentPath, entry.name);
+        return [path.slice(dir.length), readFileSync(path, "utf8")];
+      }),
+  );
+}
+
+describe("npm run scorecard", () => {
+  it("rewrites only the scorecard files, from the corrected costs, and returns 2 for anything but a backtest night", async () => {
+    await runBacktest(options(deps([1, 2, 3, 4].map(kase))));
+    // Two runs of one resumed session, recorded before D51 as the session's running totals.
+    const live = withLedger((ledger) => {
+      const insert = ledger.db.prepare(
+        `INSERT INTO tirion_runs (night_id, bug_id, step, session_id, exit_code, exit_classification, cost_usd_micros, permission_decisions, at)
+         VALUES (?, 'bt-black-1', ?, 's-1', 0, 'success', ?, 0, ?)`,
+      );
+      insert.run(NIGHT, "reproduce", 1_000_000, "2026-12-20T21:40:00.000Z");
+      insert.run(NIGHT, "fix-1", 1_500_000, "2026-12-20T21:45:00.000Z");
+      return startOrResumeNight(ledger, "ayushks1ngh/black", "abc").night.id;
+    });
+    const runs = join(temp.dir, "runs");
+    const card = join(runs, "backtest-2026-12-20");
+    const before = tree(runs);
+    const messages: string[] = [];
+    const cli = { ledgerPath: join(temp.dir, "night.sqlite"), runsDir: runs, out: (t: string) => messages.push(t), err: (t: string) => messages.push(t) };
+
+    expect(scorecardMain(["--night", NIGHT], cli)).toBe(0);
+    expect(messages[0]).toContain(`scorecard written to ${join(card, "scorecard.md")}`);
+    const after = tree(runs);
+    expect(new Set(Object.keys(after))).toEqual(new Set(Object.keys(before)));
+    const changed = Object.keys(after).filter((path) => after[path] !== before[path]);
+    expect(new Set(changed)).toEqual(new Set(["/backtest-2026-12-20/scorecard.json", "/backtest-2026-12-20/scorecard.md"]));
+    const json = JSON.parse(readFileSync(join(card, "scorecard.json"), "utf8"));
+    expect(json.rows.find((row: { id: string }) => row.id === "bt-black-1").costUsd).toBe(1.5);
+    expect(json.totals.costUsd).toBe(3.5);
+    const md = readFileSync(join(card, "scorecard.md"), "utf8");
+    expect(md).toContain("- Estimated Tirion cost: $3.5000");
+    expect(md).toContain(COST_NOTE);
+    // Run again: the same files, the same content.
+    expect(scorecardMain(["--night", NIGHT], cli)).toBe(0);
+    expect(tree(runs)).toEqual(after);
+
+    messages.length = 0;
+    expect(scorecardMain([], cli)).toBe(2);
+    expect(messages[0]).toContain(SCORECARD_USAGE);
+    expect(scorecardMain(["--night", "--x"], cli)).toBe(2);
+    expect(scorecardMain(["--night", "nope"], cli)).toBe(2);
+    expect(messages.at(-1)).toContain("night nope is not in the ledger");
+    expect(scorecardMain(["--night", live], cli)).toBe(2);
+    expect(messages.at(-1)).toContain("is not a backtest night");
+    expect(tree(runs)).toEqual(after);
   });
 });

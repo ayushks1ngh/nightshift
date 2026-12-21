@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { BugState } from "../bug/states.js";
 import { upstreamIssueNumber } from "../github/mentions.js";
 import {
+  COST_NOTE,
   crashResumes,
   getBug,
   getNight,
@@ -263,6 +264,8 @@ function costAndTime(ledger: Ledger, facts: Facts): string[] {
     "## Cost and time",
     "",
     "Wall time runs from the bug's first step to its last record in the ledger, waits for the gate included.",
+    "",
+    COST_NOTE,
     "",
     "| Bug | Tirion runs | Estimated cost | Wall time |",
     "|---|---|---|---|",
