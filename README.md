@@ -15,6 +15,12 @@ Run one command before you leave. Overnight, a crew of AI agents works through t
 
 <sub>From a real morning report on [psf/black](https://github.com/psf/black). Every number in a report is counted from saved records, not written by a model.</sub>
 
+## Demo
+
+<!-- TODO(team): add the demo video link here once it is recorded and uploaded. -->
+- **See it survive a crash in 30 seconds:** `npm ci && npm run demo:plug` ([below](#try-the-pull-the-plug-test-yourself)). No tokens needed.
+- **Real output:** the [fork's pull requests](https://github.com/ayushks1ngh/black/pulls) and the run logs and morning reports in [`runs/`](runs/).
+
 ## What you get for each bug
 
 | | |
@@ -36,36 +42,73 @@ Run one command before you leave. Overnight, a crew of AI agents works through t
 
 ## How it works
 
+### Architecture
+
+```mermaid
+flowchart LR
+  subgraph GH[GitHub]
+    UP[(Upstream project<br/>open bug reports)]
+    FK[(Your fork)]
+    CI[GitHub Actions<br/>tests + coverage + scan]
+  end
+  SQ[SonarQube Cloud<br/>quality gate]
+  subgraph M[Your machine: npm run night]
+    D[Dispatcher] --> W
+    subgraph W[Omega workflow, one per bug]
+      T[Triage] --> R[Reproducer] --> V[Verifier] --> L[Locator<br/>git bisect] --> F[Fixer] --> P[Publisher]
+    end
+    G[Gatekeeper lane]
+    B[Backtest lane<br/>fills idle time]
+    J[(Omega journal + ledger<br/>.omega/*.sqlite)]
+    TI[[Tirion, headless<br/>sandboxed, no tokens]]
+    REP[Morning report]
+  end
+  UP -- read only --> D
+  R -. writes the test .-> TI
+  F -. writes the fix .-> TI
+  G -. reworks a failed gate .-> TI
+  P -- push + open PR, once --> FK
+  FK --> CI --> SQ
+  G -- polls --> CI
+  G -- polls --> SQ
+  W <--> J
+  G <--> J
+  J --> REP
 ```
- GitHub                                    your machine
-┌──────────────────────┐     ┌──────────────────────────────────────────────────────────────┐
-│ upstream project      │read │  Omega crew  (Node 22, TypeScript, one process: npm run night)│
-│ (open bug reports)    │────▶│                                                              │
-└──────────────────────┘     │  ┌──────────┐   ┌────────────────── WORK LANE ────────────┐  │
-                              │  │Dispatcher│──▶│ Triage → Reproducer → Verifier          │  │
-┌──────────────────────┐     │  └──────────┘   │        → Locator → Fixer → Publisher    │  │
-│ your fork             │◀────┼── push branch ─┤   (one bug at a time; Tirion does the   │  │
-│ default branch frozen │     │    open PR     │    writing, plain code does the checks) │  │
-│ for the night         │     │                └───────────────────┬─────────────────────┘  │
-└──────────┬───────────┘     │                                    │ PR waiting              │
-           │ PR opened        │                ┌───────────────────▼──── GATE LANE ──────┐  │
-           ▼                  │                │ Gatekeeper: polls CI + quality gate for │  │
-┌──────────────────────┐     │◀───── poll ─────│ every open PR; failed gate → findings   │  │
-│ GitHub Actions        │     │                │ go back to the work lane (≤ 3 rounds)   │  │
-│ tests + coverage +    │     │                └───────────────────┬─────────────────────┘  │
-│ SonarScanner          │     │                                    │                        │
-└──────────┬───────────┘     │   Reporter ◀── night ledger ◀──────┘   (backtest lane fills │
-           ▼                  │                                          idle time)          │
-┌──────────────────────┐     │  state: .omega/night.sqlite  (queue, checkpoints, journal)  │
-│ SonarQube Cloud Free  │     │  evidence: runs/<night-id>/  (log, events, morning report)  │
-│ PR quality gate       │     └──────────────────────────────────────────────────────────────┘
-└──────────────────────┘
+
+### One bug's night
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant O as Omega workflow
+  participant T as Tirion
+  participant C as Code checks
+  participant GH as Fork on GitHub
+  participant S as SonarQube
+  O->>T: Triage this report (as quoted data)
+  T-->>O: bug / not a bug / out of scope (JSON)
+  O->>T: Write a test that fails for the reported reason
+  C->>C: Run it: fails on the default branch, for that reason? Freeze it
+  C->>C: git bisect with the frozen test → culprit commit
+  O->>T: Fix it (src/ only, stable style unchanged)
+  C->>C: Frozen test passes, full suite = baseline, stable corpus unchanged
+  O->>GH: Push branch + open PR (journalled, runs once)
+  GH->>S: CI runs tests, coverage, scan
+  O->>S: Poll the quality gate
+  alt gate failed (up to 3 rounds)
+    O->>T: Here are the findings, fix them
+  else gate passed
+    O->>GH: Comment "ready for review" (a person merges)
+  end
 ```
+
 
 - **One durable workflow per bug.** Triage, Reproduce, Verify, Locate, Fix, Publish. A checkpoint is saved after every step.
 - **Safe to kill at any moment.** Pull the plug and run the same command again: it resumes each bug where it stopped, with no duplicate pull request and no repeated model call. Every outside action (push, open PR) goes through a journal with an idempotency key.
 - **Checks are code, not models.** Whether a test fails, what it fails with, test counts, bisect results and the quality gate are all decided by running code. The agent writes; plain code judges.
 - **A person merges.** The crew only opens pull requests, on your fork.
+- **One night at a time.** Each ledger has a lock: a second `npm run night` on it exits with code 3, and a lock left by a killed night is taken over on restart.
 - **Built to run unattended.** Outside calls retry with backoff. One bug's error never ends the night. If the model's usage limit is reached, the night pauses until it resets and then carries on. A deadline (`--until 07:00`) fills the night, and a heartbeat goes to the log every 10 minutes.
 
 ## Quick start
@@ -171,7 +214,24 @@ Known limits: triage is strict and sometimes wrong, and a formatting fix can dif
 - **[SonarQube Cloud](https://sonarcloud.io)** is the quality gate on every fix the crew proposes, and on this repository.
 - **GitHub Actions** runs CI with tests and coverage. **Claude Code** was used for research, planning and review.
 
-Design notes: [PRD](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Decisions](docs/DECISIONS.md) · [Evaluation](docs/EVALUATION.md)
+Design notes: [PRD](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Decisions](docs/DECISIONS.md) · [Evaluation](docs/EVALUATION.md) · [How each tool is used](docs/SPONSOR_TECHNOLOGY.md) · [Test report](docs/TEST_REPORT.md)
+
+## Roadmap
+
+- An HTML morning report next to the Markdown one.
+- Lessons across nights: rejections that code has proved become expiring lessons for the next night (`@future-agi/omega-memory`).
+- Several bugs at once within a night.
+- A GitHub App with a scheduled nightly run.
+- Draft "needs more info" replies for reports that can't be reproduced, for a person to post.
+
+The full ranked list is in [docs/IMPROVEMENT_ROADMAP.md](docs/IMPROVEMENT_ROADMAP.md).
+
+## Authors
+
+<!-- TODO(team): add each person's GitHub handle and what they worked on. -->
+- Ayush Kr. Singh ([@ayushks1ngh](https://github.com/ayushks1ngh))
+- Khushwant Sanwalot
+- Harshil Makhija
 
 ## Licence
 

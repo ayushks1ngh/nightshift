@@ -2,7 +2,7 @@
 
 One sentence: **Omega runs the night and remembers every step, Tirion writes every line of code, plain code checks every result, and SonarQube decides what is eligible to merge.**
 
-Status: design, revised 19 Dec 2026 before any code. Items marked *(verify)* are assumptions to confirm in the first build tasks; each has a task in `TASKS.md`.
+Status: built and running. This page began as the design of 19 Dec 2026; it is kept current as the code changes. The (verify) items were confirmed in the build tasks, and anything that turned out differently is recorded in `DECISIONS.md`. [`SPONSOR_TECHNOLOGY.md`](SPONSOR_TECHNOLOGY.md) maps each sponsor tool to the file and line that uses it.
 
 ## 1. System view
 
@@ -39,6 +39,69 @@ Three places the code lives:
 | `ayushks1ngh/nightshift` (this repo) | The crew's own code | Gate must pass on `main`: a hackathon rule |
 | Upstream project (chosen in `TASKS.md`) | Source of bug reports. **Read-only:** we never post there | none |
 | Our fork of it | Where fixes are proposed as PRs into its default branch | Gates every fix the crew proposes |
+
+### The same view as a diagram, plus one bug's night
+
+#### Architecture
+
+```mermaid
+flowchart LR
+  subgraph GH[GitHub]
+    UP[(Upstream project<br/>open bug reports)]
+    FK[(Your fork)]
+    CI[GitHub Actions<br/>tests + coverage + scan]
+  end
+  SQ[SonarQube Cloud<br/>quality gate]
+  subgraph M[Your machine: npm run night]
+    D[Dispatcher] --> W
+    subgraph W[Omega workflow, one per bug]
+      T[Triage] --> R[Reproducer] --> V[Verifier] --> L[Locator<br/>git bisect] --> F[Fixer] --> P[Publisher]
+    end
+    G[Gatekeeper lane]
+    B[Backtest lane<br/>fills idle time]
+    J[(Omega journal + ledger<br/>.omega/*.sqlite)]
+    TI[[Tirion, headless<br/>sandboxed, no tokens]]
+    REP[Morning report]
+  end
+  UP -- read only --> D
+  R -. writes the test .-> TI
+  F -. writes the fix .-> TI
+  G -. reworks a failed gate .-> TI
+  P -- push + open PR, once --> FK
+  FK --> CI --> SQ
+  G -- polls --> CI
+  G -- polls --> SQ
+  W <--> J
+  G <--> J
+  J --> REP
+```
+
+#### One bug's night
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant O as Omega workflow
+  participant T as Tirion
+  participant C as Code checks
+  participant GH as Fork on GitHub
+  participant S as SonarQube
+  O->>T: Triage this report (as quoted data)
+  T-->>O: bug / not a bug / out of scope (JSON)
+  O->>T: Write a test that fails for the reported reason
+  C->>C: Run it: fails on the default branch, for that reason? Freeze it
+  C->>C: git bisect with the frozen test → culprit commit
+  O->>T: Fix it (src/ only, stable style unchanged)
+  C->>C: Frozen test passes, full suite = baseline, stable corpus unchanged
+  O->>GH: Push branch + open PR (journalled, runs once)
+  GH->>S: CI runs tests, coverage, scan
+  O->>S: Poll the quality gate
+  alt gate failed (up to 3 rounds)
+    O->>T: Here are the findings, fix them
+  else gate passed
+    O->>GH: Comment "ready for review" (a person merges)
+  end
+```
 
 ## 2. Roles
 
