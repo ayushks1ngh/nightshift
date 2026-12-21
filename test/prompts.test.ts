@@ -67,6 +67,19 @@ describe("prompts", () => {
     expect(prompt).not.toContain("a design discussion about `--preview` features or `string_processing`");
   });
 
+  it("calls black's own file discovery and configuration logic a bug, and keeps environment-bound problems out of scope", () => {
+    const prompt = buildPrompt("triage", { project: "p", title: "t", body: "b", url: "u", projectRules: "r" });
+    expect(prompt).toContain(
+      "A defect in black's own logic for discovering files, applying include, exclude, `extend-exclude`, `force-exclude` and `.gitignore` rules, or reading its configuration (`pyproject.toml`) is a `bug` too, when a test with temporary files and directories can show it",
+    );
+    expect(prompt).toContain("`gen_python_files` and `_path_is_ignored` in `src/black/files.py`");
+    expect(prompt).toContain(
+      "- `out_of_scope`: a problem that depends on a particular operating system, editor or editor plugin, CI service, way of installing or packaging black, or on concurrency",
+    );
+    // "file systems" as a whole is no longer out of scope: that put upstream issue 3694 (gitignore) there.
+    expect(prompt).not.toContain("operating systems, file systems, CI");
+  });
+
   it("names the regression area in the triage, reproduce and fix prompts", () => {
     const values = { project: "p", title: "t", body: "b", url: "u", testPath: "x", testId: "x::t", failure: "f", culprit: "c", area: "regression", projectRules: "r" };
     expect(buildPrompt("triage", values)).toContain(

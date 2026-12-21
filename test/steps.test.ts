@@ -146,7 +146,7 @@ describe("real steps", () => {
     const pr = api.state.pulls[0];
     expect(pr).toMatchObject({ number: 1, head: `hindsight/${summary.nightId}/black-2`, base: "main", title: "Hindsight: Crash" });
     expect(pr?.body).toContain("upstream issue 2");
-    expect(pr?.body).toContain("not a regression (not a regression: fails at 22.1.0)");
+    expect(pr?.body).toContain("**Culprit:** not a regression: fails at 22.1.0\n");
     expect(pr?.body).toContain("Closes upstream issue 2 by fixing it");
     expect(pr?.body).not.toContain("psf/black#");
 

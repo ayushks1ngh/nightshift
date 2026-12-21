@@ -47,31 +47,73 @@ export interface StepCheck {
   importsOwnCode: boolean;
 }
 
+/** A bisect exit code, and for a skip, why. */
+export interface CommitVerdict {
+  code: number;
+  reason?: string;
+}
+
+/**
+ * The line of a run's output that says most about why it went wrong: the last one naming an error,
+ * exception or warning, else the last line. At most 300 characters.
+ */
+export function outputGist(output: string): string {
+  const lines = output
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+  const telling = lines.filter((line) => /(Error|Exception|Warning)\b/.test(line)).at(-1) ?? lines.at(-1) ?? "";
+  return telling.length > 300 ? `${telling.slice(0, 297)}...` : telling;
+}
+
+const firstLine = (text: string) => text.trim().split("\n")[0] ?? "";
+const withGist = (output: string) => (outputGist(output) === "" ? "" : `; output: ${outputGist(output)}`);
+
 /**
  * What one commit means to bisect: good (0) only when the frozen test ran and passed; bad (1) only
  * when it failed with the frozen symptom and not with a setup error; skip (125) for everything else,
- * including a commit whose own black cannot even be imported (D16).
+ * including a commit whose own black cannot even be imported (D16). A skip says why.
  */
-export function bisectExitCode(check: StepCheck): number {
-  if (!check.importsOwnCode || check.run.status === "cannot_run") {
-    return BISECT_SKIP;
+export function bisectVerdict(check: StepCheck): CommitVerdict {
+  const skip = (reason: string): CommitVerdict => ({ code: BISECT_SKIP, reason });
+  const { run } = check;
+  if (!check.importsOwnCode) {
+    return skip("`import black` does not load this commit's own code");
   }
-  const test = check.run.tests.find((t) => isNode(t, check.testId));
+  if (run.status === "cannot_run") {
+    return skip(`the test could not run: ${run.reason ?? "unknown reason"}${withGist(run.output)}`);
+  }
+  const test = run.tests.find((t) => isNode(t, check.testId));
   if (test === undefined) {
-    return BISECT_SKIP;
+    return skip(`the frozen test is not in the test report${withGist(run.output)}`);
   }
-  if (check.run.status === "pass") {
-    return test.outcome === "passed" ? BISECT_GOOD : BISECT_SKIP;
+  if (run.status === "pass") {
+    return test.outcome === "passed" ? { code: BISECT_GOOD } : skip(`the frozen test was ${test.outcome}`);
   }
   if (test.outcome !== "failed") {
-    return BISECT_SKIP;
+    return skip(`the frozen test ended in ${test.outcome}: ${firstLine(test.message)}`);
   }
   const failure = `${test.message}\n${test.text}`;
-  if (setupProblem(failure, check.testPath) !== undefined) {
-    return BISECT_SKIP;
+  const problem = setupProblem(failure, check.testPath);
+  if (problem !== undefined) {
+    return skip(problem);
   }
-  return normalizeSpace(failure).includes(normalizeSpace(check.expectedSymptom)) ? BISECT_BAD : BISECT_SKIP;
+  if (normalizeSpace(failure).includes(normalizeSpace(check.expectedSymptom))) {
+    return { code: BISECT_BAD };
+  }
+  return skip(`the frozen test fails differently: ${firstLine(test.message)}`);
 }
+
+export const bisectExitCode = (check: StepCheck): number => bisectVerdict(check).code;
+
+/**
+ * pytest arguments for every commit the Locator tries. The environment is built once, for the night's
+ * base, so an older commit's own test setup runs under a newer pytest than it was written for. Black's
+ * `filterwarnings = ["error"]` then turns pytest's deprecation of an API the old `tests/optional.py`
+ * uses (`config.inicfg`, deprecated in pytest 9) into an INTERNALERROR before any test runs, and every
+ * older release looked like a skip. Only pytest's own deprecations are ignored (D49).
+ */
+export const LOCATE_PYTEST_ARGS = ["-W", "ignore::pytest.PytestDeprecationWarning"] as const;
 
 /** What `bisect-step` needs to judge one commit; written as JSON next to the bisect worktree. */
 export interface CommitTestArgs {
@@ -91,38 +133,52 @@ export interface CommitTestDeps {
   runTests?: typeof realRunTests;
 }
 
-/** True when the environment's python, run in `worktree` as `hs-test` runs it, imports black from the worktree. */
-export async function importsOwnBlack(worktree: string, python: string, exec: Exec = realExec): Promise<boolean> {
+/**
+ * Why the environment's python, run in `worktree` as `hs-test` runs it, does not import black from
+ * the worktree; undefined when it does.
+ */
+export async function ownBlackProblem(worktree: string, python: string, exec: Exec = realExec): Promise<string | undefined> {
   const result = await exec(python, ["-c", "import black; print(black.__file__)"], {
     cwd: worktree,
     timeoutMs: 60_000,
     env: { ...withoutSecrets(), PYTHONPATH: join(worktree, "src"), PYTHONDONTWRITEBYTECODE: "1" },
   });
+  if (result.timedOut) {
+    return "`import black` timed out";
+  }
+  if (result.code !== 0) {
+    return `\`import black\` failed (exit ${result.code}): ${outputGist(`${result.stdout}\n${result.stderr}`)}`;
+  }
   const file = result.stdout.trim().split("\n").at(-1) ?? "";
-  return result.code === 0 && !result.timedOut && resolve(file).startsWith(`${resolve(worktree)}/`);
+  return resolve(file).startsWith(`${resolve(worktree)}/`) ? undefined : `\`import black\` loaded ${file || "nothing"}, not this commit's code`;
 }
 
 /**
  * Copies the frozen test into the worktree at its commit, runs it, and returns the bisect exit
- * code. The copy is removed afterwards, so the next checkout is clean. Never throws: anything that
- * goes wrong is a skip.
+ * code with, for a skip, its reason. The copy is removed afterwards, so the next checkout is clean.
+ * Never throws: anything that goes wrong is a skip.
  */
-export async function testCommit(args: CommitTestArgs, deps: CommitTestDeps = {}): Promise<number> {
+export async function judgeCommit(args: CommitTestArgs, deps: CommitTestDeps = {}): Promise<CommitVerdict> {
   const target = join(args.worktree, args.testPath);
   try {
     mkdirSync(dirname(target), { recursive: true });
     copyFileSync(args.frozenCopy, target);
-    const importsOwnCode = await importsOwnBlack(args.worktree, args.python, deps.exec);
-    if (!importsOwnCode) {
-      return BISECT_SKIP;
+    const problem = await ownBlackProblem(args.worktree, args.python, deps.exec);
+    if (problem !== undefined) {
+      return { code: BISECT_SKIP, reason: problem };
     }
-    const run = await (deps.runTests ?? realRunTests)(args.worktree, args.testId, args.timeoutMs, deps.exec);
-    return bisectExitCode({ run, importsOwnCode, ...args });
-  } catch {
-    return BISECT_SKIP;
+    const run = await (deps.runTests ?? realRunTests)(args.worktree, args.testId, args.timeoutMs, deps.exec, LOCATE_PYTEST_ARGS);
+    return bisectVerdict({ run, importsOwnCode: true, ...args });
+  } catch (error) {
+    return { code: BISECT_SKIP, reason: `the step failed: ${(error as Error).message}` };
   } finally {
     rmSync(target, { force: true });
   }
+}
+
+/** `judgeCommit`'s exit code alone. */
+export async function testCommit(args: CommitTestArgs, deps: CommitTestDeps = {}): Promise<number> {
+  return (await judgeCommit(args, deps)).code;
 }
 
 const STEP_WORDS: Readonly<Record<number, string>> = {
@@ -136,14 +192,15 @@ const STEP_WORDS: Readonly<Record<number, string>> = {
  * says what it found on `write`, and returns the exit code. A broken args file is a skip.
  */
 export async function bisectStep(argsFile: string, write: (text: string) => void, deps: CommitTestDeps = {}): Promise<number> {
-  let code: number;
+  let verdict: CommitVerdict;
   try {
-    code = await testCommit(JSON.parse(readFileSync(argsFile, "utf8")) as CommitTestArgs, deps);
-  } catch {
-    code = BISECT_SKIP;
+    verdict = await judgeCommit(JSON.parse(readFileSync(argsFile, "utf8")) as CommitTestArgs, deps);
+  } catch (error) {
+    verdict = { code: BISECT_SKIP, reason: `could not read ${argsFile}: ${(error as Error).message}` };
   }
-  write(`hindsight bisect: ${STEP_WORDS[code] ?? code}\n`);
-  return code;
+  const why = verdict.reason === undefined ? "" : ` (${verdict.reason})`;
+  write(`hindsight bisect: ${STEP_WORDS[verdict.code] ?? verdict.code}${why}\n`);
+  return verdict.code;
 }
 
 export interface Culprit {
@@ -178,11 +235,57 @@ export interface LocateInput {
 /** `.omega/worktrees/<night>/<bug>-bisect`. */
 export const bisectWorktreePath = (root: string, nightId: string, bugId: string) => resolve(root, nightId, `${bugId}-bisect`);
 
-const RESULT_WORDS: Readonly<Record<number, string>> = { [BISECT_GOOD]: "passes", [BISECT_BAD]: "fails with the symptom" };
+const RESULT_WORDS: Readonly<Record<number, string>> = {
+  [BISECT_GOOD]: "passes",
+  [BISECT_BAD]: "fails with the symptom",
+  [BISECT_SKIP]: "cannot run (skip)",
+};
+
+/** One release tag the Locator tried. */
+export interface TagResult {
+  tag: string;
+  verdict: CommitVerdict;
+}
+
+/**
+ * Why no release tag passed, from the tags tried, newest first. "Not a regression" only when the
+ * test really failed with the symptom at the oldest tag tried; when the oldest tags were skips, the
+ * Locator could not tell, and says where and why.
+ */
+export function noPassingRelease(tried: readonly TagResult[]): string {
+  const oldest = tried.at(-1);
+  if (oldest === undefined) {
+    return "could not tell: no release tag was tried";
+  }
+  if (oldest.verdict.code === BISECT_BAD) {
+    return `not a regression: fails at ${oldest.tag}`;
+  }
+  let start = tried.length;
+  while (start > 0 && tried[start - 1]?.verdict.code !== BISECT_BAD) {
+    start--;
+  }
+  const skipped = tried.slice(start);
+  const reasons = [...new Set(skipped.map((t) => t.verdict.reason ?? "unknown reason"))];
+  const bad = tried[start - 1];
+  const failsAt = bad === undefined ? "" : `; it fails with the symptom at ${bad.tag}`;
+  return `could not tell: the test could not run at ${skipped.map((t) => t.tag).join(", ")} (${reasons.join("; ")})${failsAt}`;
+}
+
+/**
+ * How a PR or the report names a missing culprit: "not a regression" only when the Locator found
+ * that; otherwise "not found" with its reason, such as "could not tell: ...".
+ */
+export function noCulprit(reason: string | undefined): string {
+  if (reason === undefined) {
+    return "not found";
+  }
+  return reason.startsWith("not a regression") ? reason : `not found (${reason})`;
+}
 
 /**
  * Finds the commit that caused the bug. First a release tag where the frozen test passes (at most
- * `MAX_TAGS`, newest first); without one, the bug is not a regression. Then `git bisect run` between
+ * `MAX_TAGS`, newest first; a tag where it fails with the symptom is bad, so the search goes on);
+ * without one, the bug is not a regression, or the Locator could not tell (`noPassingRelease`). Then `git bisect run` between
  * that tag and the base, with `bisect-step` as the script. The bisect is always reset and its
  * worktree removed, after errors too, and a leftover one from a killed run is cleared first.
  */
@@ -212,21 +315,24 @@ export async function locate(input: LocateInput): Promise<LocateResult> {
       return { located: false, reason: "not a regression: no release tag to compare with" };
     }
     let goodTag: string | undefined;
+    const tried: TagResult[] = [];
     for (const tag of tags) {
       if (Date.now() >= deadline) {
         return { located: false, reason: `timed out looking for a release where the test passes (tried up to ${tag})` };
       }
       await freshDetachedWorktree(input.clone, path, tag, exec);
       await writeHsTest(path, input.python, exec);
-      const code = await testCommit(args(path), { exec, runTests: input.runTests });
-      input.log(`locate: at release ${tag} the frozen test ${RESULT_WORDS[code] ?? "cannot run (skip)"}`);
-      if (code === BISECT_GOOD) {
+      const verdict = await judgeCommit(args(path), { exec, runTests: input.runTests });
+      tried.push({ tag, verdict });
+      const why = verdict.reason === undefined ? "" : `: ${verdict.reason}`;
+      input.log(`locate: at release ${tag} the frozen test ${RESULT_WORDS[verdict.code] ?? `gave exit ${verdict.code}`}${why}`);
+      if (verdict.code === BISECT_GOOD) {
         goodTag = tag;
         break;
       }
     }
     if (goodTag === undefined) {
-      return { located: false, reason: `not a regression: fails at ${tags.at(-1) as string}` };
+      return { located: false, reason: noPassingRelease(tried) };
     }
 
     writeFileSync(files.args, JSON.stringify({ ...args(path), timeoutMs: VERIFY_TEST_MS }));

@@ -174,10 +174,12 @@ describe("prText", () => {
     expect(`${text.title}\n${text.body}`).not.toMatch(/psf\/black#|github\.com\/psf\/black\/(issues|pull)\//);
   });
 
-  it("says not a regression, with the Locator's reason", () => {
+  it("says not a regression only when the Locator found that, and otherwise not found with its reason", () => {
     const text = prText({ bugId: "black-1", bugTitle: "t", testPath: "p", testId: "p::t", locateReason: "not a regression: fails at 22.1.0", fixSummary: "s" });
-    expect(text.body).toContain("**Culprit:** not a regression (not a regression: fails at 22.1.0)");
+    expect(text.body).toContain("**Culprit:** not a regression: fails at 22.1.0\n");
     expect(text.body).toContain("**Triage:** a bug");
-    expect(prText({ bugId: "black-1", bugTitle: "t", testPath: "p", testId: "p::t", fixSummary: "s" }).body).toContain("**Culprit:** not a regression\n");
+    const unsure = prText({ bugId: "black-1", bugTitle: "t", testPath: "p", testId: "p::t", locateReason: "could not tell: the test could not run at 22.1.0 (x)", fixSummary: "s" });
+    expect(unsure.body).toContain("**Culprit:** not found (could not tell: the test could not run at 22.1.0 (x))\n");
+    expect(prText({ bugId: "black-1", bugTitle: "t", testPath: "p", testId: "p::t", fixSummary: "s" }).body).toContain("**Culprit:** not found\n");
   });
 });

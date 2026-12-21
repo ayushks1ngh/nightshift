@@ -22,7 +22,7 @@ import {
   type OutsideErrorKind,
   type TirionRunRecord,
 } from "../ledger/index.js";
-import type { LocateResult } from "../roles/locator.js";
+import { noCulprit, type LocateResult } from "../roles/locator.js";
 import type { FixNote } from "../roles/steps.js";
 import type { Reproduction } from "../roles/verifier.js";
 import { DEFAULT_RUNS_DIR } from "../run-log.js";
@@ -212,7 +212,7 @@ function caseFiles(ledger: Ledger, facts: Facts, bugs: readonly Bug[]): string[]
       const { sha, subject, author, date } = located.culprit;
       out.push(`- Culprit: \`${sha.slice(0, 12)}\` "${oneLine(subject)}" by ${oneLine(author)} on ${date.slice(0, 10)} (good at ${located.goodTag})`);
     } else {
-      out.push(`- Culprit: not a regression${located === undefined ? " (the Locator did not run)" : ` (${oneLine(located.reason)})`}`);
+      out.push(`- Culprit: ${noCulprit(located === undefined ? "the Locator did not run" : oneLine(located.reason))}`);
     }
     if (fix === undefined) {
       out.push("- Fix: none");

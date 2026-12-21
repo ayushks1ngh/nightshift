@@ -7,8 +7,14 @@ import {
   BISECT_SKIP,
   bisectExitCode,
   bisectStep,
+  bisectVerdict,
   bisectWorktreePath,
+  judgeCommit,
   locate,
+  LOCATE_PYTEST_ARGS,
+  noCulprit,
+  noPassingRelease,
+  outputGist,
   releaseTags,
   testCommit,
   type StepCheck,
@@ -62,6 +68,50 @@ describe("bisectExitCode", () => {
     ["the test fails with an import error", check(run("fail", [{ message: "ImportError: wrong output" }]))],
   ])("is skip when %s", (_, input) => {
     expect(bisectExitCode(input)).toBe(BISECT_SKIP);
+    expect(bisectVerdict(input).reason).toMatch(/\S/);
+  });
+
+  it("says why a skip is a skip, with the telling line of the runner's output", () => {
+    const output = ["INTERNALERROR> Traceback (most recent call last):", "INTERNALERROR> pytest.PytestRemovedIn10Warning: config.inicfg is deprecated", "INTERNALERROR> See https://docs"].join("\n");
+    const cannotRun = { ...run("cannot_run", [], "no test report (exit 3): ENOENT"), output };
+    expect(bisectVerdict(check(cannotRun))).toEqual({
+      code: BISECT_SKIP,
+      reason: "the test could not run: no test report (exit 3): ENOENT; output: INTERNALERROR> pytest.PytestRemovedIn10Warning: config.inicfg is deprecated",
+    });
+    expect(bisectVerdict(check(run("fail", [{ message: "AssertionError: something else\nmore" }])))).toEqual({
+      code: BISECT_SKIP,
+      reason: "the frozen test fails differently: AssertionError: something else",
+    });
+    expect(bisectVerdict(check(run("pass", [{ outcome: "passed" }])))).toEqual({ code: BISECT_GOOD });
+  });
+});
+
+describe("outputGist", () => {
+  it("picks the last line naming an error, else the last line, and cuts it short", () => {
+    expect(outputGist("a\nValueError: x\nb\n")).toBe("ValueError: x");
+    expect(outputGist("a\n  b  \n\n")).toBe("b");
+    expect(outputGist("")).toBe("");
+    expect(outputGist(`Error: ${"x".repeat(400)}`)).toHaveLength(300);
+  });
+});
+
+describe("noPassingRelease and noCulprit", () => {
+  const bad = (tag: string) => ({ tag, verdict: { code: BISECT_BAD } });
+  const skip = (tag: string, reason: string) => ({ tag, verdict: { code: BISECT_SKIP, reason } });
+
+  it("says not a regression only when the oldest tag tried fails with the symptom", () => {
+    expect(noPassingRelease([skip("2.0", "x"), bad("1.0")])).toBe("not a regression: fails at 1.0");
+    expect(noPassingRelease([bad("3.0"), skip("2.0", "x"), skip("1.0", "x")])).toBe(
+      "could not tell: the test could not run at 2.0, 1.0 (x); it fails with the symptom at 3.0",
+    );
+    expect(noPassingRelease([skip("2.0", "x"), skip("1.0", "y")])).toBe("could not tell: the test could not run at 2.0, 1.0 (x; y)");
+    expect(noPassingRelease([])).toBe("could not tell: no release tag was tried");
+  });
+
+  it("names a missing culprit honestly", () => {
+    expect(noCulprit("not a regression: fails at 1.0")).toBe("not a regression: fails at 1.0");
+    expect(noCulprit("could not tell: x")).toBe("not found (could not tell: x)");
+    expect(noCulprit(undefined)).toBe("not found");
   });
 });
 
@@ -80,12 +130,29 @@ describe("releaseTags", () => {
 /**
  * A stand-in for the environment's python: `-c` runs the real python3 (the import check), and
  * `-m pytest` writes a JUnit report from the `STATE` in the checked-out `src/black/__init__.py`:
- * `good` passes, `bad` fails with the symptom, `other` fails some other way.
+ * `good` passes, `bad` fails with the symptom, `other` fails some other way. `old-bad` is an older
+ * commit whose test setup uses an API the environment's newer pytest deprecates, as black's
+ * `tests/optional.py` did before upstream moved off `config.inicfg`: with its warnings-as-errors
+ * config, pytest stops with an INTERNALERROR (exit 3, no report) unless pytest's deprecation
+ * warnings are ignored, and then it fails with the symptom.
  */
 const FAKE_PYTHON = `#!/bin/sh
 if [ "$1" = "-c" ]; then exec python3 "$@"; fi
-for a in "$@"; do case "$a" in --junitxml=*) xml="\${a#--junitxml=}";; esac; done
+quiet=no; prev=""
+for a in "$@"; do
+  case "$a" in --junitxml=*) xml="\${a#--junitxml=}";; esac
+  if [ "$prev" = "-W" ] && [ "$a" = "ignore::pytest.PytestDeprecationWarning" ]; then quiet=yes; fi
+  prev="$a"
+done
 state=$(sed -n "s/^STATE = '\\(.*\\)'$/\\1/p" src/black/__init__.py)
+if [ "$state" = "old-bad" ]; then
+  if [ "$quiet" != yes ]; then
+    echo 'INTERNALERROR>   File "tests/optional.py", line 60, in pytest_configure'
+    echo 'INTERNALERROR> pytest.PytestRemovedIn10Warning: config.inicfg is deprecated'
+    exit 3
+  fi
+  state=bad
+fi
 case "$state" in
   good) body='' ; code=0 ;;
   bad) body='<failure message="AssertionError: wrong output">wrong output</failure>' ; code=1 ;;
@@ -198,9 +265,33 @@ describe("locate", () => {
     60_000,
   );
 
-  it("says not a regression when no release passes, naming the oldest tried", async () => {
+  it(
+    "runs older releases' tests under the night's newer pytest, so a release that fails with the symptom is bad, not a skip",
+    async () => {
+      // The first real night with tags: every release older than the newest looked like a skip.
+      const shas = history([
+        ["good", "one", "1.0"],
+        ["old-bad", "two: the culprit", "2.0"],
+        ["old-bad", "three", "2.1"],
+        ["bad", "four: move off the deprecated pytest API", "3.0"],
+        ["bad", "five"],
+      ]);
+      const logs: string[] = [];
+      const result = await locate(input(shas.at(-1) as string, logs));
+      expect(result).toMatchObject({ located: true, goodTag: "1.0", culprit: { sha: shas[1], subject: "two: the culprit" } });
+      expect(logs).toEqual([
+        "locate: at release 3.0 the frozen test fails with the symptom",
+        "locate: at release 2.1 the frozen test fails with the symptom",
+        "locate: at release 2.0 the frozen test fails with the symptom",
+        "locate: at release 1.0 the frozen test passes",
+      ]);
+    },
+    60_000,
+  );
+
+  it("keeps looking past bad releases, and says not a regression when the oldest tried fails with the symptom", async () => {
     const shas = history([
-      ["other", "one", "0.9"],
+      ["old-bad", "one", "0.9"],
       ["bad", "two", "1.0"],
       ["bad", "three"],
     ]);
@@ -208,9 +299,28 @@ describe("locate", () => {
     expect(await locate(input(shas.at(-1) as string, logs))).toEqual({ located: false, reason: "not a regression: fails at 0.9" });
     expect(logs).toEqual([
       "locate: at release 1.0 the frozen test fails with the symptom",
-      "locate: at release 0.9 the frozen test cannot run (skip)",
+      "locate: at release 0.9 the frozen test fails with the symptom",
     ]);
     expect(git(clone.dir, "worktree", "list").split("\n")).toHaveLength(1);
+  });
+
+  it("says it could not tell when the oldest releases tried were skips, and why", async () => {
+    const shas = history([
+      ["broken", "one", "0.8"],
+      ["other", "two", "0.9"],
+      ["bad", "three", "1.0"],
+      ["bad", "four"],
+    ]);
+    const logs: string[] = [];
+    const result = await locate(input(shas.at(-1) as string, logs));
+    expect(result).toEqual({ located: false, reason: expect.stringMatching(/^could not tell: the test could not run at 0\.9, 0\.8 \(/) });
+    const reason = (result as { reason: string }).reason;
+    expect(reason).toContain("the frozen test fails differently: AssertionError: other");
+    expect(reason).toMatch(/`import black` failed \(exit 1\): SyntaxError/);
+    expect(reason).toMatch(/; it fails with the symptom at 1\.0$/);
+    expect(logs[0]).toBe("locate: at release 1.0 the frozen test fails with the symptom");
+    expect(logs[1]).toBe("locate: at release 0.9 the frozen test cannot run (skip): the frozen test fails differently: AssertionError: other");
+    expect(logs[2]).toMatch(/^locate: at release 0\.8 the frozen test cannot run \(skip\): `import black` failed \(exit 1\): SyntaxError/);
   });
 
   it("says not a regression without any release tag", async () => {
@@ -259,6 +369,23 @@ describe("testCommit and bisectStep", () => {
     expect(ran).toBe(false);
     // The frozen copy is removed again, so the next checkout is clean.
     expect(existsSync(join(temp.dir, TEST_PATH))).toBe(false);
+    const verdict = await judgeCommit(args(), {
+      exec: async () => ({ code: 0, stdout: "/elsewhere/black/__init__.py\n", stderr: "", timedOut: false }),
+    });
+    expect(verdict).toEqual({ code: BISECT_SKIP, reason: "`import black` loaded /elsewhere/black/__init__.py, not this commit's code" });
+  });
+
+  it("runs the test with pytest's own deprecation warnings ignored", async () => {
+    let pytestArgs: readonly string[] = [];
+    await testCommit(args(), {
+      exec: async () => ({ code: 0, stdout: `${join(temp.dir, "src", "black", "__init__.py")}\n`, stderr: "", timedOut: false }),
+      runTests: async (_worktree, _selector, _timeout, _exec, extra = []) => {
+        pytestArgs = extra;
+        return run("pass");
+      },
+    });
+    expect(pytestArgs).toEqual(LOCATE_PYTEST_ARGS);
+    expect(LOCATE_PYTEST_ARGS).toEqual(["-W", "ignore::pytest.PytestDeprecationWarning"]);
   });
 
   it("maps a run to its exit code and reports it", async () => {
@@ -282,6 +409,6 @@ describe("testCommit and bisectStep", () => {
       },
     });
     expect(thrown).toBe(BISECT_SKIP);
-    expect(out[0]).toContain("skip");
+    expect(out[0]).toMatch(/^hindsight bisect: skip: .*\(could not read .*nope\.json: ENOENT/);
   });
 });
