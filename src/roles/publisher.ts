@@ -125,10 +125,21 @@ export interface PrText {
   /** Why there is no culprit, such as "not a regression: fails at 22.1.0" or "could not tell: ...". */
   locateReason?: string;
   fixSummary: string;
+  /** Upstream issues whose banked tests fail without this fix and pass with it (D55); plain numbers, never links. */
+  alsoFixes?: readonly number[];
 }
 
 // Inside a code span GitHub links nothing; a backtick would end the span early.
 const code = (text: string) => `\`${text.replace(/`/g, "'")}\``;
+
+// Plain text, one issue at a time: never `owner/repo#N` and never a link, so nothing upstream gets a cross-reference.
+function alsoFixesLines(issues: readonly number[]): string[] {
+  if (issues.length === 0) {
+    return [];
+  }
+  const list = issues.map((n) => `upstream issue ${n}`).join(", ");
+  return [`**Also fixes:** ${list}. Their banked reproduction tests fail without this fix and pass with it.`, ""];
+}
 
 /** The PR's title and body. Text from the report or a model is scrubbed of upstream mentions, then all of it is checked. */
 export function prText(text: PrText): { title: string; body: string } {
@@ -148,6 +159,7 @@ export function prText(text: PrText): { title: string; body: string } {
     "",
     `**Fix:** ${scrubUpstreamMentions(text.fixSummary)}`,
     "",
+    ...alsoFixesLines(text.alsoFixes ?? []),
     "Checked by code before this PR was opened: the frozen test passes, the full suite has no new failures and no fewer passing tests, and only files under `src/` changed. A person reviews and merges; Hindsight never merges.",
   ].join("\n");
   assertNoUpstreamMention(title, "a PR title");

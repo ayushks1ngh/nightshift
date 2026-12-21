@@ -93,6 +93,7 @@ All crew code is written with Tirion. If you use another AI tool, add it to the 
 ## Mon 22 Dec: demo and docs
 
 - [x] The backtest runs the suite at older bases: every pytest run ignores pytest's own deprecations; a run error is an outside error (`baseline`), not a verdict, and a later backtest night retries the case, until the same error on 2 nights (D54). (Tirion)
+- [x] The bug bank: every accepted reproduction is kept in `test_bank` (filled once from older nights' notes), rerun by code at upstream's head at the start of each live night (resumable, 25 minutes at most, never blocks the work lane); a test that now passes gets its fixing commit from an inverted `git bisect`; each fix is checked against the other banked tests (also fixes, or a regression that rejects it); the morning report lists candidates to close and the bank's counts (D55). (Tirion)
 
 - [ ] Demo video, 3 minutes or less: Tirion building the crew with SonarQube checks, a night at work, the pull-the-plug test, the morning report.
 - [ ] README: what the crew does, how to run it, results, every AI tool used.

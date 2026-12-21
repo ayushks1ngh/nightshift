@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { deadlineFrom, parseArgs, USAGE, type NightArgs } from "./args.js";
 import { backtestFill, realBacktestDeps, runBacktest } from "./backtest/lane.js";
+import { rerunBank } from "./bank/rerun.js";
 import { mineBacktestBugs } from "./backtest/miner.js";
 import { isEntryPoint } from "./entry.js";
 import { lockPathFor, releaseOnExit, takeLock, type LockDeps } from "./lock.js";
@@ -228,7 +229,8 @@ export async function runRealNight(args: NightArgs, config: TargetConfig, logOpt
     ledgerPath,
     journalPath: journalPathFor(args.ledger),
     nightTag: nightTagFor(args.ledger),
-    steps: realSteps({ config, clone, env, baseline, github }),
+    steps: realSteps({ config, clone, env, baseline, github, bank: true }),
+    bank: ({ ledger, nightId, log: say }) => rerunBank({ ledger, nightId, config, clone, python: env.python, log: say }),
     gate: gateLane({ github, sonar: { projectKey: config.sonarProjectKey, token: tokens.sonar } }),
     log: logOptions,
     deadline: deadlineFrom(args, now()),

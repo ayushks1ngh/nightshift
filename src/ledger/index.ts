@@ -30,6 +30,31 @@ export {
   type BugInput,
 } from "./bugs.js";
 export { loadCheckpoint, saveCheckpoint } from "./checkpoints.js";
+export {
+  BANK_STATUSES,
+  bankEntry,
+  bankFix,
+  bankHead,
+  bankMigrated,
+  bankResult,
+  bankTest,
+  frozenBugs,
+  keepBankHead,
+  knownFix,
+  lastChecked,
+  listBank,
+  listBankFixes,
+  listBankResults,
+  recordBankFix,
+  recordBankMigration,
+  recordBankResult,
+  type BankEntry,
+  type BankFix,
+  type BankInput,
+  type BankResult,
+  type BankStatus,
+  type FrozenBug,
+} from "./bank.js";
 export { countOpenedPrs, earlierBugsIn, latestOutcomes, listCarriedOver, recordCarriedOver, type CarriedOver } from "./history.js";
 export {
   endQuotaPause,

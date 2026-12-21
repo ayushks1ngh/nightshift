@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { JsonObject } from "@future-agi/omega-core";
 import { MAX_GATE_ROUNDS } from "../bug/states.js";
 import type { GitHub } from "../github/api.js";
@@ -5,6 +7,7 @@ import { scrubUpstreamMentions, upstreamIssueNumber } from "../github/mentions.j
 import {
   getBug,
   getNight,
+  bankTest,
   getNote,
   listTirionRuns,
   recordTirionRun,
@@ -21,12 +24,14 @@ import { bugBranch, changedFiles, commitPaths, ensureWorktree, git, type Clone }
 import { writeHsTest } from "../target/hs-test.js";
 import { isNode } from "../target/junit.js";
 import { runTests as realRunTests } from "../target/run-tests.js";
+import { crossFixCheck, regressionReason, type CrossFixHit, type CrossFixInput, type CrossFixResult } from "../bank/cross-fix.js";
+import { failureGist } from "../bank/classify.js";
 import { buildPrompt, schemaPath, type PromptName, type SchemaName } from "../tirion/prompts.js";
 import { INCOMPLETE, runTirion as realRunTirion, type TirionAnswer, type TirionRunOptions } from "../tirion/runner.js";
 import { checkFix as realCheckFix, FIX_DIR, runFixer, type FixAnswer, type FixCheckInput } from "./fixer.js";
 import { locate as realLocate, type LocateInput, type LocateResult } from "./locator.js";
 import { openPullRequest, prText, pushBranch } from "./publisher.js";
-import { reproTestPath, VERIFY_TEST_MS, verifyReproduction, type Reproduction, type Verdict } from "./verifier.js";
+import { normalizeSpace, reproTestPath, VERIFY_TEST_MS, verifyReproduction, type Reproduction, type Verdict } from "./verifier.js";
 
 /** Tirion's `--timeout` per step, in seconds. */
 export const TIRION_TIMEOUT_SEC = { triage: 600, reproduce: 1200, verify: 900, fix: 2400 } as const;
@@ -75,6 +80,13 @@ export interface RealStepDeps {
    * the night's base; the backtest gives each bug a workspace with no history (D36).
    */
   workspace?: (context: StepContext) => Promise<{ worktree: string; base: string }>;
+  /**
+   * Live nights only: keep each accepted reproduction in the bug bank, and run the other banked tests
+   * against each fix that passes its checks (D55).
+   */
+  bank?: boolean;
+  /** Replaces the cross-fix check; for tests. */
+  crossFix?: (input: CrossFixInput) => Promise<CrossFixResult>;
 }
 
 /** The fix note: Tirion's answer, the round, and the diffstat of the accepted fix against the base. */
@@ -238,6 +250,24 @@ export function realSteps(deps: RealStepDeps): StepFns {
     }
     const failure = outcome.failure === undefined ? {} : { failure: outcome.failure };
     setNote(context.ledger, context.nightId, context.bug.id, "repro", { ...outcome.repro, ...failure });
+    if (deps.bank === true) {
+      const banked = bankTest(context.ledger, {
+        target: deps.config.key,
+        bugId: context.bug.id,
+        issue: Number(upstreamIssueNumber(context.bug.id)),
+        testPath: expectedPath,
+        testId: outcome.repro.testId,
+        testText: readFileSync(join(worktree, expectedPath), "utf8"),
+        sha256: outcome.sha256,
+        expectedSymptom: outcome.repro.expectedSymptom,
+        failureGist: outcome.failure === undefined ? normalizeSpace(outcome.repro.expectedSymptom) : failureGist(outcome.failure),
+        baseSha: base,
+        nightId: context.nightId,
+        needsPreview: triageArea(context) === STYLE_AREA && deps.config.preview !== undefined,
+        source: "verifier",
+      });
+      context.log(`bug bank: reproduction ${banked === "unchanged" ? "already banked" : banked}`, context.bug.id);
+    }
     const data: JsonObject = {
       repro: { ...outcome.repro },
       testPath: expectedPath,
@@ -359,7 +389,7 @@ export function realSteps(deps: RealStepDeps): StepFns {
         if (verdict.ok && lastPushed !== undefined && (await changedFiles(worktree, lastPushed, exec)).length === 0) {
           return { ok: false, reason: `nothing changed since commit ${lastPushed.slice(0, 12)}, the one the gate failed on` };
         }
-        return verdict;
+        return verdict.ok && deps.bank === true ? crossCheck(context, worktree, base) : verdict;
       },
       commit: async () => {
         const note = getNote<FixNote>(context.ledger, context.nightId, bug.id, "fix");
@@ -376,6 +406,26 @@ export function realSteps(deps: RealStepDeps): StepFns {
     }
     return { data: { fixCommit: outcome.commit, round } };
   };
+
+  // The other banked tests against the fix (D55): a regression rejects it; what it also fixes goes to the PR.
+  async function crossCheck(context: StepContext, worktree: string, base: string): Promise<Verdict> {
+    const result = await (deps.crossFix ?? crossFixCheck)({
+      ledger: context.ledger,
+      nightId: context.nightId,
+      config: deps.config,
+      clone: deps.clone,
+      bugId: context.bug.id,
+      worktree,
+      base,
+      python: deps.env.python,
+      log: (message) => context.log(message, context.bug.id),
+      worktreesRoot: deps.worktreesRoot,
+      exec,
+      runTests: deps.runTests,
+    });
+    setNote(context.ledger, context.nightId, context.bug.id, "also_fixes", result.alsoFixes);
+    return result.regressions.length === 0 ? { ok: true } : { ok: false, reason: regressionReason(result.regressions) };
+  }
 
   const publish: StepFn = async (context) => {
     if (deps.github === undefined) {
@@ -402,6 +452,7 @@ export function realSteps(deps: RealStepDeps): StepFns {
         ? { culprit: located.culprit }
         : { locateReason: located?.reason ?? "the locator did not run" }),
       fixSummary: getNote<FixAnswer>(ledger, nightId, bug.id, "fix")?.summary ?? "",
+      alsoFixes: (getNote<CrossFixHit[]>(ledger, nightId, bug.id, "also_fixes") ?? []).map((hit) => hit.issue),
     });
     const pr = await openPullRequest({
       journal,

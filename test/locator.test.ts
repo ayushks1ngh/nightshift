@@ -9,6 +9,7 @@ import {
   bisectStep,
   bisectVerdict,
   bisectWorktreePath,
+  invertVerdict,
   judgeCommit,
   locate,
   noCulprit,
@@ -383,6 +384,20 @@ describe("testCommit and bisectStep", () => {
     });
     expect(code).toBe(BISECT_BAD);
     expect(out).toEqual(["hindsight bisect: bad: the frozen test fails with the symptom\n"]);
+  });
+
+  it("inverts its verdict for the bug bank's bisect: a pass is fixed (new), the symptom is broken (old), a skip stays a skip", async () => {
+    expect(invertVerdict({ code: BISECT_GOOD })).toEqual({ code: BISECT_BAD });
+    expect(invertVerdict({ code: BISECT_BAD })).toEqual({ code: BISECT_GOOD });
+    expect(invertVerdict({ code: BISECT_SKIP, reason: "r" })).toEqual({ code: BISECT_SKIP, reason: "r" });
+    const file = join(temp.dir, "args.json");
+    writeFileSync(file, JSON.stringify({ ...args(), invert: true }));
+    const ownCode = async () => ({ code: 0, stdout: `${temp.dir}/src/black/__init__.py\n`, stderr: "", timedOut: false });
+    const out: string[] = [];
+    const passes = await bisectStep(file, (t) => out.push(t), { exec: ownCode, runTests: async () => run("pass", [{ outcome: "passed" }]) });
+    const fails = await bisectStep(file, (t) => out.push(t), { exec: ownCode, runTests: async () => run("fail", [{ message: "AssertionError: wrong output" }]) });
+    expect([passes, fails]).toEqual([BISECT_BAD, BISECT_GOOD]);
+    expect(out).toEqual(["hindsight bisect: fixed: the banked test passes\n", "hindsight bisect: broken: the banked test fails with the symptom\n"]);
   });
 
   it("skips when the args file is missing or the run throws", async () => {

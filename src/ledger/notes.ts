@@ -11,7 +11,8 @@ export type NoteKey =
   | "gate_findings"
   | "started_at"
   | "backtest_case"
-  | "score";
+  | "score"
+  | "also_fixes";
 
 /** Keeps `value` under `key` for the bug, replacing what was there. */
 export function setNote(ledger: Ledger, nightId: string, bugId: string, key: NoteKey, value: unknown): void {

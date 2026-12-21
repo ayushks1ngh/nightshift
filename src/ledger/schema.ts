@@ -151,6 +151,88 @@ CREATE TABLE IF NOT EXISTS carried_over (
   PRIMARY KEY (night_id, bug_id)
 );
 
+-- The bug bank: every reproduction a live night's Verifier accepted, rerun at the start of each live
+-- night (D55). Append-only: a bug verified again adds a newer row, and the newest row per
+-- (target, bug_id) is the bank's entry; the same test from the same night is never added twice.
+-- needs_preview is 1 when the Verifier held the test to the target's preview rule (D44).
+CREATE TABLE IF NOT EXISTS test_bank (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  target TEXT NOT NULL,
+  bug_id TEXT NOT NULL,
+  issue INTEGER NOT NULL,
+  test_path TEXT NOT NULL,
+  test_id TEXT NOT NULL,
+  test_text TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  expected_symptom TEXT NOT NULL,
+  failure_gist TEXT NOT NULL,
+  base_sha TEXT NOT NULL,
+  night_id TEXT NOT NULL,
+  needs_preview INTEGER NOT NULL DEFAULT 0,
+  source TEXT NOT NULL CHECK (source IN ('verifier', 'migration')),
+  at TEXT NOT NULL,
+  UNIQUE (target, bug_id, night_id, sha256)
+);
+CREATE TRIGGER IF NOT EXISTS test_bank_no_update BEFORE UPDATE ON test_bank
+BEGIN SELECT RAISE(ABORT, 'the test bank is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS test_bank_no_delete BEFORE DELETE ON test_bank
+BEGIN SELECT RAISE(ABORT, 'the test bank is append-only'); END;
+
+-- The upstream commit a night reruns the bank at, fetched once per night so a restart reruns at the same one.
+CREATE TABLE IF NOT EXISTS bank_heads (
+  night_id TEXT PRIMARY KEY REFERENCES nights (id),
+  target TEXT NOT NULL,
+  head_sha TEXT NOT NULL,
+  at TEXT NOT NULL
+);
+
+-- One banked test's result at one commit in one night: the bank rerun's checkpoint per test (D55).
+CREATE TABLE IF NOT EXISTS bank_results (
+  night_id TEXT NOT NULL REFERENCES nights (id),
+  target TEXT NOT NULL,
+  bug_id TEXT NOT NULL,
+  bank_id INTEGER NOT NULL REFERENCES test_bank (id),
+  commit_sha TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('still_broken', 'fixed_upstream', 'changed', 'cant_tell')),
+  gist TEXT,
+  reason TEXT,
+  at TEXT NOT NULL,
+  PRIMARY KEY (night_id, bug_id, commit_sha)
+);
+CREATE TRIGGER IF NOT EXISTS bank_results_no_update BEFORE UPDATE ON bank_results
+BEGIN SELECT RAISE(ABORT, 'bank results are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS bank_results_no_delete BEFORE DELETE ON bank_results
+BEGIN SELECT RAISE(ABORT, 'bank results are append-only'); END;
+
+-- The commit that fixed a banked bug upstream, from an inverted bisect; one per night and bug (D55).
+CREATE TABLE IF NOT EXISTS bank_fixes (
+  night_id TEXT NOT NULL REFERENCES nights (id),
+  target TEXT NOT NULL,
+  bug_id TEXT NOT NULL,
+  bank_id INTEGER NOT NULL REFERENCES test_bank (id),
+  test_sha TEXT NOT NULL,
+  head_sha TEXT NOT NULL,
+  found INTEGER NOT NULL,
+  sha TEXT,
+  subject TEXT,
+  date TEXT,
+  reason TEXT,
+  at TEXT NOT NULL,
+  PRIMARY KEY (night_id, bug_id)
+);
+CREATE TRIGGER IF NOT EXISTS bank_fixes_no_update BEFORE UPDATE ON bank_fixes
+BEGIN SELECT RAISE(ABORT, 'bank fixes are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS bank_fixes_no_delete BEFORE DELETE ON bank_fixes
+BEGIN SELECT RAISE(ABORT, 'bank fixes are append-only'); END;
+
+-- The one-time fill of the bank from older nights' notes, once per target (D55).
+CREATE TABLE IF NOT EXISTS bank_migrations (
+  target TEXT PRIMARY KEY,
+  added INTEGER NOT NULL,
+  skipped INTEGER NOT NULL,
+  at TEXT NOT NULL
+);
+
 -- The full suite at a base commit, run once and reused by every night at that base.
 CREATE TABLE IF NOT EXISTS baselines (
   target TEXT NOT NULL,

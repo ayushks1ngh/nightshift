@@ -5,6 +5,7 @@ import {
   closeLedger,
   enqueueBugs,
   getBug,
+  listBank,
   listEvents,
   listTirionRuns,
   moveBug,
@@ -208,6 +209,39 @@ describe("real steps", () => {
     const log = readFileSync(join(temp.dir, "runs", summary.nightId, "night-shift.log"), "utf8");
     expect(log).toContain("[black-2] tirion reproduce session");
     expect(log).toContain("est. $0.2500");
+  });
+
+  it("banks each accepted reproduction, names what a fix also fixes in its PR, and rejects a fix that breaks a banked test", async () => {
+    const tirion = fakeTirion(() => ({ kind: "bug", reason: "crash", area: "crash", question: "" }));
+    const checked: string[] = [];
+    const { summary, api } = await night(tirion, {
+      bank: true,
+      crossFix: async (input) => {
+        checked.push(input.bugId);
+        return input.bugId === "black-1"
+          ? { alsoFixes: [], regressions: [{ bugId: "black-2", issue: 2, reason: "fails" }], unchecked: [] }
+          : { alsoFixes: [{ bugId: "black-77", issue: 77 }], regressions: [], unchecked: [] };
+      },
+    });
+    expect(summary.states).toEqual({ "black-1": "stopped", "black-2": "pr_open" });
+    expect(checked).toEqual(["black-1", "black-1", "black-1", "black-2"]);
+    expect(api.state.pulls[0]?.body).toContain("**Also fixes:** upstream issue 77.");
+    const ledger = openLedger(join(temp.dir, "night.sqlite"));
+    try {
+      expect(getBug(ledger, summary.nightId, "black-1")?.stopReason).toBe(
+        "fix: fix rejected after 3 tries: the fix breaks 1 banked test(s) that pass without it: upstream issue 2 (fails)",
+      );
+      const bank = listBank(ledger, BLACK.key);
+      expect(bank.map((e) => [e.bugId, e.source, e.baseSha, e.nightId])).toEqual([
+        ["black-1", "verifier", base, summary.nightId],
+        ["black-2", "verifier", base, summary.nightId],
+      ]);
+      expect(bank[1]?.testText).toBe(readFileSync(join(temp.dir, "worktrees", summary.nightId, "black-2", "tests/hindsight/test_black_2.py"), "utf8"));
+      expect(bank[1]?.sha256).toBe(getBug(ledger, summary.nightId, "black-2")?.frozenTestSha);
+      expect(bank[1]?.failureGist).toBe("x");
+    } finally {
+      closeLedger(ledger);
+    }
   });
 
   it("holds a style bug's fix to the stable-output check, and tells the Reproducer the area", async () => {

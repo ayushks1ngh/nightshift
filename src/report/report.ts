@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { BugState } from "../bug/states.js";
 import { upstreamIssueNumber } from "../github/mentions.js";
 import {
+  bankHead,
   COST_NOTE,
   countOutsideErrors,
   crashResumes,
@@ -14,6 +15,9 @@ import {
   listEvents,
   listNightEvents,
   listQuotaPauses,
+  listBank,
+  listBankFixes,
+  listBankResults,
   listTirionRuns,
   outsideErrorCounts,
   pausedMs,
@@ -24,6 +28,7 @@ import {
   type OutsideErrorKind,
   type TirionRunRecord,
 } from "../ledger/index.js";
+import type { CrossFixHit } from "../bank/cross-fix.js";
 import { noCulprit, type LocateResult } from "../roles/locator.js";
 import type { FixNote } from "../roles/steps.js";
 import type { Reproduction } from "../roles/verifier.js";
@@ -108,6 +113,8 @@ export function buildMorningReport(ledger: Ledger, nightId: string): string {
     "",
     ...needsYou(ledger, facts),
     ...carriedOver(ledger, facts),
+    ...alreadyFixed(ledger, facts),
+    ...bugBank(ledger, facts),
     ...caseFiles(ledger, facts, pastTriage),
     ...stoppedTable(ledger, facts, pastTriage),
     ...costAndTime(ledger, facts),
@@ -171,6 +178,57 @@ function carriedOver(ledger: Ledger, facts: Facts): string[] {
   return [...out, ""];
 }
 
+/**
+ * Banked bugs whose test passes at upstream's head tonight, with the commit the inverted bisect named
+ * (D55). Issue numbers are plain text, and the commit is not linked: it is upstream's.
+ */
+function alreadyFixed(ledger: Ledger, facts: Facts): string[] {
+  const out = ["## Already fixed upstream: candidates to close", ""];
+  const head = bankHead(ledger, facts.night.id);
+  if (head === undefined) {
+    return [...out, "The bug bank was not rerun tonight.", ""];
+  }
+  const passing = listBankResults(ledger, facts.night.id, head).filter((r) => r.status === "fixed_upstream");
+  if (passing.length === 0) {
+    return [...out, "None tonight: no banked test passes at upstream's head.", ""];
+  }
+  const entries = new Map(listBank(ledger, facts.night.target).map((e) => [e.bugId, e]));
+  const fixes = new Map(listBankFixes(ledger, facts.night.id).map((f) => [f.bugId, f]));
+  out.push(`Banked tests that now pass at upstream's \`${head.slice(0, 12)}\`, with the commit that fixed each, found by \`git bisect\`:`, "");
+  out.push("| Issue | Fixing commit | Subject | Date |", "|---|---|---|---|");
+  for (const result of passing) {
+    const issue = `upstream issue ${entries.get(result.bugId)?.issue ?? upstreamIssueNumber(result.bugId)}`;
+    const fix = fixes.get(result.bugId);
+    if (fix?.found === true) {
+      out.push(`| ${issue} | \`${(fix.sha ?? "").slice(0, 12)}\` | ${cell(fix.subject ?? "")} | ${(fix.date ?? "").slice(0, 10)} |`);
+    } else {
+      out.push(`| ${issue} | not found | ${cell(fix?.reason ?? "not bisected yet (out of time)")} | |`);
+    }
+  }
+  return [...out, ""];
+}
+
+/** Counts of tonight's bank rerun at upstream's head (D55). */
+function bugBank(ledger: Ledger, facts: Facts): string[] {
+  const out = ["## Bug bank", ""];
+  const banked = listBank(ledger, facts.night.target).length;
+  const head = bankHead(ledger, facts.night.id);
+  if (head === undefined) {
+    return [...out, `${banked} banked test(s); not rerun tonight (an empty bank, or upstream could not be fetched).`, ""];
+  }
+  const results = listBankResults(ledger, facts.night.id, head);
+  const count = (status: string) => results.filter((r) => r.status === status).length;
+  return [
+    ...out,
+    `Every banked reproduction test, rerun by code at upstream's \`${head.slice(0, 12)}\`: ${results.length} of ${banked} checked tonight.`,
+    "",
+    "| Still broken | Fixed upstream | Changed | Can't tell |",
+    "|---|---|---|---|",
+    `| ${count("still_broken")} | ${count("fixed_upstream")} | ${count("changed")} | ${count("cant_tell")} |`,
+    "",
+  ];
+}
+
 function gateHistory(facts: Facts, bugId: string): string[] {
   const lines: string[] = [];
   let round = 0;
@@ -223,6 +281,10 @@ function caseFiles(ledger: Ledger, facts: Facts, bugs: readonly Bug[]): string[]
       if (fix.diffstat !== undefined && fix.diffstat !== "") {
         out.push("", ...fenced(fix.diffstat), "");
       }
+    }
+    const also = note<CrossFixHit[]>(ledger, facts.night, bug.id, "also_fixes") ?? [];
+    if (also.length > 0) {
+      out.push(`- Also fixes: ${also.map((hit) => `upstream issue ${hit.issue}`).join(", ")} (their banked tests pass with this fix)`);
     }
     out.push("- Gate history:", ...gateHistory(facts, bug.id));
     out.push(`- Final state: **${bug.state}**${bug.stopReason === undefined ? "" : `: ${oneLine(bug.stopReason)}`}`, "");

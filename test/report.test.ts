@@ -3,8 +3,13 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { BugState } from "../src/bug/states.js";
 import {
+  bankEntry,
+  bankTest,
   closeLedger,
   COST_NOTE,
+  keepBankHead,
+  recordBankFix,
+  recordBankResult,
   enqueueBugs,
   freezeTest,
   moveBug,
@@ -186,6 +191,57 @@ describe("buildMorningReport", () => {
     expect(triaged).toContain("- Fix: none");
     expect(cases).toContain("- Final state: **stopped**: verify: reproduction rejected after 2 retries: passes");
     expect(cases).toMatch(/black-gatefail[\s\S]*Round 1: gate failed: CI failed: job tests ended failure/);
+  });
+
+  it("lists banked bugs already fixed upstream with the fixing commit, counts the bank, and names what a fix also fixes, all as plain text", () => {
+    const before = buildMorningReport(ledger, nightId);
+    expect(section(before, "Already fixed upstream: candidates to close")).toContain("The bug bank was not rerun tonight.");
+    expect(section(before, "Bug bank")).toContain("0 banked test(s); not rerun tonight");
+
+    const head = "e".repeat(40);
+    keepBankHead(ledger, nightId, "ayushks1ngh/black", head);
+    const statuses = { "black-11": "fixed_upstream", "black-12": "fixed_upstream", "black-13": "still_broken", "black-14": "changed", "black-15": "cant_tell", "black-16": "fixed_upstream" } as const;
+    for (const [bugId, status] of Object.entries(statuses)) {
+      const n = Number(bugId.split("-")[1]);
+      bankTest(ledger, {
+        target: "ayushks1ngh/black",
+        bugId,
+        issue: n,
+        testPath: `tests/hindsight/test_${n}.py`,
+        testId: `tests/hindsight/test_${n}.py::test_bug`,
+        testText: "x",
+        sha256: "s",
+        expectedSymptom: "boom",
+        failureGist: "AssertionError: boom",
+        baseSha: "b".repeat(40),
+        nightId: "earlier",
+        needsPreview: false,
+        source: "verifier",
+      });
+      const bankId = bankEntry(ledger, "ayushks1ngh/black", bugId)?.id as number;
+      recordBankResult(ledger, "ayushks1ngh/black", { nightId, bugId, bankId, commitSha: head, status });
+    }
+    const id = (bugId: string) => bankEntry(ledger, "ayushks1ngh/black", bugId)?.id as number;
+    recordBankFix(ledger, "ayushks1ngh/black", { nightId, bugId: "black-11", bankId: id("black-11"), testSha: "s", headSha: head, found: true, sha: "f".repeat(40), subject: "Fix | the parser", date: "2026-12-01T10:00:00Z" });
+    recordBankFix(ledger, "ayushks1ngh/black", { nightId, bugId: "black-12", bankId: id("black-12"), testSha: "s", headSha: head, found: false, reason: "could not tell: the bisect timed out" });
+    setNote(ledger, nightId, "black-ready", "also_fixes", [{ bugId: "black-13", issue: 13 }]);
+
+    const report = buildMorningReport(ledger, nightId);
+    const fixed = section(report, "Already fixed upstream: candidates to close");
+    expect(fixed).toContain("Banked tests that now pass at upstream's `eeeeeeeeeeee`");
+    expect(fixed).toContain("| upstream issue 11 | `ffffffffffff` | Fix \\| the parser | 2026-12-01 |");
+    expect(fixed).toContain("| upstream issue 12 | not found | could not tell: the bisect timed out | |");
+    expect(fixed).toContain("| upstream issue 16 | not found | not bisected yet (out of time) | |");
+    expect(fixed).not.toMatch(/github\.com|#\d/);
+    const bank = section(report, "Bug bank");
+    expect(bank).toContain("6 of 6 checked tonight");
+    expect(bank).toContain("| Still broken | Fixed upstream | Changed | Can't tell |\n|---|---|---|---|\n| 1 | 3 | 1 | 1 |");
+    expect(section(report, "Case files")).toContain("- Also fixes: upstream issue 13 (their banked tests pass with this fix)");
+  });
+
+  it("says when no banked test passes at upstream's head", () => {
+    keepBankHead(ledger, nightId, "ayushks1ngh/black", "e".repeat(40));
+    expect(section(buildMorningReport(ledger, nightId), "Already fixed upstream: candidates to close")).toContain("None tonight");
   });
 
   it("puts every other bug in the stopped table, with the step and the reason", () => {

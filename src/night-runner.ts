@@ -98,6 +98,11 @@ export interface NightOptions {
   now?: Clock;
   /** The gate lane; without it, bugs stay at `pr_open` and the night ends when the work lane is empty. */
   gate?: GatePass;
+  /**
+   * Live nights: reruns the bug bank before new bugs are queued (D55). A failure is logged and the
+   * night goes on; the work lane never waits on it beyond its own time limit.
+   */
+  bank?: (context: GateContext) => Promise<unknown>;
   /** The wait between gate passes once the work lane is empty; `GATE_POLL_MS` by default. */
   pollMs?: number;
   /** Waits `ms`; replaced in tests. */
@@ -162,6 +167,13 @@ export async function runNight(options: NightOptions): Promise<NightSummary> {
       log(`keeping the night's base ${night.baseSha}; ignoring ${options.baseSha}`);
     }
     recordNightEvent(ledger, night.id, resumed ? "resume" : "start");
+    if (options.bank !== undefined) {
+      try {
+        await options.bank({ ledger, journal, nightId: night.id, log });
+      } catch (error) {
+        log(`bug bank: the rerun failed, going on with the night: ${(error as Error).message}`);
+      }
+    }
     const added = enqueueBugs(ledger, night.id, options.bugs);
     log(`queued ${added} new bug(s)`);
     keepHistory(ledger, night.id, options.history ?? [], log);

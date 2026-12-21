@@ -117,6 +117,20 @@ export interface CommitTestArgs {
   expectedSymptom: string;
   python: string;
   timeoutMs: number;
+  /**
+   * For the bug bank's search for the commit that fixed a bug (D55), with `--term-old broken
+   * --term-new fixed`: a commit where the test fails with the symptom is old (exit 0), one where it
+   * passes is new (exit 1). Skips stay skips.
+   */
+  invert?: boolean;
+}
+
+/** A verdict for `git bisect --term-old broken --term-new fixed`: pass and fail swap; a skip stays a skip. */
+export function invertVerdict(verdict: CommitVerdict): CommitVerdict {
+  if (verdict.code === BISECT_GOOD) {
+    return { code: BISECT_BAD };
+  }
+  return verdict.code === BISECT_BAD ? { code: BISECT_GOOD } : verdict;
 }
 
 export interface CommitTestDeps {
@@ -159,7 +173,8 @@ export async function judgeCommit(args: CommitTestArgs, deps: CommitTestDeps = {
       return { code: BISECT_SKIP, reason: problem };
     }
     const run = await (deps.runTests ?? realRunTests)(args.worktree, args.testId, args.timeoutMs, deps.exec);
-    return bisectVerdict({ run, importsOwnCode: true, ...args });
+    const verdict = bisectVerdict({ run, importsOwnCode: true, ...args });
+    return args.invert === true ? invertVerdict(verdict) : verdict;
   } catch (error) {
     return { code: BISECT_SKIP, reason: `the step failed: ${(error as Error).message}` };
   } finally {
@@ -178,19 +193,28 @@ const STEP_WORDS: Readonly<Record<number, string>> = {
   [BISECT_SKIP]: "skip: the frozen test cannot run here, or fails differently",
 };
 
+const INVERTED_STEP_WORDS: Readonly<Record<number, string>> = {
+  [BISECT_GOOD]: "broken: the banked test fails with the symptom",
+  [BISECT_BAD]: "fixed: the banked test passes",
+  [BISECT_SKIP]: "skip: the banked test cannot run here, or fails differently",
+};
+
 /**
  * The body of one `git bisect run` step: reads `CommitTestArgs` from `argsFile`, judges the commit,
  * says what it found on `write`, and returns the exit code. A broken args file is a skip.
  */
 export async function bisectStep(argsFile: string, write: (text: string) => void, deps: CommitTestDeps = {}): Promise<number> {
   let verdict: CommitVerdict;
+  let words = STEP_WORDS;
   try {
-    verdict = await judgeCommit(JSON.parse(readFileSync(argsFile, "utf8")) as CommitTestArgs, deps);
+    const args = JSON.parse(readFileSync(argsFile, "utf8")) as CommitTestArgs;
+    words = args.invert === true ? INVERTED_STEP_WORDS : STEP_WORDS;
+    verdict = await judgeCommit(args, deps);
   } catch (error) {
     verdict = { code: BISECT_SKIP, reason: `could not read ${argsFile}: ${(error as Error).message}` };
   }
   const why = verdict.reason === undefined ? "" : ` (${verdict.reason})`;
-  write(`hindsight bisect: ${STEP_WORDS[verdict.code] ?? verdict.code}${why}\n`);
+  write(`hindsight bisect: ${words[verdict.code] ?? verdict.code}${why}\n`);
   return verdict.code;
 }
 
@@ -287,7 +311,7 @@ export async function locate(input: LocateInput): Promise<LocateResult> {
   const files = { frozenCopy: `${path}-test.py`, args: `${path}-args.json`, script: `${path}-run.sh` };
   const deadline = Date.now() + (input.timeLimitMs ?? LOCATE_MS);
   const left = () => Math.max(1000, deadline - Date.now());
-  await cleanUp(input.clone, path, files, exec);
+  await cleanUpBisect(input.clone, path, files, exec);
   try {
     mkdirSync(dirname(path), { recursive: true });
     copyFileSync(join(input.bugWorktree, input.testPath), files.frozenCopy);
@@ -344,33 +368,39 @@ export async function locate(input: LocateInput): Promise<LocateResult> {
     const [sha = "", subject = "", author = "", date = ""] = shown.trim().split("\n");
     return { located: true, culprit: { sha, subject, author, date }, goodTag, bisectLog };
   } finally {
-    await cleanUp(input.clone, path, files, exec);
+    await cleanUpBisect(input.clone, path, files, exec);
   }
 }
 
 const GIT_MS = 60_000;
 
 // Bisect writes refs and reflogs, which want an identity; a CI machine may have none configured.
-const IDENTITY = ["-c", "user.name=Hindsight", "-c", "user.email=hindsight@users.noreply.github.com"];
+export const IDENTITY = ["-c", "user.name=Hindsight", "-c", "user.email=hindsight@users.noreply.github.com"];
 
 /** git with a controlled environment (`gitEnv`) and an explicit identity, so it behaves the same on every machine. */
-function cleanGit(exec: Exec, cwd: string, args: readonly string[]): Promise<string> {
+export function cleanGit(exec: Exec, cwd: string, args: readonly string[]): Promise<string> {
   return execOk(exec, "git", [...IDENTITY, ...args], { cwd, timeoutMs: GIT_MS, env: gitEnv() });
 }
 
+/** The bisect's terms: `bad`/`good` by default; the bug bank uses `fixed`/`broken` (D55). */
+export interface BisectTerms {
+  bad: string;
+  good: string;
+}
+
 /**
- * The bisect's first bad commit, read from its refs rather than from git's human-readable output,
+ * The bisect's first bad commit (the first `fixed` one with the bank's terms), read from its refs rather than from git's human-readable output,
  * which changes between git versions: the bisect has found it when `refs/bisect/bad` is the only
  * commit left that is not reachable from a good commit. Undefined when the bisect ended without one,
  * such as when only skipped commits are left, or when it was cut short.
  */
-export async function firstBadCommit(exec: Exec, worktree: string): Promise<string | undefined> {
-  const bad = await exec("git", ["rev-parse", "--verify", "--quiet", "refs/bisect/bad^{commit}"], { cwd: worktree, timeoutMs: GIT_MS, env: gitEnv() });
+export async function firstBadCommit(exec: Exec, worktree: string, terms: BisectTerms = { bad: "bad", good: "good" }): Promise<string | undefined> {
+  const bad = await exec("git", ["rev-parse", "--verify", "--quiet", `refs/bisect/${terms.bad}^{commit}`], { cwd: worktree, timeoutMs: GIT_MS, env: gitEnv() });
   if (bad.code !== 0 || bad.timedOut) {
     return undefined;
   }
   const lines = (text: string) => text.split("\n").filter((line) => line !== "");
-  const goods = lines(await cleanGit(exec, worktree, ["for-each-ref", "--format=%(objectname)", "refs/bisect/good-*"]));
+  const goods = lines(await cleanGit(exec, worktree, ["for-each-ref", "--format=%(objectname)", `refs/bisect/${terms.good}-*`]));
   if (goods.length === 0) {
     return undefined;
   }
@@ -378,8 +408,8 @@ export async function firstBadCommit(exec: Exec, worktree: string): Promise<stri
   return candidates.length === 1 ? candidates[0] : undefined;
 }
 
-// `git bisect reset` and removing the bisect worktree; never throws, so it can run in `finally`.
-async function cleanUp(clone: Clone, path: string, files: Record<string, string>, exec: Exec): Promise<void> {
+/** `git bisect reset` and removing the bisect worktree and its files; never throws, so it can run in `finally`. */
+export async function cleanUpBisect(clone: Clone, path: string, files: Record<string, string>, exec: Exec): Promise<void> {
   try {
     await exec("git", [...IDENTITY, "bisect", "reset"], { cwd: path, timeoutMs: GIT_MS, env: gitEnv() });
   } catch {

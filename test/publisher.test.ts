@@ -182,4 +182,11 @@ describe("prText", () => {
     expect(unsure.body).toContain("**Culprit:** not found (could not tell: the test could not run at 22.1.0 (x))\n");
     expect(prText({ bugId: "black-1", bugTitle: "t", testPath: "p", testId: "p::t", fixSummary: "s" }).body).toContain("**Culprit:** not found\n");
   });
+
+  it("names what the fix also fixes as plain upstream issue numbers, and nothing when it fixes nothing else", () => {
+    const text = prText({ bugId: "black-1", bugTitle: "t", testPath: "p", testId: "p::t", fixSummary: "s", alsoFixes: [12, 34] });
+    expect(text.body).toContain("**Also fixes:** upstream issue 12, upstream issue 34. Their banked reproduction tests fail without this fix and pass with it.\n");
+    expect(text.body).not.toMatch(/#12|#34|github\.com/);
+    expect(prText({ bugId: "black-1", bugTitle: "t", testPath: "p", testId: "p::t", fixSummary: "s", alsoFixes: [] }).body).not.toContain("Also fixes");
+  });
 });
