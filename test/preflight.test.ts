@@ -22,13 +22,32 @@ const SQ_TOKEN = "fake-sonar-secretvalue";
 const REPO = "https://api.github.com/repos/ayushks1ngh/black";
 const WORKFLOWS = `${REPO}/actions/workflows?per_page=100`;
 const VALIDATE = "https://sonarcloud.io/api/authentication/validate";
+const GRAPHQL = "https://api.github.com/graphql";
+const KNOWN_TIMELINE = `https://api.github.com/repos/psf/black/issues/${config.knownFix.issue}/timeline?per_page=100`;
 
 type Answers = Record<string, { body: unknown; status?: number }>;
+
+/** GraphQL's answer for the known closed bug, closed by `pr`, or by nothing it knows of. */
+const closedBy = (pr?: number) => ({
+  body: {
+    data: {
+      repository: {
+        [`i${config.knownFix.issue}`]: {
+          closedByPullRequestsReferences: {
+            nodes: pr === undefined ? [] : [{ number: pr, merged: true, mergeCommit: { oid: "a".repeat(40) }, repository: { nameWithOwner: "psf/black" } }],
+          },
+          timelineItems: { nodes: [] },
+        },
+      },
+    },
+  },
+});
 
 const healthy: Answers = {
   [REPO]: { body: { permissions: { push: true } } },
   [VALIDATE]: { body: { valid: true } },
   [WORKFLOWS]: { body: { workflows: [{ name: "hindsight-ci", state: "active" }, { name: "Test", state: "disabled_manually" }] } },
+  [GRAPHQL]: closedBy(config.knownFix.pr),
 };
 
 function fakeDeps(over: Partial<PreflightDeps> = {}, answers: Answers = healthy) {
@@ -77,6 +96,7 @@ describe("pre-flight", () => {
       "✓ GitHub push access: GITHUB_TOKEN can push to ayushks1ngh/black",
       "✓ SonarQube token: SONAR_TOKEN is valid",
       "✓ Fork workflows: hindsight-ci is active; upstream workflows are disabled",
+      "✓ Backtest miner: found PR 5837 as the fix for upstream issue 5836 (through GraphQL)",
       "✓ Disk space: 50.0 GB free",
       "✓ No other night: no other night is running",
       "! Sleep: the machine may sleep during the night and stop the crew.",
@@ -102,6 +122,9 @@ describe("pre-flight", () => {
         [REPO]: { body: { permissions: { push: false } } },
         [VALIDATE]: { body: { valid: false } },
         [WORKFLOWS]: { body: { workflows: [{ name: "hindsight-ci", state: "active" }, { name: "Test", state: "active" }] } },
+        // What the fork-only token did to the miner: no link through GraphQL, none in the timeline.
+        [GRAPHQL]: closedBy(),
+        [KNOWN_TIMELINE]: { body: [{ event: "closed", commit_id: null }] },
       },
     );
     const { code, text } = await run(deps);
@@ -114,7 +137,10 @@ describe("pre-flight", () => {
     expect(text).toContain("✗ Disk space: 2.0 GB free; a night needs at least 10.0 GB");
     expect(text).toContain("✗ No other night: another night is running: pid 42");
     expect(text).toContain("✗ Tirion model login: a one-line prompt exited 1: bad login for ***");
-    expect(text).toContain("Pre-flight failed: 8 check(s) must be fixed before the night.\n");
+    expect(text).toContain(
+      "✗ Backtest miner: expected PR 5837 as the fix for upstream issue 5836, but no merged pull request of the project references it; the backtest miner may miss every fix",
+    );
+    expect(text).toContain("Pre-flight failed: 9 check(s) must be fixed before the night.\n");
     expect(text).not.toContain("secretvalue");
   });
 
@@ -126,6 +152,7 @@ describe("pre-flight", () => {
     expect(a.text).toContain("✗ GitHub push access: GITHUB_TOKEN is not set, in the environment or in .env");
     expect(a.text).toContain("✗ SonarQube token: SONAR_TOKEN is not set, in the environment or in .env");
     expect(a.text).toContain("✗ Fork workflows: GITHUB_TOKEN is not set, so the fork's workflows cannot be read");
+    expect(a.text).toContain("✗ Backtest miner: GITHUB_TOKEN is not set, so the miner cannot be checked with it");
     expect(a.text).toContain("Turn off sleep and hibernation");
 
     const slow = fakeDeps(
@@ -136,6 +163,7 @@ describe("pre-flight", () => {
     expect(b.text).toContain("✗ Tirion model login: a one-line prompt did not finish within 60 s");
     expect(b.text).toContain("✗ GitHub push access: GitHub: reading ayushks1ngh/black failed: HTTP 401");
     expect(b.text).toContain("✗ Fork workflows: hindsight-ci is missing on ayushks1ngh/black");
+    expect(b.text).toContain("✓ Backtest miner: found PR 5837 as the fix for upstream issue 5836 (through GraphQL)");
     expect(b.text).toContain("powercfg /change standby-timeout-ac 0");
     expect(b.text).not.toContain("systemd-inhibit");
   });

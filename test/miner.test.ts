@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backtestBugId, mineBacktestBugs, monthsBefore } from "../src/backtest/miner.js";
+import { backtestBugId, findFixingPr, mineBacktestBugs, monthsBefore, NO_FIX_WARN_AT } from "../src/backtest/miner.js";
 import { getTarget } from "../src/target/config.js";
 import { instantRetry } from "./helpers.js";
 
@@ -10,13 +10,18 @@ const SINCE = "2026-01-01T00:00:00.000Z";
 const ISSUES = `${REPO}/issues?state=closed&labels=T%3A%20bug&since=${encodeURIComponent(SINCE)}&per_page=100`;
 const sha = (n: number) => String(n).repeat(40).slice(0, 40);
 
-type Page = { body: unknown; link?: string; status?: number };
+const GRAPHQL = `${API}/graphql`;
 
-function fakeFetch(pages: Record<string, Page>) {
-  const calls: { url: string; headers: Record<string, string>; signal?: AbortSignal | null }[] = [];
+type Page = { body: unknown; link?: string; status?: number };
+type GraphqlBody = { query: string; variables: Record<string, unknown> };
+
+/** Answers REST reads from `pages`, and GraphQL queries from `graphql`. */
+function fakeFetch(pages: Record<string, Page>, graphql?: (body: GraphqlBody) => Page) {
+  const calls: { url: string; method: string; headers: Record<string, string>; signal?: AbortSignal | null; body?: GraphqlBody }[] = [];
   const fetch = (async (url: string, init: RequestInit) => {
-    calls.push({ url, headers: init.headers as Record<string, string>, signal: init.signal });
-    const page = pages[url];
+    const body = typeof init.body === "string" ? (JSON.parse(init.body) as GraphqlBody) : undefined;
+    calls.push({ url, method: init.method ?? "GET", headers: init.headers as Record<string, string>, signal: init.signal, body });
+    const page = url === GRAPHQL && graphql !== undefined && body !== undefined ? graphql(body) : pages[url];
     if (page === undefined) {
       throw new Error(`unexpected ${url}`);
     }
@@ -42,6 +47,44 @@ const closed = (commit: string | null) => ({ event: "closed", commit_id: commit 
 const pull = (number: number, merged = true) => ({ body: { number, merged, merge_commit_sha: merged ? sha(number) : null } });
 const files = (...names: string[]) => ({ body: names.map((filename) => ({ filename, status: filename.includes("gone") ? "removed" : "modified" })) });
 const commit = (number: number, parent: string | undefined) => ({ body: { parents: parent === undefined ? [] : [{ sha: parent }] } });
+
+/** The issue numbers a GraphQL query asks for, in order. */
+const asked = (query: string) => [...query.matchAll(/\bi(\d+): issue\(number: \1\)/g)].map((match) => Number(match[1]));
+const graphqlCalls = (calls: { url: string; body?: GraphqlBody }[]) => calls.filter((c) => c.url === GRAPHQL).map((c) => c.body as GraphqlBody);
+
+type Refs = { prs?: { number: number; merged?: boolean; repo?: string }[]; closer?: { __typename: string; oid?: string; number?: number } | null };
+
+const rawRefs = (refs: Refs) => ({
+  closedByPullRequestsReferences: {
+    nodes: (refs.prs ?? []).map((pr) => ({
+      number: pr.number,
+      merged: pr.merged ?? true,
+      mergeCommit: (pr.merged ?? true) ? { oid: sha(pr.number) } : null,
+      repository: { nameWithOwner: pr.repo ?? "psf/black" },
+    })),
+  },
+  timelineItems: { nodes: refs.closer === undefined ? [] : [{ closer: refs.closer }] },
+});
+
+/** A GraphQL endpoint that knows the closing PRs of `known` (null: no such issue) and none for every other issue. */
+function graphqlAnswers(known: Record<number, Refs | null>, errors?: unknown[]): (body: GraphqlBody) => Page {
+  return ({ query }) => {
+    const repository = Object.fromEntries(asked(query).map((n) => [`i${n}`, known[n] === null ? null : rawRefs(known[n] ?? {})]));
+    return { body: { data: { repository }, ...(errors === undefined ? {} : { errors }) } };
+  };
+}
+
+/** `count` closed bugs, numbered from 100, none with a fixing PR anywhere. */
+function unfixed(count: number): Record<string, Page> {
+  const numbers = Array.from({ length: count }, (_, i) => 100 + i);
+  const pages: Record<string, Page> = {
+    [ISSUES]: { body: numbers.map((n) => issue(n, new Date(Date.UTC(2026, 5, 1) + n * 60_000).toISOString())) },
+  };
+  for (const n of numbers) {
+    pages[`${REPO}/issues/${n}/timeline?per_page=100`] = { body: [closed(null)] };
+  }
+  return pages;
+}
 
 /** Every closed bug the miner meets, newest first, and why each is kept or skipped. */
 function history(): Record<string, Page> {
@@ -105,7 +148,8 @@ describe("mineBacktestBugs", () => {
   });
 
   it("keeps bugs closed by one merged PR that changed code and tests, newest first, and says why it skips the rest", async () => {
-    const { fetch, calls } = fakeFetch(history());
+    // GraphQL knows no closing PR for any of them, so each is read through its timeline.
+    const { fetch, calls } = fakeFetch(history(), graphqlAnswers({}));
     const logs: string[] = [];
     const cases = await mineBacktestBugs(BLACK, { since: SINCE, limit: 10, fetch, api: API, token: "t0k", log: (m) => logs.push(m) });
     expect(cases).toEqual([
@@ -133,6 +177,131 @@ describe("mineBacktestBugs", () => {
     ]);
     expect(calls.every((c) => c.headers.authorization === "Bearer t0k" && c.signal instanceof AbortSignal)).toBe(true);
     expect(calls.some((c) => c.url.includes("/pulls/19"))).toBe(false);
+    expect(graphqlCalls(calls).map((body) => asked(body.query))).toEqual([[18, 16, 15, 13, 12, 10]]);
+  });
+
+  it("finds the closing PRs through GraphQL, all issues in one query, choosing the PR the close names", async () => {
+    const pages = history();
+    pages[`${REPO}/pulls/23/files?per_page=100`] = files("src/black/b.py", "tests/test_c.py");
+    pages[`${REPO}/commits/${sha(23)}`] = commit(23, sha(3));
+    const { fetch, calls } = fakeFetch(
+      pages,
+      graphqlAnswers({
+        10: { prs: [{ number: 20 }], closer: { __typename: "PullRequest", number: 20 } },
+        12: { prs: [{ number: 30, repo: "someone/fork" }] },
+        13: { prs: [{ number: 21 }], closer: { __typename: "Commit", oid: sha(21) } },
+        15: { prs: [{ number: 23 }, { number: 22 }], closer: { __typename: "Commit", oid: sha(23) } },
+        16: { prs: [{ number: 24 }], closer: null },
+        18: { prs: [{ number: 25, merged: false }] },
+      }),
+    );
+    const logs: string[] = [];
+    const cases = await mineBacktestBugs(BLACK, { since: SINCE, limit: 10, fetch, api: API, token: "t0k", log: (m) => logs.push(m) });
+    expect(cases.map((c) => [c.issue.number, c.pr, c.mergeSha, c.baseSha])).toEqual([
+      [16, 24, sha(24), sha(2)],
+      [15, 23, sha(23), sha(3)],
+      [10, 20, sha(20), sha(1)],
+    ]);
+    expect(logs).toEqual([
+      "backtest: skipping upstream issue 18: the referencing pull requests were not merged",
+      "backtest: skipping upstream issue 13: PR 21 adds or changes no file under tests/",
+      "backtest: skipping upstream issue 12: no merged pull request of the project references it",
+      "backtest: found 3 case(s) among 6 closed bug(s) since 2026-01-01",
+    ]);
+    const [query] = graphqlCalls(calls);
+    expect(graphqlCalls(calls)).toHaveLength(1);
+    expect(query?.query).toMatch(/^query\(/);
+    expect(query?.query).not.toContain("mutation");
+    expect(query?.variables).toEqual({ owner: "psf", name: "black" });
+    expect(calls.filter((c) => c.url === GRAPHQL).every((c) => c.method === "POST" && c.headers.authorization === "Bearer t0k")).toBe(true);
+    // Only the issues GraphQL gave no merged PR of the project for are read through their timelines.
+    expect(calls.filter((c) => c.url.includes("/timeline")).map((c) => c.url)).toEqual([
+      `${REPO}/issues/18/timeline?per_page=100`,
+      `${REPO}/issues/12/timeline?per_page=100`,
+    ]);
+    expect(calls.some((c) => c.url === `${REPO}/pulls/24` || c.url === `${REPO}/pulls/20`)).toBe(false);
+  });
+
+  it("stops on a GraphQL answer with errors and no data, and says what GitHub said", async () => {
+    const retry = instantRetry();
+    const forbidden = { body: { data: null, errors: [{ type: "FORBIDDEN", message: "Resource not accessible by personal access token" }] } };
+    const { fetch, calls } = fakeFetch(history(), () => forbidden);
+    await expect(mineBacktestBugs(BLACK, { since: SINCE, limit: 10, fetch, api: API, token: "t0k", retry })).rejects.toThrow(
+      "GitHub GraphQL: reading the closing pull requests of 6 issue(s) of psf/black failed: Resource not accessible by personal access token",
+    );
+    expect(graphqlCalls(calls)).toHaveLength(1);
+    expect(retry.lines).toEqual([]);
+  });
+
+  it("tries again when GraphQL says it is rate limited, with HTTP 200", async () => {
+    const retry = instantRetry();
+    const answers = graphqlAnswers({ 16: { prs: [{ number: 24 }] } });
+    let first = true;
+    const { fetch } = fakeFetch(history(), (body) => {
+      if (first) {
+        first = false;
+        return { body: { errors: [{ type: "RATE_LIMITED", message: "API rate limit exceeded for user ID 1." }] } };
+      }
+      return answers(body);
+    });
+    const cases = await mineBacktestBugs(BLACK, { since: SINCE, limit: 1, fetch, api: API, token: "t0k", retry });
+    expect(cases.map((c) => c.issue.number)).toEqual([16]);
+    expect(retry.lines).toHaveLength(1);
+    expect(retry.lines[0]).toContain("try 1 of 5 failed: GitHub GraphQL: reading the closing pull requests of 6 issue(s) of psf/black failed: API rate limit exceeded");
+  });
+
+  it("reads an issue GraphQL could not through its timeline, and logs GraphQL's errors once", async () => {
+    const problem = { type: "NOT_FOUND", message: "Could not resolve to an Issue with the number of 10.", path: ["repository", "i10"] };
+    const { fetch, calls } = fakeFetch(history(), graphqlAnswers({ 10: null, 16: { prs: [{ number: 24 }] } }, [problem, problem]));
+    const logs: string[] = [];
+    const cases = await mineBacktestBugs(BLACK, { since: SINCE, limit: 10, fetch, api: API, token: "t0k", log: (m) => logs.push(m) });
+    expect(cases.map((c) => [c.issue.number, c.pr])).toEqual([
+      [16, 24],
+      [10, 20],
+    ]);
+    expect(logs[0]).toBe(
+      "backtest: GraphQL answered with errors, so the issues it gave nothing for are read through their timelines: Could not resolve to an Issue with the number of 10. (and 1 more)",
+    );
+    expect(calls.some((c) => c.url === `${REPO}/issues/10/timeline?per_page=100`)).toBe(true);
+    expect(calls.some((c) => c.url === `${REPO}/issues/16/timeline?per_page=100`)).toBe(false);
+  });
+
+  it("reads 50 issues per GraphQL query, and warns when not one closed bug has a fixing PR", async () => {
+    const { fetch, calls } = fakeFetch(unfixed(55), graphqlAnswers({}));
+    const logs: string[] = [];
+    expect(await mineBacktestBugs(BLACK, { since: SINCE, limit: 10, fetch, api: API, token: "t0k", log: (m) => logs.push(m) })).toEqual([]);
+    const batches = graphqlCalls(calls).map((body) => asked(body.query));
+    expect(batches.map((batch) => batch.length)).toEqual([50, 5]);
+    expect(batches[0]?.slice(0, 2)).toEqual([154, 153]);
+    expect(batches[1]).toEqual([104, 103, 102, 101, 100]);
+    expect(logs.slice(-2)).toEqual([
+      "backtest: found 0 case(s) among 55 closed bug(s) since 2026-01-01",
+      "backtest: found no fixing pull request for any of 55 closed bugs; the token may hide cross-references",
+    ]);
+  });
+
+  it("does not warn below the threshold, or when a fixing PR was found", async () => {
+    const few: string[] = [];
+    await mineBacktestBugs(BLACK, { since: SINCE, limit: 10, fetch: fakeFetch(unfixed(NO_FIX_WARN_AT - 1)).fetch, api: API, log: (m) => few.push(m) });
+    expect(few.at(-1)).toBe(`backtest: found 0 case(s) among ${NO_FIX_WARN_AT - 1} closed bug(s) since 2026-01-01`);
+
+    // A fixing PR that changed no test is still a fixing PR: the links are not hidden.
+    const pages = unfixed(NO_FIX_WARN_AT);
+    pages[`${REPO}/pulls/21/files?per_page=100`] = files("src/black/a.py");
+    const some: string[] = [];
+    const answers = graphqlAnswers({ 100: { prs: [{ number: 21 }] } });
+    await mineBacktestBugs(BLACK, { since: SINCE, limit: 10, fetch: fakeFetch(pages, answers).fetch, api: API, token: "t0k", log: (m) => some.push(m) });
+    expect(some.at(-1)).toBe(`backtest: found 0 case(s) among ${NO_FIX_WARN_AT} closed bug(s) since 2026-01-01`);
+  });
+
+  it("queries GraphQL only for the issues it still needs", async () => {
+    const pages = unfixed(55);
+    pages[`${REPO}/pulls/20/files?per_page=100`] = files("src/black/a.py", "tests/test_a.py");
+    pages[`${REPO}/commits/${sha(20)}`] = commit(20, sha(1));
+    const { fetch, calls } = fakeFetch(pages, graphqlAnswers({ 154: { prs: [{ number: 20 }] } }));
+    const cases = await mineBacktestBugs(BLACK, { since: SINCE, limit: 1, fetch, api: API, token: "t0k" });
+    expect(cases.map((c) => [c.issue.number, c.pr])).toEqual([[154, 20]]);
+    expect(graphqlCalls(calls)).toHaveLength(1);
   });
 
   it("stops at the limit and reads nothing more", async () => {
@@ -189,6 +358,20 @@ describe("mineBacktestBugs", () => {
     const cases = await mineBacktestBugs(BLACK, { since: SINCE, limit: 1, fetch: fakeFetch(pages).fetch, api: API, log: (m) => logs.push(m) });
     expect(cases.map((c) => c.issue.number)).toEqual([10]);
     expect(logs[1]).toBe("backtest: skipping upstream issue 16: PR 24 changes no file under src/, so it only changes tests and is not the fix");
+  });
+
+  it("finds one issue's fixing PR as the miner does, for the pre-flight check", async () => {
+    const pages = history();
+    const graphql = fakeFetch(pages, graphqlAnswers({ 10: { prs: [{ number: 20 }] } }));
+    expect(await findFixingPr(BLACK, 10, { fetch: graphql.fetch, api: API, token: "t0k" })).toEqual({ number: 20, mergeSha: sha(20), via: "graphql" });
+    expect(graphqlCalls(graphql.calls).map((body) => asked(body.query))).toEqual([[10]]);
+
+    const fallback = fakeFetch(pages, graphqlAnswers({}));
+    expect(await findFixingPr(BLACK, 10, { fetch: fallback.fetch, api: API, token: "t0k" })).toEqual({ number: 20, mergeSha: sha(20), via: "timeline" });
+
+    const anonymous = fakeFetch(pages);
+    expect(await findFixingPr(BLACK, 12, { fetch: anonymous.fetch, api: API })).toBe("no merged pull request of the project references it");
+    expect(anonymous.calls.some((c) => c.url === GRAPHQL)).toBe(false);
   });
 
   it("names backtest bugs apart from live ones", () => {
