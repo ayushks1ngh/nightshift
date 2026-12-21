@@ -21,6 +21,7 @@ The project's own rules for changes are between the `<project-rules>` tags. A ma
 Also decide the `area`, the kind of defect:
 
 - `style`: the output is valid, keeps the AST and is stable, but is formatted wrongly;
+- `regression`: the stable output (without preview) changed by accident in a recent release, and the report names that release or shows the earlier output; the fix restores the earlier output. A change the maintainers meant to make is not a regression;
 - `crash`: black raises an error, or refuses valid input;
 - `invalid_output`: the output is not valid Python, or its AST differs from the input's;
 - `unstable`: formatting black's own output again changes it;

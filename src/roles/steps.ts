@@ -37,13 +37,18 @@ export const CULPRIT_DIFF_LINES = 300;
 export interface TriageVerdict {
   kind: "bug" | "not_bug" | "needs_info" | "out_of_scope" | "suspicious";
   reason: string;
-  /** `style`, `crash`, `invalid_output`, `unstable` or `other`; free text in notes of older nights. */
+  /** `style`, `regression`, `crash`, `invalid_output`, `unstable` or `other`; free text in notes of older nights. */
   area: string;
   question?: string;
 }
 
 /** The triage area of a formatting style defect: its fix must not change stable output (D41). */
 export const STYLE_AREA = "style";
+/**
+ * The triage area of a stable-style regression: its test runs without preview, and its fix may change
+ * stable output only for that test's input (D46).
+ */
+export const REGRESSION_AREA = "regression";
 
 export interface RealStepDeps {
   config: TargetConfig;
@@ -217,6 +222,7 @@ export function realSteps(deps: RealStepDeps): StepFns {
       runTests: deps.runTests,
       check: deps.check,
       // A style bug's test must turn preview on before it is frozen (D44); the Fixer checks it again (D41).
+      // A regression's test asserts the earlier stable output, without preview (D46).
       preview: triageArea(context) === STYLE_AREA ? deps.config.preview : undefined,
       log: (message) => context.log(message, context.bug.id),
       retry: (reason) =>
@@ -314,7 +320,9 @@ export function realSteps(deps: RealStepDeps): StepFns {
     const recordAs = `fix-${round}`;
     const lastPushed = round > 1 ? getNote<string>(context.ledger, context.nightId, bug.id, "head_sha") : undefined;
     const say = (message: string) => context.log(message, bug.id);
-    const stableStyle = triageArea(context) === STYLE_AREA ? deps.config.preview : undefined;
+    const area = triageArea(context);
+    const regression = area === REGRESSION_AREA;
+    const stableStyle = area === STYLE_AREA || regression ? deps.config.preview : undefined;
 
     const firstPrompt = async (): Promise<[PromptName, Record<string, string>]> => {
       if (round === 1) {
@@ -342,6 +350,7 @@ export function realSteps(deps: RealStepDeps): StepFns {
           testDir: deps.config.testDir,
           baseline: deps.baseline,
           stableStyle,
+          regression,
           exec,
           runTests: deps.runTests,
         });

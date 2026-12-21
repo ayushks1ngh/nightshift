@@ -36,6 +36,11 @@ export interface FixCheckInput {
    * output as it was (D41).
    */
   stableStyle?: PreviewRules;
+  /**
+   * Set with `stableStyle` for a stable-style regression: the frozen test asserts the earlier stable
+   * output without preview, so it need not turn preview on; the rest of the suite keeps the D41 check (D46).
+   */
+  regression?: boolean;
   exec?: Exec;
   runTests?: typeof realRunTests;
 }
@@ -47,7 +52,7 @@ const firstLines = (text: string, n = 10) => text.trim().split("\n").slice(0, n)
  * other changed path is under `src/`, the frozen test passes, the full suite has no failure beyond
  * the baseline's, and no fewer passing tests than the baseline. For a style bug (`stableStyle`), also:
  * the frozen test runs under preview, and the rest of the suite without preview has exactly the
- * baseline's results.
+ * baseline's results. For a regression (`regression` too), the frozen test may run without preview.
  */
 export async function checkFix(input: FixCheckInput): Promise<Verdict> {
   const reject = (reason: string): Verdict => ({ ok: false, reason });
@@ -58,7 +63,7 @@ export async function checkFix(input: FixCheckInput): Promise<Verdict> {
   if (sha256File(testFile) !== input.frozenSha) {
     return reject(`the frozen test ${input.testPath} was changed; it must stay exactly as it was verified`);
   }
-  if (input.stableStyle !== undefined && !input.stableStyle.testText.test(readFileSync(testFile, "utf8"))) {
+  if (input.stableStyle !== undefined && input.regression !== true && !input.stableStyle.testText.test(readFileSync(testFile, "utf8"))) {
     // The frozen test failed at the base in the stable style, so any fix that makes it pass changes stable output.
     return {
       ok: false,
@@ -113,7 +118,10 @@ function stableChange(input: FixCheckInput, preview: PreviewRules, suite: TestRu
   const others = suite.tests.filter((t) => !isNode(t, input.testId));
   const failing = new Set(others.filter((t) => t.outcome === "failed" || t.outcome === "error").map((t) => t.id));
   const stableFixed = input.baseline.failingIds.filter((id) => !preview.testId.test(id) && !failing.has(id));
-  const rule = "a style fix must not change the stable output; put it behind a preview feature";
+  const rule =
+    input.regression === true
+      ? "a regression fix may change the stable output only for the frozen test's input"
+      : "a style fix must not change the stable output; put it behind a preview feature";
   if (stableFixed.length > 0) {
     return `without preview, tests that failed at the base now pass: ${stableFixed.slice(0, 10).join(", ")}; ${rule}`;
   }

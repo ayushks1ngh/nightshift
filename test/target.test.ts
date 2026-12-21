@@ -32,6 +32,10 @@ describe("target config", () => {
     expect(BLACK.projectRules).toContain("`Preview` feature in `src/black/mode.py`");
     expect(BLACK.projectRules).toContain("a crash, output that is not valid Python or whose AST differs");
     expect(BLACK.projectRules).toContain("is `not_bug`, unless it is one of the exceptions");
+    expect(BLACK.projectRules).toContain("A regression is an exception too: stable output that changed by accident in a recent release");
+    expect(BLACK.projectRules).toContain("It is fixed in the stable style by restoring the earlier stable output.");
+    expect(BLACK.projectRules).toContain("a regression is a `bug` with the `area` `regression`");
+    expect(BLACK.projectRules).toContain("For a `regression`, format without preview and assert the earlier stable output.");
     const preview = BLACK.preview as NonNullable<TargetConfig["preview"]>;
     for (const text of ["# flags: --preview\n", "black.Mode(preview=True)", "Mode(enabled_features={Preview.hug_parens})", "# flags: --unstable"]) {
       expect(preview.testText.test(text)).toBe(true);

@@ -247,6 +247,33 @@ describe("real steps", () => {
     expect(fixChecks.map((c) => c.stableStyle)).toEqual([BLACK.preview]);
   });
 
+  it.each([
+    { area: "style", reproduces: 2, stableStyle: BLACK.preview, regression: false },
+    { area: "regression", reproduces: 1, stableStyle: BLACK.preview, regression: true },
+    { area: "crash", reproduces: 1, stableStyle: undefined, regression: false },
+    { area: "invalid_output", reproduces: 1, stableStyle: undefined, regression: false },
+    { area: "unstable", reproduces: 1, stableStyle: undefined, regression: false },
+    { area: "other", reproduces: 1, stableStyle: undefined, regression: false },
+  ])("holds a `$area` bug to its verify and fix checks", async ({ area, reproduces, stableStyle, regression }) => {
+    // The first test never turns preview on; only a rewrite after a rejection does.
+    const tirion = fakeTirion(
+      (bugId) => (bugId === "black-2" ? { kind: "bug", reason: "r", area, question: "" } : { kind: "not_bug", reason: "r", area: "", question: "" }),
+      [],
+      (prompt) => (prompt.includes("did not accept it") ? "# flags: --preview\n" : ""),
+    );
+    const fixChecks: FixCheckInput[] = [];
+    const { summary } = await night(tirion, {
+      checkFix: async (input) => {
+        fixChecks.push(input);
+        return { ok: true };
+      },
+    });
+    expect(summary.states["black-2"]).toBe("pr_open");
+    // Only a style bug's test must turn preview on; a regression's asserts the earlier stable output.
+    expect(tirion.prompts.filter((p) => p.schema === "reproduce")).toHaveLength(reproduces);
+    expect(fixChecks.map((c) => [c.stableStyle, c.regression])).toEqual([[stableStyle, regression]]);
+  });
+
   it("sends a rejection back to the same session, and keeps the question for needs_info", async () => {
     const tirion = fakeTirion(
       (bugId) =>

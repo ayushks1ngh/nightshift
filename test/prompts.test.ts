@@ -67,10 +67,19 @@ describe("prompts", () => {
     expect(prompt).not.toContain("a design discussion about `--preview` features or `string_processing`");
   });
 
+  it("names the regression area in the triage, reproduce and fix prompts", () => {
+    const values = { project: "p", title: "t", body: "b", url: "u", testPath: "x", testId: "x::t", failure: "f", culprit: "c", area: "regression", projectRules: "r" };
+    expect(buildPrompt("triage", values)).toContain(
+      "- `regression`: the stable output (without preview) changed by accident in a recent release, and the report names that release or shows the earlier output",
+    );
+    expect(buildPrompt("reproduce", values)).toContain("so the test formats without preview and asserts the earlier stable output");
+    expect(buildPrompt("fix", values)).toContain("When triage called it a `regression`, the frozen test runs without preview");
+  });
+
   it("has schemas that require every answer field", () => {
     const triage = JSON.parse(readFileSync(schemaPath("triage"), "utf8"));
     expect(triage.properties.kind.enum).toEqual(["bug", "not_bug", "needs_info", "out_of_scope", "suspicious"]);
-    expect(triage.properties.area.enum).toEqual(["style", "crash", "invalid_output", "unstable", "other"]);
+    expect(triage.properties.area.enum).toEqual(["style", "regression", "crash", "invalid_output", "unstable", "other"]);
     const reproduce = JSON.parse(readFileSync(schemaPath("reproduce"), "utf8"));
     expect(reproduce.required).toEqual(["testPath", "testId", "expectedSymptom"]);
     expect(readFileSync(promptPath("retry"), "utf8")).toContain("{{reason}}");

@@ -195,6 +195,64 @@ describe("checkFix for a style bug", () => {
   });
 });
 
+describe("checkFix for a stable-style regression", () => {
+  const PREVIEW = { testText: /--preview|preview=True/, testId: /preview/ };
+  const PREVIEW_ID = "tests.test_format::test_simple_format[preview_x]";
+  const baseline = { passed: 2, failed: 2, skipped: 0, failingIds: ["tests.test_old::test_known", PREVIEW_ID] };
+  const RULE = "a regression fix may change the stable output only for the frozen test's input";
+
+  function regressionInput(suite: TestRun) {
+    // The frozen test asserts the earlier stable output, without preview.
+    writeFileSync(join(worktree, TEST_PATH), "def test_bug():\n    assert format(mode=Mode()) == EARLIER\n");
+    const fix = input(PASSING_TEST, suite);
+    return { ...fix, frozenSha: sha256File(join(worktree, TEST_PATH)), baseline, stableStyle: PREVIEW, regression: true };
+  }
+
+  it("accepts a stable fix whose frozen test runs without preview, when the rest of the suite keeps its results", async () => {
+    const fix = regressionInput(testRun("fail", [...GOOD_SUITE.tests, tc(PREVIEW_ID, "failed", "still")]));
+    expect(await checkFix(fix)).toEqual({ ok: true });
+    expect(fix.runs).toEqual([TEST_ID, "tests"]);
+    // The same frozen test, for a style bug, is a final rejection.
+    expect(await checkFix({ ...fix, regression: false })).toMatchObject({ ok: false, final: true });
+  });
+
+  it("lets a preview test start passing", async () => {
+    expect(await checkFix(regressionInput(testRun("fail", [...GOOD_SUITE.tests, tc(PREVIEW_ID, "passed")])))).toEqual({ ok: true });
+  });
+
+  it("rejects a fix that makes a stable test pass that failed at the base", async () => {
+    const suite = testRun("pass", [
+      tc("tests.test_a::test_a", "passed"),
+      tc("tests.test_b::test_b", "passed"),
+      tc("tests.test_old::test_known", "passed"),
+      tc("tests.hindsight.test_black_7::test_bug", "passed"),
+    ]);
+    expect(await checkFix(regressionInput(suite))).toEqual({
+      ok: false,
+      reason: `without preview, tests that failed at the base now pass: tests.test_old::test_known; ${RULE}`,
+    });
+  });
+
+  it("rejects a suite with more passing tests than the base, besides the frozen test and preview fixes", async () => {
+    const suite = testRun("fail", [...GOOD_SUITE.tests, tc("tests.test_new::test_new", "passed")]);
+    expect(((await checkFix(regressionInput(suite))) as { reason: string }).reason).toBe(
+      `without preview and the frozen test, the full suite passed 3 tests, not the 2 expected from the base; ${RULE}`,
+    );
+  });
+
+  it("rejects a fix that breaks another stable test", async () => {
+    const suite = testRun("fail", [
+      tc("tests.test_a::test_a", "passed"),
+      tc("tests.test_b::test_b", "failed", "changed output"),
+      tc("tests.test_old::test_known", "failed", "known"),
+      tc("tests.hindsight.test_black_7::test_bug", "passed"),
+    ]);
+    expect(((await checkFix(regressionInput(suite))) as { reason: string }).reason).toContain(
+      "the full suite has 1 failure(s) it did not have before: tests.test_b::test_b",
+    );
+  });
+});
+
 describe("runFixer", () => {
   function fixer(verdicts: Verdict[], attemptsUsed = 0) {
     const asked: (string | undefined)[] = [];

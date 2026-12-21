@@ -370,6 +370,14 @@ Format: **Decision**, then why, then what we gave up.
 
 **Gave up:** Dropping the preview clause entirely (design debates about the future style are still not bugs a test can show).
 
+## D46. A stable-style regression is fixed in the stable style (21 Dec 2026)
+
+**Decision:** Triage's `area` gains `regression`: stable output (without preview) that changed by accident in a recent release, where the report names the release or shows the earlier output. Black's project rules (D41) now list it as an exception: it is fixed in the stable style by restoring the earlier stable output, and the test asserts that output without preview. For a `regression`, the Verifier does not require preview in the test (D44 applies to `style` only), and `checkFix` gets the target's `preview` rules with `regression: true`: the frozen test need not turn preview on, but the rest of the suite, without the frozen test and preview tests, must still have exactly the baseline's results, the same check D41 applies to `style`. `style`, `crash`, `invalid_output`, `unstable` and `other` keep their checks.
+
+**Why:** The backtest showed upstream issue 5802 is a stable-style regression: a change meant for preview (upstream PR 5427) was not gated behind its preview check and changed stable output in 26.10.0. The maintainers fix such regressions in the stable style. D41 treated it as an ordinary style change, required preview, and the fixer check rejected the stable fix, so the bug stopped.
+
+**Gave up:** Telling a regression apart by code (by running the frozen test at the previous release): the Locator already does that for the culprit, but only after the test is frozen, and a regression's test must be written without preview from the start; letting a regression's fix change any other stable output.
+
 ---
 
 ## Open decisions

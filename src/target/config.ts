@@ -45,9 +45,10 @@ const BLACK_RULES = [
   "- Black's stable style changes only once a year, in the January major release. Between those releases, formatting valid code without `--preview` must give exactly the same output as before.",
   "- So a formatting (style) change goes behind a new or existing `Preview` feature in `src/black/mode.py`, applied only when it is on (`Preview.<feature> in mode`), and is tested with a test data case whose first line is `# flags: --preview`, or with `black.Mode(preview=True)`.",
   "- Exceptions, which may change the stable style at once: a crash, output that is not valid Python or whose AST differs from the input's, and unstable formatting (formatting black's own output again changes it).",
-  "- Triage: a request to change the stable style (a style preference, or a new style for valid code) is `not_bug`, unless it is one of the exceptions. A style defect that a `Preview` feature can fix is a `bug` with the `area` `style`.",
-  "- Reproduce: for a `style` bug, format with preview on (`black.Mode(preview=True)` or a `# flags: --preview` case), so the test fails now and passes once a preview feature fixes it. Never assert a new stable output.",
-  "- Fix: never change the stable output. Put a style fix behind a `Preview` feature; only the exceptions may be fixed in the stable style.",
+  "- A regression is an exception too: stable output that changed by accident in a recent release, such as a change meant for preview that was not gated behind its `Preview` check. The report names the release where the output changed, or shows the earlier output. It is fixed in the stable style by restoring the earlier stable output.",
+  "- Triage: a request to change the stable style (a style preference, or a new style for valid code) is `not_bug`, unless it is one of the exceptions. A style defect that a `Preview` feature can fix is a `bug` with the `area` `style`; a regression is a `bug` with the `area` `regression`.",
+  "- Reproduce: for a `style` bug, format with preview on (`black.Mode(preview=True)` or a `# flags: --preview` case), so the test fails now and passes once a preview feature fixes it. Never assert a new stable output. For a `regression`, format without preview and assert the earlier stable output.",
+  "- Fix: never change the stable output. Put a style fix behind a `Preview` feature; only the exceptions may be fixed in the stable style. A regression fix restores the earlier stable output for the reported input (for example by gating the accidental change behind its `Preview` check) and changes no other stable output.",
 ].join("\n");
 
 const TARGETS: Readonly<Record<string, TargetConfig>> = {
