@@ -73,6 +73,10 @@ npm run night -- --target ayushks1ngh/black --until 07:00
 # Writes runs/backtest-<date>/scorecard.md. Opens no PR.
 npm run night -- --target ayushks1ngh/black --backtest --limit 20
 
+# A new night leaves out bugs earlier nights settled (D48). For a demo that queues everything,
+# --fresh needs a scratch ledger once earlier nights opened PRs.
+npm run night -- --target ayushks1ngh/black --fresh --ledger .omega/scratch.sqlite
+
 # Rebuild a night's morning report from the ledger.
 npm run report -- --night <night-id>
 

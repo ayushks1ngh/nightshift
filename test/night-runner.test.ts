@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { closeLedger, getBug, openLedger, outsideErrorCounts } from "../src/ledger/index.js";
+import { closeLedger, getBug, listCarriedOver, openLedger, outsideErrorCounts } from "../src/ledger/index.js";
 import { HttpError, withRetry } from "../src/net/retry.js";
 import { MAX_OUTSIDE_DEFERRALS, runNight, type NightOptions } from "../src/night-runner.js";
 import type { StepFns } from "../src/omega/bug-workflow.js";
@@ -61,6 +61,27 @@ describe("runNight", () => {
     expect(out.at(-2)).toBe("2026-12-20T21:30:00.000Z [night] work lane idle; 2 pr_open\n");
     expect(out.at(-1)).toBe(`2026-12-20T21:30:00.000Z [night] morning report: ${summary.report}\n`);
     expect(readFileSync(summary.report, "utf8")).toContain("**2 bugs read**");
+  });
+
+  it("logs each bug an earlier night worked on and keeps those left out for the report, once", async () => {
+    const history = [
+      { bugId: "9", title: "nine", fromNight: "2026-12-19-octocat-hello-world", queue: false, reason: "fork PR #1 waiting for a person" },
+      { bugId: "1", title: "one", fromNight: "2026-12-19-octocat-hello-world", queue: true, reason: "one new attempt" },
+    ];
+    const summary = await runNight(options(recordingSteps().steps, { history, nightTag: "scratch-demo" }));
+    expect(summary.nightId).toBe("2026-12-20-scratch-demo-octocat-hello-world");
+    expect(out).toContain("2026-12-20T21:30:00.000Z [9] not queued: fork PR #1 waiting for a person\n");
+    expect(out).toContain("2026-12-20T21:30:00.000Z [1] queued again: one new attempt\n");
+    expect(out).toContain("2026-12-20T21:30:00.000Z [night] carried over 1 bug(s) from earlier nights\n");
+    const report = readFileSync(summary.report, "utf8");
+    expect(report).toContain("| 9 | nine | 2026-12-19-octocat-hello-world | unknown | fork PR #1 waiting for a person |");
+    await runNight(options(recordingSteps().steps, { history }));
+    const ledger = openLedger(join(temp.dir, "night.sqlite"));
+    try {
+      expect(listCarriedOver(ledger, summary.nightId)).toHaveLength(1);
+    } finally {
+      closeLedger(ledger);
+    }
   });
 
   it("stops a bug that throws and goes on with the next", async () => {

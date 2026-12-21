@@ -5,6 +5,7 @@ import {
   countOutsideErrors,
   DEFAULT_LEDGER_PATH,
   deferBug,
+  earlierBugsIn,
   endQuotaPause,
   enqueueBugs,
   finishNight,
@@ -16,6 +17,7 @@ import {
   moveBug,
   openLedger,
   openQuotaPause,
+  recordCarriedOver,
   recordNightEvent,
   recordOutsideError,
   recordQuotaPause,
@@ -31,6 +33,7 @@ import { onRetry, outsideError } from "./net/retry.js";
 import { inGateRound, resumeBug, runGateRound, type BugRunDeps, type StepFns } from "./omega/bug-workflow.js";
 import { DEFAULT_JOURNAL_PATH, openJournal, type Journal } from "./omega/effects.js";
 import { writeMorningReport } from "./report/report.js";
+import type { HistoryDecision } from "./roles/history.js";
 import { nightLogPath, openRunLog, type RunLog, type RunLogOptions } from "./run-log.js";
 import { localTime, type Clock } from "./log.js";
 import { QuotaExhaustedError } from "./tirion/quota.js";
@@ -81,8 +84,15 @@ export interface NightOptions {
   target: string;
   baseSha: string;
   bugs: readonly BugInput[];
+  /**
+   * What a new night did with bugs earlier nights already worked on (D48): each is logged, and those
+   * left out are kept for the morning report as carried over.
+   */
+  history?: readonly HistoryDecision[];
   steps: StepFns;
   ledgerPath?: string;
+  /** Goes into a new night's id; set for a scratch ledger (D48). */
+  nightTag?: string;
   journalPath?: string;
   log?: RunLogOptions;
   now?: Clock;
@@ -123,7 +133,8 @@ export interface NightSummary {
  * ones, then deferred bugs whose wait is over. After each bug, the gate lane gets one pass. A bug
  * that throws is stopped with the error as its reason (unless it was deferred), and the night goes
  * on. When the work lane is empty, the gate lane is polled until no PR is waiting and no bug is
- * deferred. Safe to kill at any moment and run again.
+ * deferred. Safe to kill at any moment and run again. The gate lane also watches the PRs of earlier
+ * nights of the target that are still waiting at `pr_open` or `gate_passed` (D48).
  *
  * With a deadline, the night fills its window: once the live queue is empty it keeps the gate lane
  * polling and runs `fill` (backtest batches), starts no new work `STOP_BEFORE_MS` before the
@@ -143,7 +154,7 @@ export async function runNight(options: NightOptions): Promise<NightSummary> {
   const ledger = openLedger(options.ledgerPath ?? DEFAULT_LEDGER_PATH, { now });
   const journal = await openJournal(options.journalPath ?? DEFAULT_JOURNAL_PATH);
   try {
-    const { night, resumed } = startOrResumeNight(ledger, options.target, options.baseSha);
+    const { night, resumed } = startOrResumeNight(ledger, options.target, options.baseSha, options.nightTag);
     const log = openRunLog(night.id, { now, ...options.log });
     log(`${resumed ? "resuming" : "starting"} night ${night.id} for ${night.target} at base ${night.baseSha}`);
     log(`log file: ${nightLogPath(night.id, options.log?.runsDir)}`);
@@ -153,6 +164,7 @@ export async function runNight(options: NightOptions): Promise<NightSummary> {
     recordNightEvent(ledger, night.id, resumed ? "resume" : "start");
     const added = enqueueBugs(ledger, night.id, options.bugs);
     log(`queued ${added} new bug(s)`);
+    keepHistory(ledger, night.id, options.history ?? [], log);
     const deadline = keepDeadline(ledger, night.id, options.deadline);
     const cutoff = deadline === undefined ? undefined : Date.parse(deadline) - (options.stopBeforeMs ?? STOP_BEFORE_MS);
     if (deadline !== undefined) {
@@ -170,7 +182,9 @@ export async function runNight(options: NightOptions): Promise<NightSummary> {
     };
     const canStart = () => cutoff === undefined || clock().getTime() < cutoff;
     const gateWaiting = () =>
-      options.gate === undefined ? [] : unfinishedBugs(ledger, night.id).filter((bug) => GATE_LANE_STATES.includes(bug.state));
+      options.gate === undefined
+        ? []
+        : [...unfinishedBugs(ledger, night.id).filter((bug) => GATE_LANE_STATES.includes(bug.state)), ...earlierBugsIn(ledger, night.id, GATE_LANE_STATES)];
     let paused: QuotaPause | undefined;
     const stopHeartbeat = (options.every ?? realEvery)(options.heartbeatMs ?? HEARTBEAT_MS, () => {
       const left = deadline === undefined ? "" : `; ${Math.max(0, Math.round((Date.parse(deadline) - clock().getTime()) / 60_000))} min to the deadline`;
@@ -332,6 +346,20 @@ function workOrder(ledger: Ledger, nightId: string, now: Date, first?: string): 
   const untouched = rest.filter((bug) => !rounds.includes(bug) && !started.includes(bug));
   const order = [...rounds, ...started, ...untouched, ...deferred];
   return [...order.filter((bug) => bug.id === first), ...order.filter((bug) => bug.id !== first)];
+}
+
+/** Logs one line per bug an earlier night worked on, and keeps those left out as carried over. */
+function keepHistory(ledger: Ledger, nightId: string, history: readonly HistoryDecision[], log: RunLog): void {
+  for (const decision of history) {
+    log(`${decision.queue ? "queued again" : "not queued"}: ${decision.reason}`, decision.bugId);
+  }
+  const carried = history
+    .filter((decision) => !decision.queue)
+    .map(({ bugId, title, url, fromNight, reason }) => ({ bugId, title, ...(url === undefined ? {} : { url }), fromNight, reason }));
+  if (carried.length > 0) {
+    recordCarriedOver(ledger, nightId, carried);
+    log(`carried over ${carried.length} bug(s) from earlier nights`);
+  }
 }
 
 const statesOf = (ledger: Ledger, nightId: string) => Object.fromEntries(listBugs(ledger, nightId).map((bug) => [bug.id, bug.state]));

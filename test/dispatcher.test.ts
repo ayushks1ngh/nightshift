@@ -66,6 +66,12 @@ describe("fetchOpenBugs", () => {
     expect(calls[0]?.signal).toBeInstanceOf(AbortSignal);
   });
 
+  it("keeps when each issue last changed upstream", async () => {
+    const { fetch } = fakeFetch({ [FIRST]: { body: [issue(10, "2026-01-01T00:00:00Z", { updated_at: "2026-12-21T08:00:00Z" })] } });
+    const bugs = await fetchOpenBugs(BLACK, { fetch, api: API });
+    expect(bugs[0]?.updatedAt).toBe("2026-12-21T08:00:00Z");
+  });
+
   it("sends the token when there is one", async () => {
     const { fetch, calls } = fakeFetch({ [FIRST]: { body: [] } });
     await fetchOpenBugs(BLACK, { fetch, api: API, token: "t0k" });

@@ -1,25 +1,30 @@
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { deadlineFrom, parseArgs, USAGE, type NightArgs } from "./args.js";
 import { backtestFill, realBacktestDeps, runBacktest } from "./backtest/lane.js";
 import { mineBacktestBugs } from "./backtest/miner.js";
 import { isEntryPoint } from "./entry.js";
 import { DEMO_BASE_SHA, demoBugs, demoSteps } from "./demo.js";
+import { pullState, type GitHub } from "./github/api.js";
 import { gateLane } from "./lanes/gate.js";
 import {
   bugCostMicros,
   closeLedger,
+  countOpenedPrs,
   currentNight,
   DEFAULT_LEDGER_PATH,
   listBugs,
   openLedger,
   type Baseline,
+  type BugInput,
   type Ledger,
 } from "./ledger/index.js";
 import { formatLine, log, type Clock, type Writer } from "./log.js";
 import { outsideError, withRetry } from "./net/retry.js";
 import { runNight } from "./night-runner.js";
-import { fetchOpenBugs, takeBugs } from "./roles/dispatcher.js";
+import { DEFAULT_JOURNAL_PATH } from "./omega/effects.js";
+import { fetchOpenBugs, takeBugs, type OpenBug } from "./roles/dispatcher.js";
+import { screenBugs, type HistoryDecision } from "./roles/history.js";
 import { realSteps } from "./roles/steps.js";
 import { openRunLog, type RunLogOptions } from "./run-log.js";
 import { ensureBaseline } from "./target/baseline.js";
@@ -51,6 +56,8 @@ export interface MainDeps {
   realNight?: RealNight;
   /** Runs `--backtest` for a known target. Replaced in tests. */
   realBacktest?: RealNight;
+  /** The default ledger, which `--fresh` must not run against once it has PRs. */
+  ledgerPath?: string;
 }
 
 /** How many past bugs a live night with a deadline mines to fill its spare time. */
@@ -81,6 +88,11 @@ export async function main(argv: readonly string[], deps: MainDeps = {}): Promis
   }
   const options = { now: deps.now, write: deps.out };
   const { args } = parsed;
+  const refusal = whyNotFresh(args, config.key, deps.ledgerPath);
+  if (refusal !== undefined) {
+    err(`${formatLine(`error: ${refusal}`, undefined, deps.now)}\n${USAGE}\n`);
+    return EXIT_BAD_ARGS;
+  }
   const what = args.backtest === true ? "backtest" : "night";
   const bugs = args.backtest === true ? `past bugs from ${config.upstream}, up to ${args.limit}` : `bugs from ${config.upstream}, up to ${args.limit}`;
   const window = args.until !== undefined ? `, until ${args.until}` : args.hours !== undefined ? `, for ${args.hours} h` : "";
@@ -93,6 +105,51 @@ export async function main(argv: readonly string[], deps: MainDeps = {}): Promis
     return EXIT_FAILED;
   }
   return EXIT_OK;
+}
+
+const isDefaultLedger = (path: string | undefined, defaultPath: string) => path === undefined || resolve(path) === resolve(defaultPath);
+
+/**
+ * Why `--fresh` must not run, or undefined when it may: it ignores earlier nights, so against the
+ * default ledger it would open second PRs for bugs earlier nights already opened PRs for. It runs
+ * only with a scratch ledger (`--ledger <path>`), or on a default ledger whose nights opened no PR (D48).
+ */
+export function whyNotFresh(args: NightArgs, target: string, defaultPath = DEFAULT_LEDGER_PATH): string | undefined {
+  if (args.fresh !== true || !isDefaultLedger(args.ledger, defaultPath) || !existsSync(defaultPath)) {
+    return undefined;
+  }
+  const ledger = openLedger(defaultPath);
+  let prs: number;
+  try {
+    prs = countOpenedPrs(ledger, target);
+  } finally {
+    closeLedger(ledger);
+  }
+  if (prs === 0) {
+    return undefined;
+  }
+  return `--fresh ignores earlier nights, and earlier nights in ${defaultPath} opened ${prs} PR(s) for ${target}; give it a scratch ledger with --ledger <path>`;
+}
+
+/** The journal that goes with a ledger: the default one, or `<name>.journal.sqlite` beside a scratch ledger. */
+export function journalPathFor(ledgerPath: string | undefined, defaultPath = DEFAULT_LEDGER_PATH): string {
+  if (ledgerPath === undefined || isDefaultLedger(ledgerPath, defaultPath)) {
+    return DEFAULT_JOURNAL_PATH;
+  }
+  return join(dirname(ledgerPath), `${basename(ledgerPath, extname(ledgerPath))}.journal.sqlite`);
+}
+
+/** The tag a scratch ledger's nights carry in their ids (`scratch-<file name>`), so no branch or worktree is shared. */
+export function nightTagFor(ledgerPath: string | undefined, defaultPath = DEFAULT_LEDGER_PATH): string | undefined {
+  if (ledgerPath === undefined || isDefaultLedger(ledgerPath, defaultPath)) {
+    return undefined;
+  }
+  const name = basename(ledgerPath, extname(ledgerPath))
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((part) => part !== "")
+    .join("-");
+  return name === "" ? "scratch" : `scratch-${name}`;
 }
 
 /** The tokens a real night needs, from the environment (or `.env`). Throws, naming what is missing, never a value. */
@@ -114,7 +171,10 @@ export function requireTokens(env: NodeJS.ProcessEnv = process.env): { github: s
 export async function runRealNight(args: NightArgs, config: TargetConfig, logOptions: RunLogOptions): Promise<void> {
   const say = (message: string) => log(message, logOptions);
   const tokens = requireTokens();
-  const { clone, base, env, baseline, bugs } = await withRetry("setting up the night", () => setUpNight(args, config, tokens.github, say), {
+  const ledgerPath = args.ledger ?? DEFAULT_LEDGER_PATH;
+  const now = logOptions.now ?? (() => new Date());
+  const setUp = () => setUpNight(args, config, { token: tokens.github, ledgerPath, now, say });
+  const { clone, base, env, baseline, bugs, history } = await withRetry("setting up the night", setUp, {
     tries: SETUP_TRIES,
     waitMs: () => SETUP_WAIT_MS,
     transient: (error) => outsideError(error)?.transient === true,
@@ -125,39 +185,83 @@ export async function runRealNight(args: NightArgs, config: TargetConfig, logOpt
     target: config.key,
     baseSha: base,
     bugs,
+    history,
+    ledgerPath,
+    journalPath: journalPathFor(args.ledger),
+    nightTag: nightTagFor(args.ledger),
     steps: realSteps({ config, clone, env, baseline, github }),
     gate: gateLane({ github, sonar: { projectKey: config.sonarProjectKey, token: tokens.sonar } }),
     log: logOptions,
-    deadline: deadlineFrom(args, (logOptions.now ?? (() => new Date()))()),
+    deadline: deadlineFrom(args, now()),
     // Used only when the night has a deadline, from the flags or kept in the ledger.
     fill: backtestFill(realBacktestDeps({ config, clone, mine }), FILL_BACKTEST_LIMIT),
   });
-  logOutcomes(summary.nightId, logOptions);
+  logOutcomes(summary.nightId, logOptions, ledgerPath);
 }
 
 /** How many times a real night tries its setup when an outside error stops it, and the wait between. */
 export const SETUP_TRIES = 4;
 export const SETUP_WAIT_MS = 5 * 60_000;
 
+interface SetUpDeps {
+  token: string;
+  ledgerPath: string;
+  now: Clock;
+  say: (message: string) => void;
+}
+
 /** Clone and fetch, the base, the environment, the baseline, and (new nights only) upstream's open bugs. */
-async function setUpNight(args: NightArgs, config: TargetConfig, token: string, say: (message: string) => void) {
+async function setUpNight(args: NightArgs, config: TargetConfig, deps: SetUpDeps) {
+  const { token, ledgerPath, say } = deps;
   const clone = await ensureClone(config, undefined, { log: say });
-  const existing = withLedger((ledger) => currentNight(ledger, config.key));
+  const existing = withLedger(ledgerPath, (ledger) => currentNight(ledger, config.key));
   const base = existing?.baseSha ?? (await baseCommit(clone));
   say(`${existing === undefined ? "new night at" : "resuming the night at"} base ${base}`);
   const env = await ensureEnv(config, clone, base, { log: say });
   let baseline: Baseline;
   try {
-    baseline = await withLedgerAsync((ledger) => ensureBaseline(ledger, config, clone, env, base, { log: say }));
+    baseline = await withLedgerAsync(ledgerPath, (ledger) => ensureBaseline(ledger, config, clone, env, base, { log: say }));
   } catch (error) {
     throw new Error(`baseline: ${(error as Error).message}`, { cause: error });
   }
   // A resumed night keeps its queue: bugs reported during the night wait for the next one (D11).
-  const bugs = existing === undefined ? takeBugs(await fetchOpenBugs(config, { token }), args.limit) : [];
-  if (existing === undefined) {
-    say(`read ${bugs.length} open bug(s) from ${config.upstream}`);
+  const github = { repo: config.fork, token };
+  const picked = existing === undefined ? await pickBugs(args, config, { ...deps, github }) : { bugs: [], history: [] };
+  return { clone, base, env, baseline, ...picked };
+}
+
+export interface PickDeps {
+  ledgerPath: string;
+  /** The fork, to read the state of earlier nights' PRs (read-only). */
+  github: GitHub;
+  token: string;
+  now: Clock;
+  say: (message: string) => void;
+  /** Reads upstream's open bugs; replaced in tests. */
+  fetchBugs?: () => Promise<OpenBug[]>;
+}
+
+/**
+ * A new night's queue: upstream's open bugs, less those earlier nights already settled (D48), up to
+ * `--limit`. With `--fresh`, earlier nights are ignored.
+ */
+export async function pickBugs(args: NightArgs, config: TargetConfig, deps: PickDeps): Promise<{ bugs: BugInput[]; history: HistoryDecision[] }> {
+  const open = await (deps.fetchBugs ?? (() => fetchOpenBugs(config, { token: deps.token })))();
+  deps.say(`read ${open.length} open bug(s) from ${config.upstream}`);
+  if (args.fresh === true) {
+    deps.say("--fresh: ignoring earlier nights; any open bug may be queued");
+    return { bugs: takeBugs(open, args.limit), history: [] };
   }
-  return { clone, base, env, baseline, bugs };
+  const screened = await withLedgerAsync(deps.ledgerPath, (ledger) =>
+    screenBugs(open, { ledger, target: config.key, now: deps.now(), prState: (n) => pullState(deps.github, n) }),
+  );
+  const left = screened.decisions.filter((decision) => !decision.queue).length;
+  if (left > 0) {
+    deps.say(`left out ${left} bug(s) that earlier nights already worked on`);
+  }
+  const bugs = takeBugs(screened.queue, args.limit);
+  const taken = new Set(bugs.map((bug) => bug.id));
+  return { bugs, history: screened.decisions.filter((decision) => !decision.queue || taken.has(decision.bugId)) };
 }
 
 /**
@@ -174,8 +278,8 @@ export async function runRealBacktest(args: NightArgs, config: TargetConfig, log
   say(`scorecard: ${result.scorecard}${result.finished ? "" : " (some bugs are not scored yet; run again to go on)"}`);
 }
 
-function withLedger<T>(work: (ledger: Ledger) => T): T {
-  const ledger = openLedger(DEFAULT_LEDGER_PATH);
+function withLedger<T>(path: string, work: (ledger: Ledger) => T): T {
+  const ledger = openLedger(path);
   try {
     return work(ledger);
   } finally {
@@ -183,8 +287,8 @@ function withLedger<T>(work: (ledger: Ledger) => T): T {
   }
 }
 
-async function withLedgerAsync<T>(work: (ledger: Ledger) => Promise<T>): Promise<T> {
-  const ledger = openLedger(DEFAULT_LEDGER_PATH);
+async function withLedgerAsync<T>(path: string, work: (ledger: Ledger) => Promise<T>): Promise<T> {
+  const ledger = openLedger(path);
   try {
     return await work(ledger);
   } finally {

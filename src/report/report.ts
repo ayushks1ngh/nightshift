@@ -4,9 +4,11 @@ import type { BugState } from "../bug/states.js";
 import { upstreamIssueNumber } from "../github/mentions.js";
 import {
   crashResumes,
+  getBug,
   getNight,
   getNote,
   listBugs,
+  listCarriedOver,
   listEvents,
   listNightEvents,
   listQuotaPauses,
@@ -103,6 +105,7 @@ export function buildMorningReport(ledger: Ledger, nightId: string): string {
     verdictLine(ledger, facts),
     "",
     ...needsYou(ledger, facts),
+    ...carriedOver(ledger, facts),
     ...caseFiles(ledger, facts, pastTriage),
     ...stoppedTable(facts, pastTriage),
     ...costAndTime(ledger, facts),
@@ -145,6 +148,25 @@ function needsYou(ledger: Ledger, facts: Facts): string[] {
     }
   }
   return ["## Needs you", "", ...(items.length === 0 ? ["Nothing tonight."] : items), ""];
+}
+
+/**
+ * Bugs this night left out because an earlier night already worked on them (D48), with the reason and
+ * where each stands now in its own night (the gate lane may have moved it tonight).
+ */
+function carriedOver(ledger: Ledger, facts: Facts): string[] {
+  const carried = listCarriedOver(ledger, facts.night.id);
+  const out = ["## Carried over from earlier nights", ""];
+  if (carried.length === 0) {
+    return [...out, "Nothing carried over.", ""];
+  }
+  out.push("| Bug | Title | From night | Now | Reason |", "|---|---|---|---|---|");
+  for (const item of carried) {
+    const earlier = getBug(ledger, item.fromNight, item.bugId);
+    const pr = earlier?.prNumber === undefined ? "" : ` ([PR #${earlier.prNumber}](https://github.com/${facts.night.target}/pull/${earlier.prNumber}))`;
+    out.push(`| ${item.bugId} | ${cell(item.title)} | ${item.fromNight} | ${earlier?.state ?? "unknown"}${pr} | ${cell(item.reason)} |`);
+  }
+  return [...out, ""];
 }
 
 function gateHistory(facts: Facts, bugId: string): string[] {

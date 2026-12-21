@@ -29,6 +29,15 @@ describe("parseArgs", () => {
     expect(parseArgs(["--target", "a/b", "--limit", "20", "--hours", "6.5"])).toEqual({ ok: true, args: { ...base, hours: 6.5 } });
   });
 
+  it("accepts --fresh and --ledger <path>", () => {
+    const base = { target: "a/b", owner: "a", repo: "b", limit: 10 };
+    expect(parseArgs(["--target", "a/b", "--fresh", "--ledger", "/tmp/scratch.sqlite"])).toEqual({
+      ok: true,
+      args: { ...base, fresh: true, ledger: "/tmp/scratch.sqlite" },
+    });
+    expect(parseArgs(["--target", "a/b", "--fresh"])).toEqual({ ok: true, args: { ...base, fresh: true } });
+  });
+
   it("accepts dots and underscores in the repository name", () => {
     const result = parseArgs(["--target", "my-org/repo_name.js"]);
     expect(result.ok).toBe(true);
@@ -71,6 +80,10 @@ describe("parseArgs", () => {
     [["--target", "a/b", "--backtest", "--backtest"], "--backtest was given more than once"],
     [["--target", "a/b", "--backtest", "--hours", "6"], "--backtest runs until every past bug is scored; --until and --hours are for a live night"],
     [["--target", "a/b", "--backtest", "--demo", "2"], "--demo and --backtest cannot be used together"],
+    [["--target", "a/b", "--fresh", "--fresh"], "--fresh was given more than once"],
+    [["--target", "a/b", "--ledger"], "--ledger needs a path to a ledger file"],
+    [["--target", "a/b", "--backtest", "--fresh"], "--fresh and --ledger are for a live night, not --backtest"],
+    [["--target", "a/b", "--demo", "2", "--ledger", "x.sqlite"], "--fresh and --ledger are for a live night; --demo keeps its own ledger"],
   ])("rejects %j", (argv, error) => {
     expect(parseArgs(argv)).toEqual({ ok: false, error });
   });

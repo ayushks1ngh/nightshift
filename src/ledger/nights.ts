@@ -61,16 +61,18 @@ export function getNight(ledger: Ledger, nightId: string): Night | undefined {
 
 /**
  * Returns the unfinished night for `target`, or starts a new one at `baseSha`. The base commit of an
- * existing night is never changed, so a restart works against the same frozen commit.
+ * existing night is never changed, so a restart works against the same frozen commit. A new night's
+ * id carries `tag` when given (`<date>-<tag>-<owner>-<repo>`), so a scratch ledger's nights never
+ * share an id, and so a branch or worktree, with the real ledger's (D48).
  */
-export function startOrResumeNight(ledger: Ledger, target: string, baseSha: string): NightStart {
+export function startOrResumeNight(ledger: Ledger, target: string, baseSha: string, tag?: string): NightStart {
   return inTransaction(ledger, () => {
     const existing = currentNight(ledger, target);
     if (existing !== undefined) {
       return { night: existing, resumed: true };
     }
     const startedAt = timestamp(ledger);
-    const id = freeId(ledger, nightIdFor(target, startedAt));
+    const id = freeId(ledger, nightIdFor(tag === undefined ? target : `${tag}:${target}`, startedAt));
     ledger.db
       .prepare("INSERT INTO nights (id, target, base_sha, started_at, status) VALUES (?, ?, ?, ?, 'running')")
       .run(id, target, baseSha, startedAt);

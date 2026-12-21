@@ -3,19 +3,36 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { demoBugs } from "../src/demo.js";
-import { closeLedger, enqueueBugs, moveBug, openLedger, recordTirionRun, startOrResumeNight } from "../src/ledger/index.js";
+import { parseArgs, type NightArgs } from "../src/args.js";
+import {
+  closeLedger,
+  enqueueBugs,
+  finishNight,
+  moveBug,
+  openLedger,
+  recordTirionRun,
+  setPrNumber,
+  startOrResumeNight,
+} from "../src/ledger/index.js";
 import {
   EXIT_BAD_ARGS,
   EXIT_FAILED,
   EXIT_OK,
   isEntryPoint,
+  journalPathFor,
   loadDotEnv,
   logOutcomes,
   main,
+  nightTagFor,
+  pickBugs,
   requireTokens,
+  whyNotFresh,
   type RealNight,
 } from "../src/night.js";
-import { tempDir } from "./helpers.js";
+import type { OpenBug } from "../src/roles/dispatcher.js";
+import { getTarget } from "../src/target/config.js";
+import { emptyState, memoryApi } from "./fakes/api.js";
+import { instantRetry, tempDir } from "./helpers.js";
 
 const fixed = () => new Date("2026-12-20T01:02:03.004Z");
 
@@ -67,7 +84,7 @@ describe("main", () => {
     expect(out).toEqual([]);
     expect(err).toEqual([
       "2026-12-20T01:02:03.004Z [night] error: missing --target owner/repo\n" +
-        "usage: npm run night -- --target <owner>/<repo> [--limit <n>] [--until <HH:MM> | --hours <n>] [--backtest] [--demo <n>]\n",
+        "usage: npm run night -- --target <owner>/<repo> [--limit <n>] [--until <HH:MM> | --hours <n>] [--fresh] [--ledger <path>] [--backtest] [--demo <n>]\n",
     ]);
   });
 
@@ -104,6 +121,138 @@ describe("main", () => {
     } finally {
       temp.remove();
     }
+  });
+});
+
+/** A ledger whose finished night left black-1 with fork PR 1 waiting, and black-2 triaged as not a bug. */
+function ledgerWithPrs(path: string): void {
+  const ledger = openLedger(path, { now: fixed });
+  const { night } = startOrResumeNight(ledger, "ayushks1ngh/black", "abc");
+  enqueueBugs(ledger, night.id, [
+    { id: "black-1", title: "a" },
+    { id: "black-2", title: "b" },
+  ]);
+  for (const state of ["triaged", "reproduced", "verified", "fixed", "pr_open", "gate_passed", "ready_for_review"] as const) {
+    moveBug(ledger, night.id, "black-1", state);
+  }
+  setPrNumber(ledger, night.id, "black-1", 1);
+  moveBug(ledger, night.id, "black-2", "stopped", "triage: not_bug: a question");
+  finishNight(ledger, night.id);
+  closeLedger(ledger);
+}
+
+const argsOf = (argv: string[]): NightArgs => {
+  const parsed = parseArgs(["--target", "ayushks1ngh/black", ...argv]);
+  if (!parsed.ok) {
+    throw new Error(parsed.error);
+  }
+  return parsed.args;
+};
+
+describe("--fresh and --ledger", () => {
+  it("refuses --fresh on the default ledger once earlier nights opened PRs, unless a scratch ledger is given", async () => {
+    const temp = tempDir("fresh-");
+    try {
+      const ledgerPath = join(temp.dir, "night.sqlite");
+      expect(whyNotFresh(argsOf(["--fresh"]), "ayushks1ngh/black", ledgerPath)).toBeUndefined();
+      ledgerWithPrs(ledgerPath);
+      expect(whyNotFresh(argsOf([]), "ayushks1ngh/black", ledgerPath)).toBeUndefined();
+      expect(whyNotFresh(argsOf(["--fresh"]), "someone/else", ledgerPath)).toBeUndefined();
+      expect(whyNotFresh(argsOf(["--fresh", "--ledger", join(temp.dir, "scratch.sqlite")]), "ayushks1ngh/black", ledgerPath)).toBeUndefined();
+      const refusal = `--fresh ignores earlier nights, and earlier nights in ${ledgerPath} opened 1 PR(s) for ayushks1ngh/black; give it a scratch ledger with --ledger <path>`;
+      expect(whyNotFresh(argsOf(["--fresh"]), "ayushks1ngh/black", ledgerPath)).toBe(refusal);
+      // Naming the default ledger itself is no scratch ledger.
+      expect(whyNotFresh(argsOf(["--fresh", "--ledger", join(temp.dir, ".", "night.sqlite")]), "ayushks1ngh/black", ledgerPath)).toBe(refusal);
+
+      const { out, err, deps } = capture();
+      const seen: NightArgs[] = [];
+      const realNight: RealNight = async (args) => {
+        seen.push(args);
+      };
+      const run = (argv: string[]) => main(["--target", "ayushks1ngh/black", ...argv], { ...deps, realNight, ledgerPath });
+      expect(await run(["--fresh"])).toBe(EXIT_BAD_ARGS);
+      expect(err[0]).toContain(`error: ${refusal}`);
+      expect(out).toEqual([]);
+      expect(seen).toEqual([]);
+      const scratch = join(temp.dir, "scratch.sqlite");
+      expect(await run(["--fresh", "--ledger", scratch])).toBe(EXIT_OK);
+      expect(seen).toEqual([expect.objectContaining({ fresh: true, ledger: scratch })]);
+    } finally {
+      temp.remove();
+    }
+  });
+
+  it("gives a scratch ledger its own journal and night ids", () => {
+    expect(journalPathFor(undefined)).toBe(".omega/journal.sqlite");
+    expect(journalPathFor(".omega/night.sqlite")).toBe(".omega/journal.sqlite");
+    expect(journalPathFor("/tmp/demo/Night 2.sqlite")).toBe("/tmp/demo/Night 2.journal.sqlite");
+    expect(nightTagFor(undefined)).toBeUndefined();
+    expect(nightTagFor("./.omega/night.sqlite")).toBeUndefined();
+    expect(nightTagFor("/tmp/demo/Night 2.sqlite")).toBe("scratch-night-2");
+    expect(nightTagFor("/tmp/__.sqlite")).toBe("scratch");
+  });
+});
+
+describe("pickBugs", () => {
+  const config = getTarget("ayushks1ngh/black");
+  const open = (n: number, updatedAt?: string): OpenBug => ({
+    id: `black-${n}`,
+    title: `bug ${n}`,
+    createdAt: "2026-12-01T00:00:00Z",
+    ...(updatedAt === undefined ? {} : { updatedAt }),
+  });
+
+  async function pick(argv: string[], bugs: OpenBug[]) {
+    const temp = tempDir("pick-");
+    try {
+      const ledgerPath = join(temp.dir, "night.sqlite");
+      ledgerWithPrs(ledgerPath);
+      const api = memoryApi(emptyState());
+      api.state.pulls.push({ number: 1, head: "h", base: "main", title: "t", body: "b", sha: "s", state: "open" });
+      const said: string[] = [];
+      const picked = await pickBugs(argsOf(argv), config, {
+        ledgerPath,
+        github: { repo: config.fork, token: "gh", fetch: api.fetch, retry: instantRetry() },
+        token: "gh",
+        now: () => new Date("2026-12-21T01:00:00.000Z"),
+        say: (line) => said.push(line),
+        fetchBugs: async () => bugs,
+      });
+      return { ...picked, said, calls: api.calls };
+    } finally {
+      temp.remove();
+    }
+  }
+
+  it("leaves out what earlier nights settled before taking --limit bugs", async () => {
+    const picked = await pick(["--limit", "2"], [open(1), open(3), open(2), open(4), open(5)]);
+    expect(picked.bugs.map((b) => b.id)).toEqual(["black-3", "black-4"]);
+    expect(picked.history.map((d) => [d.bugId, d.queue])).toEqual([
+      ["black-1", false],
+      ["black-2", false],
+    ]);
+    expect(picked.history[0]?.reason).toMatch(/^fork PR #1 waiting for a person at ready_for_review from night /);
+    expect(picked.calls).toEqual(["GET /repos/ayushks1ngh/black/pulls/1"]);
+    expect(picked.said).toEqual(["read 5 open bug(s) from psf/black", "left out 2 bug(s) that earlier nights already worked on"]);
+  });
+
+  it("queues a not_bug again when the issue changed, but only when it fits the limit", async () => {
+    const changed = [open(2, "2026-12-20T09:00:00Z"), open(3)];
+    const fits = await pick(["--limit", "2"], changed);
+    expect(fits.bugs.map((b) => b.id)).toEqual(["black-2", "black-3"]);
+    expect(fits.history.map((d) => [d.bugId, d.queue])).toEqual([["black-2", true]]);
+    expect(fits.said).toEqual(["read 2 open bug(s) from psf/black"]);
+    const cut = await pick(["--limit", "1"], [open(3), ...changed.slice(0, 1)]);
+    expect(cut.bugs.map((b) => b.id)).toEqual(["black-3"]);
+    expect(cut.history).toEqual([]);
+  });
+
+  it("queues everything with --fresh", async () => {
+    const picked = await pick(["--fresh", "--limit", "2"], [open(1), open(2), open(3)]);
+    expect(picked.bugs.map((b) => b.id)).toEqual(["black-1", "black-2"]);
+    expect(picked.history).toEqual([]);
+    expect(picked.calls).toEqual([]);
+    expect(picked.said).toEqual(["read 3 open bug(s) from psf/black", "--fresh: ignoring earlier nights; any open bug may be queued"]);
   });
 });
 
