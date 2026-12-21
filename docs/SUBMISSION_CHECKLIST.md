@@ -6,7 +6,7 @@
 
 - [x] Public, MIT licence, README.
 - [x] SonarQube gate passes on `main` (`ayushks1ngh_nightshift`).
-- [x] No secrets committed. Check again just before submitting: `git grep -nE "github_pat_|ghp_|sqp_|squ_"` must return nothing.
+- [x] No secrets committed. Check again just before submitting: `git grep -nE "github_pat_[A-Za-z0-9]|ghp_[A-Za-z0-9]{20}|sq[pua]_[a-f0-9]{20}"` must return nothing.
 - [ ] Branch `submission/final` reviewed, pushed, PR opened, CI and SonarQube green, merged by a person.
 - [ ] Official night evidence committed: `runs/<night>/night-shift.log`, `morning-report.md`, events.
 - [ ] README: demo video link and team section filled in.
