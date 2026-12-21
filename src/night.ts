@@ -4,6 +4,7 @@ import { deadlineFrom, parseArgs, USAGE, type NightArgs } from "./args.js";
 import { backtestFill, realBacktestDeps, runBacktest } from "./backtest/lane.js";
 import { mineBacktestBugs } from "./backtest/miner.js";
 import { isEntryPoint } from "./entry.js";
+import { lockPathFor, releaseOnExit, takeLock, type LockDeps } from "./lock.js";
 import { DEMO_BASE_SHA, demoBugs, demoSteps } from "./demo.js";
 import { pullState, type GitHub } from "./github/api.js";
 import { gateLane } from "./lanes/gate.js";
@@ -37,6 +38,8 @@ export { isEntryPoint };
 export const EXIT_OK = 0;
 export const EXIT_FAILED = 1;
 export const EXIT_BAD_ARGS = 2;
+/** Another night holds the lock on this ledger's directory (D53). */
+export const EXIT_LOCKED = 3;
 
 /** Runs a real night for a known target. Replaced in tests. */
 export type RealNight = (args: NightArgs, config: TargetConfig, log: RunLogOptions) => Promise<void>;
@@ -58,6 +61,8 @@ export interface MainDeps {
   realBacktest?: RealNight;
   /** The default ledger, which `--fresh` must not run against once it has PRs. */
   ledgerPath?: string;
+  /** How the night lock looks at other processes; replaced in tests. */
+  lockDeps?: LockDeps;
 }
 
 /** How many past bugs a live night with a deadline mines to fill its spare time. */
@@ -75,19 +80,53 @@ export async function main(argv: readonly string[], deps: MainDeps = {}): Promis
     err(`${formatLine(`error: ${parsed.error}`, undefined, deps.now)}\n${USAGE}\n`);
     return EXIT_BAD_ARGS;
   }
-  if (parsed.args.demo !== undefined) {
-    await runDemo(parsed.args, parsed.args.demo, deps);
-    return EXIT_OK;
+  const { args } = parsed;
+  if (args.demo !== undefined) {
+    const demo = args.demo;
+    const dir = args.demoDir ?? deps.demoDir ?? DEMO_DIR;
+    return withNightLock(join(dir, "night.sqlite"), deps, async () => {
+      await runDemo(args, demo, dir, deps);
+      return EXIT_OK;
+    });
   }
   let config: TargetConfig;
   try {
-    config = getTarget(parsed.args.target);
+    config = getTarget(args.target);
   } catch (error) {
     err(`${formatLine(`error: ${(error as Error).message}`, undefined, deps.now)}\n${USAGE}\n`);
     return EXIT_BAD_ARGS;
   }
+  // Taken before anything opens the ledger, so a refused second night writes nothing.
+  return withNightLock(args.ledger ?? deps.ledgerPath ?? DEFAULT_LEDGER_PATH, deps, () => runKnownTarget(args, config, deps));
+}
+
+/**
+ * Runs `work` while holding the lock of the ledger's directory (D53). Returns `EXIT_LOCKED` without
+ * running it when a running night holds the lock; a stale lock is taken over and logged.
+ */
+export async function withNightLock(ledgerPath: string, deps: MainDeps, work: () => Promise<number>): Promise<number> {
+  const err = deps.err ?? stderr;
+  const taken = takeLock(lockPathFor(ledgerPath), deps.lockDeps);
+  if (!taken.ok) {
+    const { pid, startedAt } = taken.holder;
+    err(`${formatLine(`another night is already running on this ledger (pid ${pid}, since ${startedAt}); not starting a second one`, undefined, deps.now)}\n`);
+    return EXIT_LOCKED;
+  }
+  if (taken.tookOver !== undefined) {
+    const { pid, why } = taken.tookOver;
+    log(`took over a stale lock${pid === 0 ? "" : ` from pid ${pid}`} (${why})`, { now: deps.now, write: deps.out });
+  }
+  const release = releaseOnExit(taken.lock);
+  try {
+    return await work();
+  } finally {
+    release();
+  }
+}
+
+async function runKnownTarget(args: NightArgs, config: TargetConfig, deps: MainDeps): Promise<number> {
+  const err = deps.err ?? stderr;
   const options = { now: deps.now, write: deps.out };
-  const { args } = parsed;
   const refusal = whyNotFresh(args, config.key, deps.ledgerPath);
   if (refusal !== undefined) {
     err(`${formatLine(`error: ${refusal}`, undefined, deps.now)}\n${USAGE}\n`);
@@ -311,13 +350,12 @@ export function logOutcomes(nightId: string, logOptions: RunLogOptions, ledgerPa
   }
 }
 
-async function runDemo(args: NightArgs, n: number, deps: MainDeps): Promise<void> {
-  const dir = deps.demoDir ?? DEMO_DIR;
+async function runDemo(args: NightArgs, n: number, dir: string, deps: MainDeps): Promise<void> {
   await runNight({
     target: args.target,
     baseSha: DEMO_BASE_SHA,
     bugs: demoBugs(n),
-    steps: demoSteps(deps.demoStepMs ?? DEMO_STEP_MS),
+    steps: demoSteps(args.demoStepMs ?? deps.demoStepMs ?? DEMO_STEP_MS),
     ledgerPath: join(dir, "night.sqlite"),
     journalPath: join(dir, "journal.sqlite"),
     log: { runsDir: join(dir, "runs"), now: deps.now, write: deps.out },

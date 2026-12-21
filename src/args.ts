@@ -16,17 +16,22 @@ export interface NightArgs {
   fresh?: boolean;
   /** The night ledger to use instead of the default; its journal sits beside it. */
   ledger?: string;
+  /** With `demo`: where the demo keeps its state, instead of `.omega/demo`. */
+  demoDir?: string;
+  /** With `demo`: how long each fake step takes. */
+  demoStepMs?: number;
 }
 
 export type ParseResult = { ok: true; args: NightArgs } | { ok: false; error: string };
 
 export const USAGE =
-  "usage: npm run night -- --target <owner>/<repo> [--limit <n>] [--until <HH:MM> | --hours <n>] [--fresh] [--ledger <path>] [--backtest] [--demo <n>]";
+  "usage: npm run night -- --target <owner>/<repo> [--limit <n>] [--until <HH:MM> | --hours <n>] [--fresh] [--ledger <path>] [--backtest] [--demo <n> [--demo-dir <path>] [--demo-step-ms <n>]]";
 
 export const MAX_DEMO_BUGS = 100;
 export const DEFAULT_LIMIT = 10;
 export const MAX_LIMIT = 100;
 export const MAX_HOURS = 24;
+export const MAX_DEMO_STEP_MS = 60_000;
 
 const HH_MM = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
@@ -43,6 +48,8 @@ const FLAGS: Readonly<Record<string, string>> = {
   "--until": "a local time like 06:30",
   "--hours": "a number of hours",
   "--ledger": "a path to a ledger file",
+  "--demo-dir": "a folder for the demo's state",
+  "--demo-step-ms": "a number of milliseconds",
 };
 
 /** Flags without a value. */
@@ -109,8 +116,10 @@ export function parseArgs(argv: readonly string[]): ParseResult {
   }
   const args: NightArgs = { ...parsed.args, limit, ...window, ...(backtest ? { backtest } : {}), ...history };
   const demo = values.get("--demo");
+  const demoDir = values.get("--demo-dir");
+  const stepMs = values.get("--demo-step-ms");
   if (demo === undefined) {
-    return { ok: true, args };
+    return demoDir === undefined && stepMs === undefined ? { ok: true, args } : fail("--demo-dir and --demo-step-ms are for --demo");
   }
   if (backtest) {
     return fail("--demo and --backtest cannot be used together");
@@ -122,7 +131,12 @@ export function parseArgs(argv: readonly string[]): ParseResult {
   if (typeof demoCount === "string") {
     return fail(demoCount);
   }
-  return { ok: true, args: { ...args, demo: demoCount } };
+  const demoStepMs = stepMs === undefined ? undefined : wholeNumber("--demo-step-ms", stepMs, MAX_DEMO_STEP_MS);
+  if (typeof demoStepMs === "string") {
+    return fail(demoStepMs);
+  }
+  const extra = { ...(demoDir === undefined ? {} : { demoDir }), ...(demoStepMs === undefined ? {} : { demoStepMs }) };
+  return { ok: true, args: { ...args, demo: demoCount, ...extra } };
 }
 
 function historyFlags(values: ReadonlyMap<string, string>): { fresh?: boolean; ledger?: string } {

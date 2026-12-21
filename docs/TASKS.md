@@ -84,6 +84,7 @@ All crew code is written with Tirion. If you use another AI tool, add it to the 
 - [x] README rewritten for the judges; evidence links still to add after the official run. (Tirion)
 - [x] Each Tirion run's own cost (`usage.turn`), not its resumed session's running total; existing ledgers corrected once; the report and scorecard say costs are local estimates; `npm run scorecard -- --night <id>` (D51). (Tirion)
 - [x] The backtest miner finds fixing PRs through GraphQL, which the fork-only token can read, with the REST timeline as fallback; it warns when it finds none, and pre-flight checks it on a known fix (D52). (Tirion)
+- [x] One night at a time: a lock per ledger, exit 3 for a second night, stale locks taken over; `npm run demo:plug` runs the pull-the-plug test in one command with a verdict from the ledger and journal (D53). (Tirion)
 - [ ] Record the pull-the-plug clip for the demo.
 - [ ] Polish the morning report; decide on Slack or Discord delivery.
 - [ ] **Pre-flight checklist**, then **run 2**: a retry if run 1 fell short, otherwise a second night.

@@ -15,7 +15,8 @@
     "night": "tsx src/night.ts",
     "report": "tsx src/report/cli.ts",
     "scorecard": "tsx src/backtest/cli.ts",
-    "preflight": "tsx src/preflight.ts"
+    "preflight": "tsx src/preflight.ts",
+    "demo:plug": "tsx --disable-warning=ExperimentalWarning src/demo-plug.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

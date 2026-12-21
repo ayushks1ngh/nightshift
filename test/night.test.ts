@@ -1,8 +1,11 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { demoBugs } from "../src/demo.js";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { LOCK_FILE } from "../src/lock.js";
+import { countDemoPrs, countStepDone, demoBugs } from "../src/demo.js";
+import { openJournal } from "../src/omega/effects.js";
 import { parseArgs, type NightArgs } from "../src/args.js";
 import {
   closeLedger,
@@ -17,6 +20,7 @@ import {
 import {
   EXIT_BAD_ARGS,
   EXIT_FAILED,
+  EXIT_LOCKED,
   EXIT_OK,
   isEntryPoint,
   journalPathFor,
@@ -36,16 +40,43 @@ import { instantRetry, tempDir } from "./helpers.js";
 
 const fixed = () => new Date("2026-12-20T01:02:03.004Z");
 
+// The night lock of a live night sits beside its ledger: keep it out of the repository's .omega.
+const lockHome = tempDir("night-lock-");
+const liveLedger = join(lockHome.dir, "night.sqlite");
+
 function capture() {
   const out: string[] = [];
   const err: string[] = [];
-  const deps = { now: fixed, out: (t: string) => out.push(t), err: (t: string) => err.push(t) };
+  const deps = { now: fixed, out: (t: string) => out.push(t), err: (t: string) => err.push(t), ledgerPath: liveLedger };
   return { out, err, deps };
 }
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
+
+afterAll(() => {
+  lockHome.remove();
+});
+
+/** A live process whose command line names `src/night.ts`, as a running night's does; resolves once it runs. */
+async function fakeNightProcess() {
+  const proc = spawn(process.execPath, ["-e", "process.stdout.write('up'); setInterval(() => {}, 1000)", "src/night.ts"], {
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  await new Promise((resolve) => proc.stdout.once("data", resolve));
+  return { pid: proc.pid as number, stop: () => proc.kill("SIGKILL") };
+}
+
+/** A pid no process has: a child that has already exited. */
+async function deadPid(): Promise<number> {
+  const proc = spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
+  await new Promise((resolve) => proc.on("exit", resolve));
+  return proc.pid as number;
+}
+
+const writeLock = (dir: string, pid: number) =>
+  writeFileSync(join(dir, LOCK_FILE), JSON.stringify({ pid, startedAt: "2026-12-20T00:00:00.000Z", command: "node src/night.ts", host: "h" }));
 
 describe("main", () => {
   it("runs a real night for a known target with its config and limit", async () => {
@@ -84,7 +115,7 @@ describe("main", () => {
     expect(out).toEqual([]);
     expect(err).toEqual([
       "2026-12-20T01:02:03.004Z [night] error: missing --target owner/repo\n" +
-        "usage: npm run night -- --target <owner>/<repo> [--limit <n>] [--until <HH:MM> | --hours <n>] [--fresh] [--ledger <path>] [--backtest] [--demo <n>]\n",
+        "usage: npm run night -- --target <owner>/<repo> [--limit <n>] [--until <HH:MM> | --hours <n>] [--fresh] [--ledger <path>] [--backtest] [--demo <n> [--demo-dir <path>] [--demo-step-ms <n>]]\n",
     ]);
   });
 
@@ -97,7 +128,7 @@ describe("main", () => {
   it("writes to stdout and stderr by default", async () => {
     const stdout = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
     const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-    expect(await main(["--target", "ayushks1ngh/black"], { realNight: async () => undefined })).toBe(EXIT_OK);
+    expect(await main(["--target", "ayushks1ngh/black"], { realNight: async () => undefined, ledgerPath: liveLedger })).toBe(EXIT_OK);
     expect(await main([])).toBe(EXIT_BAD_ARGS);
     expect(stdout).toHaveBeenCalledTimes(1);
     expect(stderr).toHaveBeenCalledTimes(1);
@@ -118,9 +149,81 @@ describe("main", () => {
       expect(out.join("")).not.toContain("started");
       const log = readFileSync(join(temp.dir, "runs", "2026-12-20-octocat-hello-world", "night-shift.log"), "utf8");
       expect(log).toContain("[demo-1] triage started");
+      const journal = await openJournal(join(temp.dir, "journal.sqlite"));
+      try {
+        expect(await countStepDone(journal, "2026-12-20-octocat-hello-world", "demo-2", "fix")).toBe(1);
+        expect(await countDemoPrs(journal, "2026-12-20-octocat-hello-world", "demo-2")).toBe(1);
+      } finally {
+        journal.close();
+      }
+      expect(existsSync(join(temp.dir, LOCK_FILE))).toBe(false);
     } finally {
       temp.remove();
     }
+  });
+
+  it("takes the demo's state folder and step time from --demo-dir and --demo-step-ms", async () => {
+    const temp = tempDir("demo-dir-");
+    try {
+      const { deps } = capture();
+      const dir = join(temp.dir, "plug");
+      expect(await main(["--target", "octocat/hello-world", "--demo", "1", "--demo-dir", dir, "--demo-step-ms", "1"], deps)).toBe(EXIT_OK);
+      expect(existsSync(join(dir, "night.sqlite"))).toBe(true);
+    } finally {
+      temp.remove();
+    }
+  });
+});
+
+describe("the night lock", () => {
+  it("refuses a second night with exit 3 while a running night holds the lock, before any ledger write", async () => {
+    const temp = tempDir("lock-held-");
+    const holder = await fakeNightProcess();
+    try {
+      writeLock(temp.dir, holder.pid);
+      const { out, err, deps } = capture();
+      expect(await main(["--target", "octocat/hello-world", "--demo", "2"], { ...deps, demoDir: temp.dir, demoStepMs: 0 })).toBe(EXIT_LOCKED);
+      expect(err).toEqual([
+        `2026-12-20T01:02:03.004Z [night] another night is already running on this ledger (pid ${holder.pid}, since 2026-12-20T00:00:00.000Z); not starting a second one\n`,
+      ]);
+      expect(out).toEqual([]);
+      expect(existsSync(join(temp.dir, "night.sqlite"))).toBe(false);
+      expect(JSON.parse(readFileSync(join(temp.dir, LOCK_FILE), "utf8"))).toMatchObject({ pid: holder.pid });
+
+      // A live night and a backtest on the same ledger share the lock.
+      const ledgerPath = join(temp.dir, "night.sqlite");
+      const realNight: RealNight = async () => undefined;
+      expect(await main(["--target", "ayushks1ngh/black", "--ledger", ledgerPath], { ...deps, realNight })).toBe(EXIT_LOCKED);
+      expect(await main(["--target", "ayushks1ngh/black", "--backtest"], { ...deps, realBacktest: realNight, ledgerPath })).toBe(EXIT_LOCKED);
+      expect(existsSync(ledgerPath)).toBe(false);
+    } finally {
+      holder.stop();
+      temp.remove();
+    }
+  });
+
+  it("takes over a stale lock whose pid is not running, and releases it at the end", async () => {
+    const temp = tempDir("lock-stale-");
+    try {
+      const pid = await deadPid();
+      writeLock(temp.dir, pid);
+      const { out, deps } = capture();
+      expect(await main(["--target", "octocat/hello-world", "--demo", "1"], { ...deps, demoDir: temp.dir, demoStepMs: 0 })).toBe(EXIT_OK);
+      expect(out[0]).toBe(`2026-12-20T01:02:03.004Z [night] took over a stale lock from pid ${pid} (not running)\n`);
+      expect(existsSync(join(temp.dir, LOCK_FILE))).toBe(false);
+    } finally {
+      temp.remove();
+    }
+  });
+
+  it("releases the lock when the night fails", async () => {
+    const { deps } = capture();
+    const realNight: RealNight = async () => {
+      expect(existsSync(join(lockHome.dir, LOCK_FILE))).toBe(true);
+      throw new Error("clone failed");
+    };
+    expect(await main(["--target", "ayushks1ngh/black"], { ...deps, realNight })).toBe(EXIT_FAILED);
+    expect(existsSync(join(lockHome.dir, LOCK_FILE))).toBe(false);
   });
 });
 

@@ -87,6 +87,7 @@ Kill the process at any moment, run `npm run night` again, and it carries on:
 5. **Every step is safe to run twice.** The interrupted step may run again, so no step depends on running exactly once.
 6. **An effect a dead run still holds is deferred, not failed.** When the crew died inside push or "open PR", Omega's claim on that journal step refuses a rerun until its lease ends. The step then marks the bug `deferred_until` the lease's end and leaves it in its state; the night runner retries deferred bugs after the rest of the queue (D30). Push, open-PR and the gate comment use a 3-minute lease; the open-PR lookup (before the effect and again inside it) prevents a duplicate PR.
 7. **What later steps need is in the ledger.** The verified reproduction, the Locator's result, the fix summary, the pushed head and the gate findings are `bug_notes` rows, so a gate round or a restart never depends on data passed between workflow steps (D32).
+8. **One night at a time per ledger.** A night takes `night.lock` beside its ledger (`O_EXCL`; pid, start time, command line, host) before it opens the ledger. A second night on the same ledger exits 3 while the first runs; a lock whose pid is dead (after `kill -9`) is taken over and logged. Live nights, `--backtest` and `--demo` take it; `report` and `scorecard` only read (D53). `npm run demo:plug` runs the whole kill-and-resume test, lock check included, and judges it from the ledger and journal.
 
 ## 6. How Omega runs Tirion
 

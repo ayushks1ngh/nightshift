@@ -22,6 +22,11 @@ describe("parseArgs", () => {
     expect(parseArgs(["--demo", "3", "--target", "octocat/hello-world"])).toEqual({ ok: true, args });
   });
 
+  it("accepts --demo-dir <path> and --demo-step-ms <n> with --demo", () => {
+    const args = { target: "a/b", owner: "a", repo: "b", demo: 3, limit: 10, demoDir: "/tmp/plug", demoStepMs: 500 };
+    expect(parseArgs(["--target", "a/b", "--demo", "3", "--demo-dir", "/tmp/plug", "--demo-step-ms", "500"])).toEqual({ ok: true, args });
+  });
+
   it("accepts --backtest, --until and --hours", () => {
     const base = { target: "a/b", owner: "a", repo: "b", limit: 20 };
     expect(parseArgs(["--target", "a/b", "--backtest", "--limit", "20"])).toEqual({ ok: true, args: { ...base, backtest: true } });
@@ -84,6 +89,10 @@ describe("parseArgs", () => {
     [["--target", "a/b", "--ledger"], "--ledger needs a path to a ledger file"],
     [["--target", "a/b", "--backtest", "--fresh"], "--fresh and --ledger are for a live night, not --backtest"],
     [["--target", "a/b", "--demo", "2", "--ledger", "x.sqlite"], "--fresh and --ledger are for a live night; --demo keeps its own ledger"],
+    [["--target", "a/b", "--demo-dir", "/tmp/plug"], "--demo-dir and --demo-step-ms are for --demo"],
+    [["--target", "a/b", "--demo-step-ms", "5"], "--demo-dir and --demo-step-ms are for --demo"],
+    [["--target", "a/b", "--demo", "2", "--demo-step-ms", "0"], '--demo-step-ms "0" must be a whole number from 1 to 60000'],
+    [["--target", "a/b", "--demo", "2", "--demo-dir"], "--demo-dir needs a folder for the demo's state"],
   ])("rejects %j", (argv, error) => {
     expect(parseArgs(argv)).toEqual({ ok: false, error });
   });

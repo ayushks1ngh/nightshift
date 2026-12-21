@@ -84,6 +84,32 @@ npm test
 npm run night -- --target octocat/hello-world --demo 3
 ```
 
+### Try the pull-the-plug test yourself
+
+One command, with no tokens, no Tirion and no network:
+
+```sh
+npm ci && npm run demo:plug
+```
+
+It starts a simulated night of 3 bugs in a fresh folder under `.omega/demo-plug/`, checks that a second start on the same ledger is refused, kills the night's whole process group with `SIGKILL` while bug 2 is mid-step, starts the same night again, and judges the result from the ledger and the journal, not from the log. It exits 0 only when every check holds. A real run:
+
+```text
+demo:plug: a demo night with 3 bugs, state in .omega/demo-plug/2026-12-21T15-35-03-989Z
+night started (pid 409665, in its own process group)
+lock check: a second start was refused with exit 3 ✓
+pulled the plug at 2026-12-21T15:35:13.549Z during demo-2 reproduce
+started the same night again: took over a stale lock from pid 409665 (not running)
+night finished (exit 0)
+
+bug     finished before the kill                    ran once  PRs  state
+demo-1  triage reproduce verify locate fix publish  ✓         1 ✓  pr_open ✓
+demo-2  triage                                      ✓         1 ✓  pr_open ✓
+demo-3  (none)                                      ✓         1 ✓  pr_open ✓
+
+PASS: nothing that finished before the kill ran again, one PR per bug, every bug at pr_open
+```
+
 A real night:
 
 ```sh
