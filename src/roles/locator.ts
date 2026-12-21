@@ -43,7 +43,7 @@ export interface StepCheck {
   testId: string;
   testPath: string;
   expectedSymptom: string;
-  /** Whether `import black` at this commit loads the commit's own code. */
+  /** Whether the target's package at this commit imports the commit's own code (true when the target names no package). */
   importsOwnCode: boolean;
 }
 
@@ -72,13 +72,13 @@ const withGist = (output: string) => (outputGist(output) === "" ? "" : `; output
 /**
  * What one commit means to bisect: good (0) only when the frozen test ran and passed; bad (1) only
  * when it failed with the frozen symptom and not with a setup error; skip (125) for everything else,
- * including a commit whose own black cannot even be imported (D16). A skip says why.
+ * including a commit whose own code cannot even be imported (D16). A skip says why.
  */
 export function bisectVerdict(check: StepCheck): CommitVerdict {
   const skip = (reason: string): CommitVerdict => ({ code: BISECT_SKIP, reason });
   const { run } = check;
   if (!check.importsOwnCode) {
-    return skip("`import black` does not load this commit's own code");
+    return skip("the target's package does not import this commit's own code");
   }
   if (run.status === "cannot_run") {
     return skip(`the test could not run: ${run.reason ?? "unknown reason"}${withGist(run.output)}`);
@@ -117,6 +117,8 @@ export interface CommitTestArgs {
   expectedSymptom: string;
   python: string;
   timeoutMs: number;
+  /** The target's package (`TargetConfig.importName`); without one, no import check is made. */
+  importName?: string;
 }
 
 export interface CommitTestDeps {
@@ -125,23 +127,27 @@ export interface CommitTestDeps {
 }
 
 /**
- * Why the environment's python, run in `worktree` as `hs-test` runs it, does not import black from
- * the worktree; undefined when it does.
+ * Why the environment's python, run in `worktree` as `hs-test` runs it, does not import the package
+ * `name` (`black`, `packaging`) from the worktree; undefined when it does.
  */
-export async function ownBlackProblem(worktree: string, python: string, exec: Exec = realExec): Promise<string | undefined> {
-  const result = await exec(python, ["-c", "import black; print(black.__file__)"], {
+export async function ownCodeProblem(worktree: string, python: string, name: string, exec: Exec = realExec): Promise<string | undefined> {
+  if (!/^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$/.test(name)) {
+    return `"${name}" is not a Python package name`;
+  }
+  const what = `\`import ${name}\``;
+  const result = await exec(python, ["-c", `import ${name}; print(${name}.__file__)`], {
     cwd: worktree,
     timeoutMs: 60_000,
     env: { ...withoutSecrets(), PYTHONPATH: join(worktree, "src"), PYTHONDONTWRITEBYTECODE: "1" },
   });
   if (result.timedOut) {
-    return "`import black` timed out";
+    return `${what} timed out`;
   }
   if (result.code !== 0) {
-    return `\`import black\` failed (exit ${result.code}): ${outputGist(`${result.stdout}\n${result.stderr}`)}`;
+    return `${what} failed (exit ${result.code}): ${outputGist(`${result.stdout}\n${result.stderr}`)}`;
   }
   const file = result.stdout.trim().split("\n").at(-1) ?? "";
-  return resolve(file).startsWith(`${resolve(worktree)}/`) ? undefined : `\`import black\` loaded ${file || "nothing"}, not this commit's code`;
+  return resolve(file).startsWith(`${resolve(worktree)}/`) ? undefined : `${what} loaded ${file || "nothing"}, not this commit's code`;
 }
 
 /**
@@ -154,7 +160,7 @@ export async function judgeCommit(args: CommitTestArgs, deps: CommitTestDeps = {
   try {
     mkdirSync(dirname(target), { recursive: true });
     copyFileSync(args.frozenCopy, target);
-    const problem = await ownBlackProblem(args.worktree, args.python, deps.exec);
+    const problem = args.importName === undefined ? undefined : await ownCodeProblem(args.worktree, args.python, args.importName, deps.exec);
     if (problem !== undefined) {
       return { code: BISECT_SKIP, reason: problem };
     }
@@ -299,6 +305,7 @@ export async function locate(input: LocateInput): Promise<LocateResult> {
       expectedSymptom: input.expectedSymptom,
       python: input.python,
       timeoutMs: Math.min(VERIFY_TEST_MS, left()),
+      ...(input.clone.config.importName === undefined ? {} : { importName: input.clone.config.importName }),
     });
 
     const tags = releaseTags((await cleanGit(exec, input.clone.dir, ["tag", "--list", "--merged", input.base])).split("\n")).slice(0, MAX_TAGS);
@@ -312,7 +319,7 @@ export async function locate(input: LocateInput): Promise<LocateResult> {
         return { located: false, reason: `timed out looking for a release where the test passes (tried up to ${tag})` };
       }
       await freshDetachedWorktree(input.clone, path, tag, exec);
-      await writeHsTest(path, input.python, exec);
+      await writeHsTest(path, input.python, exec, input.clone.config.cacheEnv);
       const verdict = await judgeCommit(args(path), { exec, runTests: input.runTests });
       tried.push({ tag, verdict });
       const why = verdict.reason === undefined ? "" : `: ${verdict.reason}`;

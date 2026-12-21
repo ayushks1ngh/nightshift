@@ -101,7 +101,7 @@ async function grade(input: ScoreInput, dir: string, exec: Exec, run: typeof rea
   const { kase, baseline } = input;
   const ws = await historyFreeWorkspace(input.clone, kase.baseSha, dir, { exec, fresh: true });
   await extractCommit(input.clone, kase.mergeSha, ws.dir, kase.testFiles, exec);
-  await writeHsTest(ws.dir, input.python, exec);
+  await writeHsTest(ws.dir, input.python, exec, input.clone.config.cacheEnv);
   const selector = testSelector(kase.testFiles, input.testDir);
 
   const before = await run(ws.dir, selector, SCORE_MS, exec);
@@ -164,7 +164,7 @@ async function agrees(input: ScoreInput, exec: Exec, run: typeof realRunTests): 
   const target = join(ws.dir, frozen.testPath);
   mkdirSync(dirname(target), { recursive: true });
   copyFileSync(join(agent.dir, frozen.testPath), target);
-  await writeHsTest(ws.dir, input.python, exec);
+  await writeHsTest(ws.dir, input.python, exec, input.clone.config.cacheEnv);
   const result = await run(ws.dir, frozen.testId, VERIFY_TEST_MS, exec);
   if (result.status === "pass") {
     return { ourTestAgrees: "yes", agreeDetail: "our frozen test passes on the real fix" };

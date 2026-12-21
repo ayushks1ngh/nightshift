@@ -43,6 +43,17 @@ describe("parseArgs", () => {
     expect(parseArgs(["--target", "a/b", "--fresh"])).toEqual({ ok: true, args: { ...base, fresh: true } });
   });
 
+  it("accepts --backtest --mine-only --fresh --ledger <path>, the miner check of a new target", () => {
+    expect(parseArgs(["--target", "a/b", "--backtest", "--mine-only", "--fresh", "--ledger", "/tmp/x.sqlite"])).toEqual({
+      ok: true,
+      args: { target: "a/b", owner: "a", repo: "b", limit: 10, backtest: true, mineOnly: true, fresh: true, ledger: "/tmp/x.sqlite" },
+    });
+    expect(parseArgs(["--target", "a/b", "--backtest", "--ledger", "/tmp/x.sqlite"])).toEqual({
+      ok: true,
+      args: { target: "a/b", owner: "a", repo: "b", limit: 10, backtest: true, ledger: "/tmp/x.sqlite" },
+    });
+  });
+
   it("accepts dots and underscores in the repository name", () => {
     const result = parseArgs(["--target", "my-org/repo_name.js"]);
     expect(result.ok).toBe(true);
@@ -87,7 +98,9 @@ describe("parseArgs", () => {
     [["--target", "a/b", "--backtest", "--demo", "2"], "--demo and --backtest cannot be used together"],
     [["--target", "a/b", "--fresh", "--fresh"], "--fresh was given more than once"],
     [["--target", "a/b", "--ledger"], "--ledger needs a path to a ledger file"],
-    [["--target", "a/b", "--backtest", "--fresh"], "--fresh and --ledger are for a live night, not --backtest"],
+    [["--target", "a/b", "--mine-only"], "--mine-only is for --backtest"],
+    [["--target", "a/b", "--backtest", "--mine-only", "--mine-only"], "--mine-only was given more than once"],
+    [["--target", "a/b", "--demo", "2", "--mine-only"], "--mine-only is for --backtest"],
     [["--target", "a/b", "--demo", "2", "--ledger", "x.sqlite"], "--fresh and --ledger are for a live night; --demo keeps its own ledger"],
     [["--target", "a/b", "--demo-dir", "/tmp/plug"], "--demo-dir and --demo-step-ms are for --demo"],
     [["--target", "a/b", "--demo-step-ms", "5"], "--demo-dir and --demo-step-ms are for --demo"],

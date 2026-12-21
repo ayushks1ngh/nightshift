@@ -210,6 +210,21 @@ Measured on 20 Dec at black `27ded0d` (WSL2): `tests/test_format.py` 366 passed 
 
 For bisect, the Locator uses a detached worktree `.omega/worktrees/<night>/<bug>-bisect`, the night's environment, and a copy of the frozen test kept beside it. The `git bisect run` script runs `src/roles/bisect-step.ts` with Node, which copies the test in, checks that `import black` loads the commit's own code (otherwise skip), runs it with `hs-test` and removes the copy. Older commits are not given their own dependencies: a commit that cannot run in the night's environment is a skip (D31). `git bisect reset` and removing the worktree happen after every run, after errors too, and before a run in case a killed one left them.
 
+### Per-target checks (D55)
+
+Everything above runs for every target. Checks that only make sense for one project run only when its entry in `src/target/config.ts` asks for them; nothing in `src/` tests for black by name.
+
+| Config field | What it turns on | black | packaging |
+|---|---|---|---|
+| `preview` | The Verifier rejects a `style` bug's test that does not turn preview on (D44); the Fixer's stable-output check for `style` and `regression` bugs (D41, D46); the preview notes in the reproduce and fix prompts | set | none |
+| `importName` | The Locator skips a commit where `import <name>` does not load that commit's own code (`ownCodeProblem`, D16) | `black` | `packaging` |
+| `cacheEnv` | `hs-test` points these variables at a fresh temp dir per run and removes it after | `BLACK_CACHE_DIR`, `XDG_CACHE_HOME` | none: `hs-test` just runs pytest |
+| `prompts` | The target's own words in the prompts: what the project is, the triage `bug` and `out_of_scope` kinds, the `area` choices, and how a test calls the project | formatter wording | PyPA specifications wording |
+| `projectRules` | The project's contribution rules in the triage, reproduce and fix prompts (D41) | stability policy | specs, strict mypy, `filterwarnings = error`, `--strict-markers`, `-p no:tmpdir` |
+| `live: false` | A live night exits 2 (`<target> is set up for backtests only: ...`); pre-flight marks push access, SonarQube and the fork's workflows "not needed for backtests" and still requires the backtest miner check | live | backtests only |
+
+The upstream-mention guard (`assertNoUpstreamMention`, `scrubUpstreamMentions`) covers the upstream of every known target. The 247-file stable-output recheck in the README was done by hand, outside the crew, so no target runs it.
+
 ## 9. SonarQube on the free plan
 
 - **No Vortex.** Sonar confirmed participants don't get it ([tirion discussion #4](https://github.com/tirioncode/tirion/discussions/4)).
@@ -229,6 +244,8 @@ Measures accuracy. It opens no PRs and touches no gate. Code: `src/backtest/`.
 3. **Pipeline** (`lane.ts`): triage → reproduce → verify → fix, with the same roles and checks as a live night. Locate, publish and the gate are skipped. Bugs run in batches of 3, in a ledger night with target `backtest:<fork>`.
 4. **Hidden scorer** (`scorer.ts`, D37): once the agent is done with a bug, a second history-free workspace at the base gets the maintainers' tests. They must fail at the base (else `invalid oracle`); with our fix's `src/` diff applied they all pass (`matches maintainers`), some fail (`differs`), or they cannot run (`cannot score`); with no accepted fix it is `no fix`. Our frozen test is also run on the maintainers' real `src/` change: `our test agrees with the real fix: yes/no`.
 5. **Scorecard** (`scorecard.ts`): `runs/backtest-<date>/scorecard.md` and `scorecard.json`, rewritten after every bug, every rate with its raw counts, and a note that the model may have seen some upstream fixes in training. `npm run scorecard -- --night <id>` rebuilds them from the ledger without running any bug again (`cli.ts`).
+
+`--backtest --mine-only` mines exactly as a new backtest night would, lists each case and its base, and exits: no clone, no Tirion call, nothing queued. With `--backtest`, `--ledger <path>` uses a scratch ledger (its journal and night ids as for a live night, D48) and `--fresh` queues cases earlier backtest nights settled.
 
 Run it alone with `npm run night -- --target <fork> --backtest --limit 20`, or let a night with `--until`/`--hours` fill its spare time with it (D38): live queue first, then the gate lane, then backtest batches, no new work 20 minutes before the deadline, a heartbeat every 10 minutes, and the deadline kept in the ledger across restarts.
 

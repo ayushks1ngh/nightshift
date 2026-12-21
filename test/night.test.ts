@@ -100,6 +100,40 @@ describe("main", () => {
     expect(err[0]).toContain('error: unknown target "octocat/hello-world"; known targets: ayushks1ngh/black');
   });
 
+  it("refuses a live night on a backtest-only target with exit 2, and runs its backtest and the demo", async () => {
+    const { out, err, deps } = capture();
+    const ran: string[] = [];
+    const realNight: RealNight = async () => {
+      ran.push("night");
+    };
+    const realBacktest: RealNight = async (args, config) => {
+      ran.push(`backtest ${config.key} mineOnly=${args.mineOnly === true} fresh=${args.fresh === true} ledger=${args.ledger}`);
+    };
+    for (const extra of [[], ["--hours", "6"], ["--fresh", "--ledger", join(lockHome.dir, "scratch.sqlite")]]) {
+      expect(await main(["--target", "ayushks1ngh/packaging", ...extra], { ...deps, realNight, realBacktest })).toBe(EXIT_BAD_ARGS);
+    }
+    expect(ran).toEqual([]);
+    expect(out).toEqual([]);
+    expect(err).toEqual(
+      Array(3).fill(
+        "2026-12-20T01:02:03.004Z [night] error: ayushks1ngh/packaging is set up for backtests only: add the fork's CI workflow and a SonarQube project first (see README)\n",
+      ),
+    );
+    // Refused before the lock: none was left behind.
+    expect(existsSync(join(lockHome.dir, LOCK_FILE))).toBe(false);
+
+    const scratch = join(lockHome.dir, "scratch.sqlite");
+    const argv = ["--target", "ayushks1ngh/packaging", "--backtest", "--mine-only", "--fresh", "--ledger", scratch];
+    expect(await main(argv, { ...deps, realNight, realBacktest })).toBe(EXIT_OK);
+    expect(ran).toEqual([`backtest ayushks1ngh/packaging mineOnly=true fresh=true ledger=${scratch}`]);
+    expect(out).toEqual([
+      "2026-12-20T01:02:03.004Z [night] mine-only backtest starting for ayushks1ngh/packaging: past bugs from pypa/packaging, up to 10\n",
+    ]);
+
+    const demoDir = join(lockHome.dir, "demo");
+    expect(await main(["--target", "ayushks1ngh/packaging", "--demo", "1"], { ...deps, demoDir, demoStepMs: 1 })).toBe(EXIT_OK);
+  });
+
   it("returns 1 when the night fails", async () => {
     const { err, deps } = capture();
     const realNight: RealNight = async () => {
@@ -115,7 +149,7 @@ describe("main", () => {
     expect(out).toEqual([]);
     expect(err).toEqual([
       "2026-12-20T01:02:03.004Z [night] error: missing --target owner/repo\n" +
-        "usage: npm run night -- --target <owner>/<repo> [--limit <n>] [--until <HH:MM> | --hours <n>] [--fresh] [--ledger <path>] [--backtest] [--demo <n> [--demo-dir <path>] [--demo-step-ms <n>]]\n",
+        "usage: npm run night -- --target <owner>/<repo> [--limit <n>] [--until <HH:MM> | --hours <n>] [--fresh] [--ledger <path>] [--backtest [--mine-only]] [--demo <n> [--demo-dir <path>] [--demo-step-ms <n>]]\n",
     ]);
   });
 

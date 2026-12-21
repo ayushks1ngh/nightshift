@@ -21,7 +21,7 @@ import { bugBranch, changedFiles, commitPaths, ensureWorktree, git, type Clone }
 import { writeHsTest } from "../target/hs-test.js";
 import { isNode } from "../target/junit.js";
 import { runTests as realRunTests } from "../target/run-tests.js";
-import { buildPrompt, schemaPath, type PromptName, type SchemaName } from "../tirion/prompts.js";
+import { buildPrompt, schemaPath, targetValues, type PromptName, type SchemaName } from "../tirion/prompts.js";
 import { INCOMPLETE, runTirion as realRunTirion, type TirionAnswer, type TirionRunOptions } from "../tirion/runner.js";
 import { checkFix as realCheckFix, FIX_DIR, runFixer, type FixAnswer, type FixCheckInput } from "./fixer.js";
 import { locate as realLocate, type LocateInput, type LocateResult } from "./locator.js";
@@ -124,7 +124,7 @@ export function realSteps(deps: RealStepDeps): StepFns {
 
   async function prepare(context: StepContext): Promise<{ worktree: string; base: string; bug: Bug }> {
     const { worktree, base } = await where(context);
-    await writeHsTest(worktree, deps.env.python, exec);
+    await writeHsTest(worktree, deps.env.python, exec, deps.config.cacheEnv);
     return { worktree, base, bug: getBug(context.ledger, context.nightId, context.bug.id) as Bug };
   }
 
@@ -134,7 +134,7 @@ export function realSteps(deps: RealStepDeps): StepFns {
     const result = await tirion<T>({
       cwd: worktree,
       sessionId,
-      prompt: buildPrompt(how.prompt, { project: deps.config.upstream, projectRules: deps.config.projectRules, ...values }),
+      prompt: buildPrompt(how.prompt, { ...targetValues(deps.config), ...values }),
       schemaPath: schemaPath(how.schema),
       timeoutSec: TIRION_TIMEOUT_SEC[how.kind],
       // A reproduction or a fix is checked by our code running the tests, so an `incomplete` run's

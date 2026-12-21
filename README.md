@@ -173,7 +173,12 @@ A new night leaves out bugs that earlier nights already settled: open PRs are ca
 
 ## Use it on your project
 
-Supported today: **Python projects on GitHub tested with pytest.** Adding a project is one entry in [`src/target/config.ts`](src/target/config.ts).
+Supported today: **Python projects on GitHub tested with pytest.** Adding a project is one entry in [`src/target/config.ts`](src/target/config.ts). Two examples are there:
+
+- **[psf/black](https://github.com/psf/black)** (`--target ayushks1ngh/black`): live nights and backtests. Its entry turns on black's own checks: the preview and stable-style rules, black's cache isolation in `hs-test`, and the `import black` check in bisect.
+- **[pypa/packaging](https://github.com/pypa/packaging)** (`--target ayushks1ngh/packaging`), the second example: **backtests only** for now (`live: false`). Its fork has no CI workflow and no SonarQube project yet, so `npm run night -- --target ayushks1ngh/packaging` exits 2 with `ayushks1ngh/packaging is set up for backtests only: add the fork's CI workflow and a SonarQube project first (see README)`; `--backtest` runs. To make it live, do steps 2 and 3 below for it and remove `live: false`.
+
+Before a first backtest on a new target, check the miner without any model call: `npm run night -- --target <fork> --backtest --mine-only --fresh --ledger /tmp/mine.sqlite` lists the past bugs it finds and their base commits, then exits.
 
 1. **Fork the project.** Bug reports are read from the original (read-only); fixes go only to your fork.
 2. **Add the CI workflow to your fork:** pytest with coverage, then the SonarQube scan. Copy [`hindsight-ci.yml`](https://github.com/ayushks1ngh/black/blob/main/.github/workflows/hindsight-ci.yml) from our black fork and adapt the paths. Create a project in [SonarQube Cloud](https://sonarcloud.io) and keep its default quality gate.
@@ -184,8 +189,9 @@ Supported today: **Python projects on GitHub tested with pytest.** Adding a proj
    - the Python version and install extras;
    - the source and test folders;
    - the SonarQube project key;
-   - optionally, the project's contribution rules in plain words.
-5. **Run `npm run preflight -- --target <your-fork>`,** then a backtest, before your first night.
+   - the project's contribution rules in plain words, and its own words in the prompts (what it is, what counts as a bug, how a test calls it);
+   - optionally: `importName` (the package bisect checks loads each commit's own code), `cacheEnv` (variables `hs-test` points at a fresh cache per run), `preview` (only for a project with a preview style, like black), and `live: false` until steps 2 and 3 are done.
+5. **Run `npm run preflight -- --target <your-fork>`,** then a backtest, before your first night. For a backtest-only target, pre-flight marks push access, SonarQube and the fork's workflows "not needed for backtests"; the backtest miner check must still pass.
 
 ## Track record
 

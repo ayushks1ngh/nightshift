@@ -3,6 +3,7 @@ import { basename, dirname, extname, join, resolve } from "node:path";
 import { deadlineFrom, parseArgs, USAGE, type NightArgs } from "./args.js";
 import { backtestFill, realBacktestDeps, runBacktest } from "./backtest/lane.js";
 import { mineBacktestBugs } from "./backtest/miner.js";
+import { mineOnly } from "./backtest/mine-only.js";
 import { isEntryPoint } from "./entry.js";
 import { lockPathFor, releaseOnExit, takeLock, type LockDeps } from "./lock.js";
 import { DEMO_BASE_SHA, demoBugs, demoSteps } from "./demo.js";
@@ -29,7 +30,7 @@ import { screenBugs, type HistoryDecision } from "./roles/history.js";
 import { realSteps } from "./roles/steps.js";
 import { openRunLog, type RunLogOptions } from "./run-log.js";
 import { ensureBaseline } from "./target/baseline.js";
-import { getTarget, type TargetConfig } from "./target/config.js";
+import { backtestOnlyMessage, getTarget, isLive, type TargetConfig } from "./target/config.js";
 import { ensureEnv } from "./target/env.js";
 import { baseCommit, ensureClone } from "./target/git.js";
 
@@ -96,6 +97,11 @@ export async function main(argv: readonly string[], deps: MainDeps = {}): Promis
     err(`${formatLine(`error: ${(error as Error).message}`, undefined, deps.now)}\n${USAGE}\n`);
     return EXIT_BAD_ARGS;
   }
+  // A live night needs the fork's CI and a SonarQube project to judge its PRs (D55).
+  if (args.backtest !== true && !isLive(config)) {
+    err(`${formatLine(`error: ${backtestOnlyMessage(config)}`, undefined, deps.now)}\n`);
+    return EXIT_BAD_ARGS;
+  }
   // Taken before anything opens the ledger, so a refused second night writes nothing.
   return withNightLock(args.ledger ?? deps.ledgerPath ?? DEFAULT_LEDGER_PATH, deps, () => runKnownTarget(args, config, deps));
 }
@@ -127,12 +133,13 @@ export async function withNightLock(ledgerPath: string, deps: MainDeps, work: ()
 async function runKnownTarget(args: NightArgs, config: TargetConfig, deps: MainDeps): Promise<number> {
   const err = deps.err ?? stderr;
   const options = { now: deps.now, write: deps.out };
-  const refusal = whyNotFresh(args, config.key, deps.ledgerPath);
+  // A backtest opens no PR, so `--fresh` cannot open a second one.
+  const refusal = args.backtest === true ? undefined : whyNotFresh(args, config.key, deps.ledgerPath);
   if (refusal !== undefined) {
     err(`${formatLine(`error: ${refusal}`, undefined, deps.now)}\n${USAGE}\n`);
     return EXIT_BAD_ARGS;
   }
-  const what = args.backtest === true ? "backtest" : "night";
+  const what = args.mineOnly === true ? "mine-only backtest" : args.backtest === true ? "backtest" : "night";
   const bugs = args.backtest === true ? `past bugs from ${config.upstream}, up to ${args.limit}` : `bugs from ${config.upstream}, up to ${args.limit}`;
   const window = args.until !== undefined ? `, until ${args.until}` : args.hours !== undefined ? `, for ${args.hours} h` : "";
   log(`${what} starting for ${config.key}: ${bugs}${window}`, options);
@@ -311,9 +318,22 @@ export async function pickBugs(args: NightArgs, config: TargetConfig, deps: Pick
 export async function runRealBacktest(args: NightArgs, config: TargetConfig, logOptions: RunLogOptions): Promise<void> {
   const say = (message: string) => log(message, logOptions);
   const token = process.env.GITHUB_TOKEN?.trim() || undefined;
-  const clone = await ensureClone(config, undefined, { log: say });
   const mine = (limit: number) => mineBacktestBugs(config, { limit, token, log: say });
-  const result = await runBacktest({ deps: realBacktestDeps({ config, clone, mine }), limit: args.limit, log: logOptions });
+  const ledgerPath = args.ledger ?? DEFAULT_LEDGER_PATH;
+  if (args.mineOnly === true) {
+    await mineOnly({ config, mine, limit: args.limit, fresh: args.fresh, ledgerPath, log: logOptions });
+    return;
+  }
+  const clone = await ensureClone(config, undefined, { log: say });
+  const result = await runBacktest({
+    deps: realBacktestDeps({ config, clone, mine }),
+    limit: args.limit,
+    ledgerPath,
+    journalPath: journalPathFor(args.ledger),
+    nightTag: nightTagFor(args.ledger),
+    fresh: args.fresh,
+    log: logOptions,
+  });
   say(`scorecard: ${result.scorecard}${result.finished ? "" : " (some bugs are not scored yet; run again to go on)"}`);
 }
 

@@ -93,6 +93,8 @@ All crew code is written with Tirion. If you use another AI tool, add it to the 
 ## Mon 22 Dec: demo and docs
 
 - [x] The backtest runs the suite at older bases: every pytest run ignores pytest's own deprecations; a run error is an outside error (`baseline`), not a verdict, and a later backtest night retries the case, until the same error on 2 nights (D54). (Tirion)
+- [x] Second target, pypa/packaging, for backtests only: black-only checks run only when a target's config asks for them (`preview`, `importName`, `cacheEnv`, prompt wording); `live: false` refuses a live night with exit 2, and pre-flight skips the live-only checks; `--backtest --mine-only`, and `--fresh` and `--ledger` with `--backtest` (D55). (Tirion)
+- [ ] With `GITHUB_TOKEN` set, run the pre-flight and `--backtest --mine-only` for `ayushks1ngh/packaging` (D55). (a person)
 
 - [ ] Demo video, 3 minutes or less: Tirion building the crew with SonarQube checks, a night at work, the pull-the-plug test, the morning report.
 - [ ] README: what the crew does, how to run it, results, every AI tool used.
