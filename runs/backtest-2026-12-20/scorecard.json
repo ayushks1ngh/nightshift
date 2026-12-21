@@ -1,0 +1,203 @@
+{
+  "nightId": "2026-12-20-backtest-ayushks1ngh-black",
+  "target": "backtest:ayushks1ngh/black",
+  "startedAt": "2026-12-20T21:19:38.596Z",
+  "rows": [
+    {
+      "id": "bt-black-5836",
+      "issue": 5836,
+      "title": "`hug_parens_with_braces_and_square_brackets` isn't applied consistently",
+      "url": "https://github.com/psf/black/issues/5836",
+      "pr": 5837,
+      "base": "38162eac06e7ed9b7964e4448c164b592bc99ce0",
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "matches maintainers",
+      "detail": "with our fix, 1 maintainers' test(s) that failed at the base pass",
+      "ourTestAgrees": "yes",
+      "costUsd": 0.721657,
+      "state": "fixed"
+    },
+    {
+      "id": "bt-black-5802",
+      "issue": 5802,
+      "title": "stable style change in 26.10.0: long string return annotations don't get wrapped in parentheses anymore",
+      "url": "https://github.com/psf/black/issues/5802",
+      "pr": 5805,
+      "base": "526fb76266b487d30350ee50cc1f1c3f73fb2652",
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": false,
+      "verdict": "no fix",
+      "detail": "our checks accepted no fix",
+      "ourTestAgrees": "no",
+      "costUsd": 0.648499,
+      "state": "stopped"
+    },
+    {
+      "id": "bt-black-3210",
+      "issue": 3210,
+      "title": "string_processing: Worse formatting of assert",
+      "url": "https://github.com/psf/black/issues/3210",
+      "pr": 5787,
+      "base": "267bd0145d65020a221e1a3d27546386c014790c",
+      "triage": "out_of_scope",
+      "reproduced": false,
+      "fixed": false,
+      "verdict": "no fix",
+      "detail": "our checks accepted no fix",
+      "ourTestAgrees": "n/a",
+      "costUsd": 0.363204,
+      "state": "stopped"
+    },
+    {
+      "id": "bt-black-5721",
+      "issue": 5721,
+      "title": "`code` key in `[tool.black]` pyproject.toml is accepted and hijacks normal runs",
+      "url": "https://github.com/psf/black/issues/5721",
+      "pr": 5748,
+      "base": "0fceb03a36ee496005aa82c6cef8b49c493e30b0",
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "matches maintainers",
+      "detail": "with our fix, 1 maintainers' test(s) that failed at the base pass",
+      "ourTestAgrees": "yes",
+      "costUsd": 0.642269,
+      "state": "fixed"
+    },
+    {
+      "id": "bt-black-458",
+      "issue": 458,
+      "title": "Comments interfering with fluent formatting",
+      "url": "https://github.com/psf/black/issues/458",
+      "pr": 5518,
+      "base": "accd7377a91dceff3e5aa1670642105a6245fc1f",
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "matches maintainers",
+      "detail": "with our fix, 1 maintainers' test(s) that failed at the base pass",
+      "ourTestAgrees": "yes",
+      "costUsd": 0.990517,
+      "state": "fixed"
+    },
+    {
+      "id": "bt-black-638",
+      "issue": 638,
+      "title": "Bug: linebreak in comparison in parens with comments in conditional is not stable",
+      "url": "https://github.com/psf/black/issues/638",
+      "pr": 5660,
+      "base": "f25a181d5d25e5b3a48da9be3acf8e2ae1bd6601",
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "matches maintainers",
+      "detail": "with our fix, 1 maintainers' test(s) that failed at the base pass",
+      "ourTestAgrees": "yes",
+      "costUsd": 1.118987,
+      "state": "fixed"
+    },
+    {
+      "id": "bt-black-1654",
+      "issue": 1654,
+      "title": "New version removes blank in doctest, so all doctests fail.",
+      "url": "https://github.com/psf/black/issues/1654",
+      "pr": 5687,
+      "base": "8f4a058eeb2c664ef1cc2847d3882fc4a82fe3fa",
+      "triage": "not_bug",
+      "reproduced": false,
+      "fixed": false,
+      "verdict": "no fix",
+      "detail": "our checks accepted no fix",
+      "ourTestAgrees": "n/a",
+      "costUsd": 0.109773,
+      "state": "stopped"
+    },
+    {
+      "id": "bt-black-3409",
+      "issue": 3409,
+      "title": "string_processing: reformats to exceed line length and is also ugly",
+      "url": "https://github.com/psf/black/issues/3409",
+      "pr": 5666,
+      "base": "a2673740565ec4c29a265c74ea93a2e6da2db79b",
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "differs",
+      "detail": "with our fix, 1 of the maintainers' tests fail: tests.test_format::test_simple_format[preview_long_strings__regression]",
+      "ourTestAgrees": "yes",
+      "costUsd": 1.108656,
+      "state": "fixed"
+    },
+    {
+      "id": "bt-black-3998",
+      "issue": 3998,
+      "title": "Inconsistent formatting of method call chain with comment",
+      "url": "https://github.com/psf/black/issues/3998",
+      "pr": 5518,
+      "base": "accd7377a91dceff3e5aa1670642105a6245fc1f",
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "differs",
+      "detail": "with our fix, 1 of the maintainers' tests fail: tests.test_format::test_simple_format[preview_method_chain_comment]",
+      "ourTestAgrees": "yes",
+      "costUsd": 1.225105,
+      "state": "fixed"
+    },
+    {
+      "id": "bt-black-3925",
+      "issue": 3925,
+      "title": "Black 23.9.1 reformat already clean code expression and creates a line too long",
+      "url": "https://github.com/psf/black/issues/3925",
+      "pr": 5638,
+      "base": "4ef88cd219c3e6c86b21de2d37425ebcc333b387",
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "differs",
+      "detail": "with our fix, 1 of the maintainers' tests fail: tests.test_format::test_simple_format[overlong_commented_rhs]",
+      "ourTestAgrees": "no",
+      "costUsd": 4.03685,
+      "state": "fixed"
+    }
+  ],
+  "totals": {
+    "attempted": 10,
+    "triagedAsBug": {
+      "count": 8,
+      "of": 10,
+      "percent": 80
+    },
+    "reproduced": {
+      "count": 8,
+      "of": 10,
+      "percent": 80
+    },
+    "fixed": {
+      "count": 7,
+      "of": 10,
+      "percent": 70
+    },
+    "matches": {
+      "count": 4,
+      "of": 7,
+      "percent": 57
+    },
+    "verdicts": {
+      "matches maintainers": 4,
+      "differs": 3,
+      "cannot score": 0,
+      "invalid oracle": 0,
+      "no fix": 3
+    },
+    "ourTestAgrees": {
+      "count": 6,
+      "of": 8,
+      "percent": 75
+    },
+    "costUsd": 10.965517
+  }
+}
