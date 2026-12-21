@@ -39,6 +39,24 @@ export function bugsWithNote(ledger: Ledger, target: string, key: NoteKey): Set<
   return new Set(rows.map((row) => row.id));
 }
 
+/** One bug's note under a key in one night. */
+export interface NightNote<T> {
+  nightId: string;
+  bugId: string;
+  value: T;
+}
+
+/** Every note under `key` in the nights of `target`, oldest night first. The caller knows its shape. */
+export function notesOf<T>(ledger: Ledger, target: string, key: NoteKey): NightNote<T>[] {
+  const rows = ledger.db
+    .prepare(
+      `SELECT n.night_id AS nightId, n.bug_id AS bugId, n.value AS value FROM bug_notes n JOIN nights ON nights.id = n.night_id
+       WHERE nights.target = ? AND n.key = ? ORDER BY nights.started_at, nights.id, n.bug_id`,
+    )
+    .all(target, key) as { nightId: string; bugId: string; value: string }[];
+  return rows.map((row) => ({ nightId: row.nightId, bugId: row.bugId, value: JSON.parse(row.value) as T }));
+}
+
 /** The full suite's result at a base commit. */
 export interface Baseline {
   passed: number;

@@ -47,6 +47,9 @@ export interface ScoreInput {
   runTests?: typeof realRunTests;
 }
 
+/** How the scorer says the maintainers' tests could not run at the base (`cannot_run`). */
+export const ORACLE_CANNOT_RUN = "the maintainers' tests could not run at the base";
+
 /** The scorer's test runs may take as long as the full suite. */
 export const SCORE_MS = 15 * 60_000;
 
@@ -106,7 +109,7 @@ async function grade(input: ScoreInput, dir: string, exec: Exec, run: typeof rea
   if (before.status === "cannot_run") {
     // A test that cannot even be collected at the base (it imports what the fix added) still fails there.
     if (!before.reason?.startsWith("collection error")) {
-      return { verdict: "cannot score", detail: `the maintainers' tests could not run at the base: ${before.reason ?? "unknown reason"}`, oracle };
+      return { verdict: "cannot score", detail: `${ORACLE_CANNOT_RUN}: ${before.reason ?? "unknown reason"}`, oracle };
     }
   } else {
     oracle = brokenIds(before, baseline);

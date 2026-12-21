@@ -2,6 +2,25 @@
 export const TIRION_RUNS_NO_UPDATE = `CREATE TRIGGER IF NOT EXISTS tirion_runs_no_update BEFORE UPDATE ON tirion_runs
 BEGIN SELECT RAISE(ABORT, 'tirion runs are append-only'); END;`;
 
+/**
+ * Outside errors (GitHub, SonarQube, git's network, a base's suite) and what they did, for the
+ * morning report (D43, D54). An older ledger's table, without `baseline`, is rebuilt once with every
+ * row kept (`outside-errors-migration.ts`).
+ */
+export const OUTSIDE_ERRORS = `-- bug_id may name a backtest bug, so it has no foreign key.
+CREATE TABLE IF NOT EXISTS outside_errors (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  night_id TEXT NOT NULL REFERENCES nights (id),
+  bug_id TEXT,
+  kind TEXT NOT NULL CHECK (kind IN ('retried', 'deferred', 'stopped', 'mining', 'gate', 'baseline')),
+  message TEXT NOT NULL,
+  at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS outside_errors_no_update BEFORE UPDATE ON outside_errors
+BEGIN SELECT RAISE(ABORT, 'outside errors are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS outside_errors_no_delete BEFORE DELETE ON outside_errors
+BEGIN SELECT RAISE(ABORT, 'outside errors are append-only'); END;`;
+
 /** The night ledger's tables. Every statement is safe to run on an existing database. */
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS nights (
@@ -117,20 +136,7 @@ CREATE TABLE IF NOT EXISTS quota_pauses (
 CREATE TRIGGER IF NOT EXISTS quota_pauses_no_delete BEFORE DELETE ON quota_pauses
 BEGIN SELECT RAISE(ABORT, 'quota pauses are kept'); END;
 
--- Outside errors (GitHub, SonarQube, git's network) and what they did, for the morning report (D43).
--- bug_id may name a backtest bug, so it has no foreign key.
-CREATE TABLE IF NOT EXISTS outside_errors (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  night_id TEXT NOT NULL REFERENCES nights (id),
-  bug_id TEXT,
-  kind TEXT NOT NULL CHECK (kind IN ('retried', 'deferred', 'stopped', 'mining', 'gate')),
-  message TEXT NOT NULL,
-  at TEXT NOT NULL
-);
-CREATE TRIGGER IF NOT EXISTS outside_errors_no_update BEFORE UPDATE ON outside_errors
-BEGIN SELECT RAISE(ABORT, 'outside errors are append-only'); END;
-CREATE TRIGGER IF NOT EXISTS outside_errors_no_delete BEFORE DELETE ON outside_errors
-BEGIN SELECT RAISE(ABORT, 'outside errors are append-only'); END;
+${OUTSIDE_ERRORS}
 
 -- Bugs a new night did not queue because an earlier night already worked on them, and why (D48).
 -- bug_id is not in this night's bugs table, so it has no foreign key to it.

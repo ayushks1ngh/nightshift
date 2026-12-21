@@ -10,6 +10,7 @@ import {
   moveBug,
   openLedger,
   recordNightEvent,
+  recordOutsideError,
   recordTirionRun,
   setNote,
   setPrNumber,
@@ -193,6 +194,18 @@ describe("buildMorningReport", () => {
     expect(stopped).toContain("| black-notbug | Bug notbug \\| with a pipe | triage | triage: not_bug: a style \\| preference |");
     expect(stopped).toContain("| black-needsinfo |");
     expect(stopped.split("\n").filter((line) => line.startsWith("| black-"))).toHaveLength(3);
+  });
+
+  it("counts a baseline error as an outside error of its own kind, not as a stop of the bug's own", () => {
+    const reason = "error: the full suite could not run at the base d078e8eee282: no test report (exit 3)";
+    enqueueBugs(ledger, nightId, [{ id: "bt-black-1951", title: "Past bug" }]);
+    walk("bt-black-1951", [["stopped", reason]]);
+    recordOutsideError(ledger, nightId, "baseline", reason.slice("error: ".length), "bt-black-1951");
+    const report = buildMorningReport(ledger, nightId);
+    expect(section(report, "Stopped, with reasons")).toContain(`| bt-black-1951 | Past bug | setup: outside error (baseline) | ${reason} |`);
+    expect(section(report, "Night facts")).toContain(
+      "- Outside errors: 0 call(s) retried, 0 bug deferral(s), 0 bug(s) stopped, 0 mining failure(s), 0 gate check(s) failed, 1 baseline error(s)",
+    );
   });
 
   it("sums cost and wall time per bug, in total, and per bug ready for review", () => {

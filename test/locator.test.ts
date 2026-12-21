@@ -11,7 +11,6 @@ import {
   bisectWorktreePath,
   judgeCommit,
   locate,
-  LOCATE_PYTEST_ARGS,
   noCulprit,
   noPassingRelease,
   outputGist,
@@ -134,7 +133,7 @@ describe("releaseTags", () => {
  * commit whose test setup uses an API the environment's newer pytest deprecates, as black's
  * `tests/optional.py` did before upstream moved off `config.inicfg`: with its warnings-as-errors
  * config, pytest stops with an INTERNALERROR (exit 3, no report) unless pytest's deprecation
- * warnings are ignored, and then it fails with the symptom.
+ * warnings are ignored (`hs-test` passes the flag on every run, D54), and then it fails with the symptom.
  */
 const FAKE_PYTHON = `#!/bin/sh
 if [ "$1" = "-c" ]; then exec python3 "$@"; fi
@@ -373,19 +372,6 @@ describe("testCommit and bisectStep", () => {
       exec: async () => ({ code: 0, stdout: "/elsewhere/black/__init__.py\n", stderr: "", timedOut: false }),
     });
     expect(verdict).toEqual({ code: BISECT_SKIP, reason: "`import black` loaded /elsewhere/black/__init__.py, not this commit's code" });
-  });
-
-  it("runs the test with pytest's own deprecation warnings ignored", async () => {
-    let pytestArgs: readonly string[] = [];
-    await testCommit(args(), {
-      exec: async () => ({ code: 0, stdout: `${join(temp.dir, "src", "black", "__init__.py")}\n`, stderr: "", timedOut: false }),
-      runTests: async (_worktree, _selector, _timeout, _exec, extra = []) => {
-        pytestArgs = extra;
-        return run("pass");
-      },
-    });
-    expect(pytestArgs).toEqual(LOCATE_PYTEST_ARGS);
-    expect(LOCATE_PYTEST_ARGS).toEqual(["-W", "ignore::pytest.PytestDeprecationWarning"]);
   });
 
   it("maps a run to its exit code and reports it", async () => {

@@ -196,9 +196,9 @@ describe("runNight", () => {
       expect(text).toContain("[1] GitHub: reading: try 1 of 5 failed: fetch failed; trying again in 2 s");
       expect(text).toContain("[1] outside error; deferred until 2026-12-20T21:40:00.000Z, staying fixed");
       const { counts: n } = counts(summary.nightId);
-      expect(n).toEqual({ retried: 4, deferred: 1, stopped: 0, mining: 0, gate: 0 });
+      expect(n).toEqual({ retried: 4, deferred: 1, stopped: 0, mining: 0, gate: 0, baseline: 0 });
       expect(readFileSync(summary.report, "utf8")).toContain(
-        "- Outside errors: 4 call(s) retried, 1 bug deferral(s), 0 bug(s) stopped, 0 mining failure(s), 0 gate check(s) failed",
+        "- Outside errors: 4 call(s) retried, 1 bug deferral(s), 0 bug(s) stopped, 0 mining failure(s), 0 gate check(s) failed, 0 baseline error(s)",
       );
     });
 

@@ -6,11 +6,12 @@ import { timestamp, type Ledger } from "./db.js";
  * - `deferred`: a bug's step failed after its retries and the bug waits for a later pass;
  * - `stopped`: a bug stopped because of one;
  * - `mining`: mining backtest cases failed;
- * - `gate`: a gate-lane check failed and waits for the next pass.
+ * - `gate`: a gate-lane check failed and waits for the next pass;
+ * - `baseline`: the full suite could not run at a bug's base, so the bug stopped (D54).
  */
-export type OutsideErrorKind = "retried" | "deferred" | "stopped" | "mining" | "gate";
+export type OutsideErrorKind = "retried" | "deferred" | "stopped" | "mining" | "gate" | "baseline";
 
-export const OUTSIDE_ERROR_KINDS: readonly OutsideErrorKind[] = ["retried", "deferred", "stopped", "mining", "gate"];
+export const OUTSIDE_ERROR_KINDS: readonly OutsideErrorKind[] = ["retried", "deferred", "stopped", "mining", "gate", "baseline"];
 
 /** Records one outside error, with its message (never a token: errors never carry one). */
 export function recordOutsideError(ledger: Ledger, nightId: string, kind: OutsideErrorKind, message: string, bugId?: string): void {

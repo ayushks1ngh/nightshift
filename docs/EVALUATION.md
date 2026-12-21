@@ -108,6 +108,7 @@ Each item below was found by a real run, not a unit test. Tirion fixed it in its
 | A new night would redo bugs that already had open PRs | screen bugs by their newest outcome across nights ([PR #8](https://github.com/ayushks1ngh/nightshift/pull/8)) |
 | Locator skipped every older release (pytest deprecation at old tags) and then misreported | run old commits correctly; say "could not tell" honestly ([PR #9](https://github.com/ayushks1ngh/nightshift/pull/9)) |
 | Costs counted a resumed session's running total again on every run ($18.50 reported, $10.97 real) | per-run cost, plus a one-time ledger correction ([PR #10](https://github.com/ayushks1ngh/nightshift/pull/10)) |
+| Official night of 21 Dec: all 30 backtest cases stopped in a second, as the full suite could not run at their old bases (pytest 9.2 deprecation, exit 3), and would never have been tried again | every pytest run ignores pytest's own deprecations; a run error is an outside error, not a verdict, and a later backtest night retries the case, at most until the same error on 2 nights (D54; found by a real run) |
 
 ## 7. Known limits
 

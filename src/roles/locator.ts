@@ -106,15 +106,6 @@ export function bisectVerdict(check: StepCheck): CommitVerdict {
 
 export const bisectExitCode = (check: StepCheck): number => bisectVerdict(check).code;
 
-/**
- * pytest arguments for every commit the Locator tries. The environment is built once, for the night's
- * base, so an older commit's own test setup runs under a newer pytest than it was written for. Black's
- * `filterwarnings = ["error"]` then turns pytest's deprecation of an API the old `tests/optional.py`
- * uses (`config.inicfg`, deprecated in pytest 9) into an INTERNALERROR before any test runs, and every
- * older release looked like a skip. Only pytest's own deprecations are ignored (D49).
- */
-export const LOCATE_PYTEST_ARGS = ["-W", "ignore::pytest.PytestDeprecationWarning"] as const;
-
 /** What `bisect-step` needs to judge one commit; written as JSON next to the bisect worktree. */
 export interface CommitTestArgs {
   /** The worktree checked out at the commit. */
@@ -167,7 +158,7 @@ export async function judgeCommit(args: CommitTestArgs, deps: CommitTestDeps = {
     if (problem !== undefined) {
       return { code: BISECT_SKIP, reason: problem };
     }
-    const run = await (deps.runTests ?? realRunTests)(args.worktree, args.testId, args.timeoutMs, deps.exec, LOCATE_PYTEST_ARGS);
+    const run = await (deps.runTests ?? realRunTests)(args.worktree, args.testId, args.timeoutMs, deps.exec);
     return bisectVerdict({ run, importsOwnCode: true, ...args });
   } catch (error) {
     return { code: BISECT_SKIP, reason: `the step failed: ${(error as Error).message}` };

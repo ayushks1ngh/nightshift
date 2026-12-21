@@ -5,13 +5,15 @@ import { backtestFill, BATCH_SIZE, MINE_AGAIN_MS, openBacktestNight, queueCases,
 import { SCORECARD_USAGE, scorecardMain } from "../src/backtest/cli.js";
 import type { BacktestCase } from "../src/backtest/miner.js";
 import { buildScorecard, scorecardMarkdown } from "../src/backtest/scorecard.js";
-import type { Score } from "../src/backtest/scorer.js";
+import { ORACLE_CANNOT_RUN, type Score } from "../src/backtest/scorer.js";
 import {
   closeLedger,
   COST_NOTE,
   countOutsideErrors,
+  finishNight,
   getBug,
   getNote,
+  listBugs,
   listNightEvents,
   moveBug,
   openLedger,
@@ -23,6 +25,7 @@ import {
 import { withRetry } from "../src/net/retry.js";
 import { MAX_OUTSIDE_DEFERRALS } from "../src/night-runner.js";
 import { openJournal } from "../src/omega/effects.js";
+import { BaselineError } from "../src/target/baseline.js";
 import { getTarget } from "../src/target/config.js";
 import { recordingSteps, tempDir } from "./helpers.js";
 
@@ -104,8 +107,11 @@ const options = (d: BacktestDeps, limit = 10) => ({
   log: { runsDir: join(temp.dir, "runs"), now: fixed, write: (text: string) => out.push(text) },
 });
 
+/** The bug ids a night queued, in order. */
+const getBugIds = (nightId: string) => withLedger((ledger) => listBugs(ledger, nightId).map((bug) => bug.id));
+
 function withLedger<T>(fn: (ledger: Ledger) => T): T {
-  const ledger = openLedger(join(temp.dir, "night.sqlite"));
+  const ledger = openLedger(join(temp.dir, "night.sqlite"), { now: fixed });
   try {
     return fn(ledger);
   } finally {
@@ -228,6 +234,84 @@ describe("runBacktest", () => {
     await expect(runBacktest(options(d))).rejects.toThrow("backtest: mining past bugs failed: GitHub: reading closed issues");
   });
 
+  it("stops a case on a baseline error as an outside error, queues it again next night, and leaves it out after the same error on 2 nights", async () => {
+    let run = 0;
+    const d = deps([1, 2].map(kase), {
+      stepsFor: async (context, night, bug, k) => {
+        if (bug.id === "bt-black-1") {
+          // The temp dir differs on every run; the error is the same.
+          throw new BaselineError(`the full suite could not run at the base 100000000000: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-${run++}/junit.xml'`);
+        }
+        return deps([]).stepsFor(context, night, bug, k);
+      },
+    });
+    const first = await runBacktest(options(d));
+    expect(first.finished).toBe(true);
+    // The scorer needs the same baseline, so it is not run for the case.
+    expect(scored).toEqual(["bt-black-2"]);
+    withLedger((ledger) => {
+      expect(getBug(ledger, NIGHT, "bt-black-1")?.stopReason).toMatch(/^error: the full suite could not run at the base 100000000000: /);
+      expect(getNote<Score>(ledger, NIGHT, "bt-black-1", "score")).toMatchObject({ verdict: "cannot score", detail: expect.stringMatching(/^the full suite could not run/) });
+      expect(countOutsideErrors(ledger, NIGHT, "baseline", "bt-black-1")).toBe(1);
+      expect(countOutsideErrors(ledger, NIGHT, "stopped")).toBe(0);
+    });
+    expect(out.join("")).toContain("[bt-black-1] outside error (baseline): the suite could not run at this base; a later backtest night tries the case again");
+
+    // The next backtest night queues the case again, and only it: case 2 has a verdict.
+    order.length = 0;
+    const second = await runBacktest(options(d));
+    expect(second.nightId).toBe(`${NIGHT}-2`);
+    withLedger((ledger) => expect(getBug(ledger, second.nightId, "bt-black-1")?.state).toBe("stopped"));
+    expect(getBugIds(second.nightId)).toEqual(["bt-black-1"]);
+
+    // The same error on 2 nights: the third leaves it out, and says why.
+    out.length = 0;
+    const third = await runBacktest(options(d));
+    expect(getBugIds(third.nightId)).toEqual([]);
+    expect(run).toBe(2);
+    expect(out.join("")).toContain(
+      `[bt-black-1] backtest: left out: the same run error on 2 earlier nights (${NIGHT}, ${NIGHT}-2): the full suite could not run at the base 100000000000: no test report (exit 3): ENOENT: no such file or directory, open '<path>'`,
+    );
+  });
+
+  it("queues again the cases a night stopped on run errors before D54, and leaves that night's rows as they were", async () => {
+    // As night 2026-12-21-backtest-ayushks1ngh-black-3 left them: stopped, and the scorer failed on the same baseline.
+    const old = "the full suite could not run at the base d078e8eee282: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-HrvWoS/junit.xml'";
+    const scores: Record<number, Score> = {
+      1: { verdict: "cannot score", detail: `the scorer failed: ${old}`, oracle: [], ourTestAgrees: "n/a", agreeDetail: `the scorer failed: ${old}` },
+      2: { verdict: "cannot score", detail: `${ORACLE_CANNOT_RUN}: pytest exited 4`, oracle: [], ourTestAgrees: "n/a", agreeDetail: "no frozen test" },
+      3: { verdict: "cannot score", detail: "our fix's diff does not apply at the base: error", oracle: ["t"], ourTestAgrees: "n/a", agreeDetail: "" },
+    };
+    const before = withLedger((ledger) => {
+      const { night } = openBacktestNight(ledger, config.key);
+      queueCases(ledger, config, night.id, [1, 2, 3].map(kase));
+      for (const n of [1, 2, 3]) {
+        moveBug(ledger, night.id, `bt-black-${n}`, "stopped", `error: ${old}`);
+        setNote(ledger, night.id, `bt-black-${n}`, "score", scores[n]);
+      }
+      finishNight(ledger, night.id);
+      return ledger.db.prepare("SELECT * FROM bug_notes WHERE night_id = ? ORDER BY bug_id, key").all(night.id);
+    });
+    const next = await runBacktest(options(deps([1, 2, 3].map(kase))));
+    expect(next.nightId).toBe(`${NIGHT}-2`);
+    expect(getBugIds(next.nightId)).toEqual(["bt-black-1", "bt-black-2"]);
+    expect(scored).toEqual(["bt-black-1", "bt-black-2"]);
+    withLedger((ledger) => expect(ledger.db.prepare("SELECT * FROM bug_notes WHERE night_id = ? ORDER BY bug_id, key").all(NIGHT)).toEqual(before));
+  });
+
+  it("counts a baseline error the scorer hit as an outside error", async () => {
+    const d = deps([kase(1)], {
+      score: async () => {
+        throw new BaselineError("the full suite could not run at the base 100000000000: timed out after 900 s");
+      },
+    });
+    await runBacktest(options(d));
+    withLedger((ledger) => {
+      expect(getNote<Score>(ledger, NIGHT, "bt-black-1", "score")?.detail).toBe("the scorer failed: the full suite could not run at the base 100000000000: timed out after 900 s");
+      expect(countOutsideErrors(ledger, NIGHT, "baseline", "bt-black-1")).toBe(1);
+    });
+  });
+
   it("stops a bug that makes no progress", async () => {
     const d = deps([kase(1)], { stepsFor: async () => recordingSteps(() => ({ skipped: true })).steps });
     await runBacktest(options(d, 1));
@@ -290,6 +374,25 @@ describe("backtestFill", () => {
       // The one past bug is scored in this batch, so the filler is done.
       expect(await fill(context, () => true)).toBe(false);
       expect(scored).toEqual(["bt-black-1"]);
+    } finally {
+      journal.close();
+      closeLedger(ledger);
+    }
+  });
+
+  it("counts a backtest bug's baseline error in the live night it fills", async () => {
+    const ledger = openLedger(join(temp.dir, "night.sqlite"), { now: fixed });
+    const journal = await openJournal(join(temp.dir, "journal.sqlite"));
+    try {
+      const live = startOrResumeNight(ledger, "ayushks1ngh/black", "abc").night.id;
+      const d = deps([kase(1)], {
+        stepsFor: async () => {
+          throw new BaselineError("the full suite could not run at the base 100000000000: pytest exited 4");
+        },
+      });
+      expect(await backtestFill(d, 5)({ ledger, journal, log: () => undefined, nightId: live }, () => true)).toBe(false);
+      expect(countOutsideErrors(ledger, live, "baseline", "bt-black-1")).toBe(1);
+      expect(countOutsideErrors(ledger, NIGHT, "baseline")).toBe(0);
     } finally {
       journal.close();
       closeLedger(ledger);

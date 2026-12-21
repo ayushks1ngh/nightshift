@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import {
-  bugsWithNote,
   closeLedger,
   countOutsideErrors,
   DEFAULT_LEDGER_PATH,
@@ -29,7 +28,7 @@ import { DEFAULT_JOURNAL_PATH, openJournal, type Journal } from "../omega/effect
 import { realSteps, type RealStepDeps } from "../roles/steps.js";
 import type { Reproduction } from "../roles/verifier.js";
 import { openRunLog, type RunLog, type RunLogOptions } from "../run-log.js";
-import { ensureBaseline } from "../target/baseline.js";
+import { BaselineError, ensureBaseline } from "../target/baseline.js";
 import { repoName, type TargetConfig } from "../target/config.js";
 import { ensureEnvAt, type TargetEnv } from "../target/env.js";
 import type { Clone } from "../target/git.js";
@@ -37,6 +36,7 @@ import { QuotaExhaustedError } from "../tirion/quota.js";
 import { backtestBugId, type BacktestCase } from "./miner.js";
 import { scoreBug, type Score } from "./scorer.js";
 import { writeScorecard } from "./scorecard.js";
+import { settledCases } from "./settled.js";
 import { backtestBugDir, DEFAULT_BACKTEST_ROOT, historyFreeWorkspace, rootCommit } from "./workspace.js";
 
 /** Backtest bugs run in batches of this many, so a night can fill its time a little at a time. */
@@ -53,7 +53,15 @@ export interface BacktestContext {
   ledger: Ledger;
   journal: Journal;
   log: RunLog;
+  /**
+   * The live night this backtest fills, when it fills one: its morning report counts the backtest's
+   * baseline errors, as it counts mining failures (D43, D54). Alone, the backtest night counts them.
+   */
+  nightId?: string;
 }
+
+/** The night whose morning report counts a backtest bug's baseline error. */
+const reportNight = (context: BacktestContext, night: Night) => context.nightId ?? night.id;
 
 export interface BacktestDeps {
   config: TargetConfig;
@@ -127,27 +135,41 @@ async function runOne(context: BacktestContext, deps: BacktestDeps, night: Night
   }
   markStarted(ledger, night.id, bug.id);
   log(`backtest: base ${kase.baseSha.slice(0, 12)}, maintainers' fix in upstream PR ${kase.pr} (hidden)`, bug.id);
-  if (!DONE.includes(bug.state) && !(await work(context, deps, night, bug, kase))) {
+  const worked = DONE.includes(bug.state) ? "done" : await work(context, deps, night, bug, kase);
+  if (worked === "later") {
     // A transient outside error: the bug stays unscored, and a later batch runs it again.
     return;
   }
   const done = getBug(ledger, night.id, bug.id) as Bug;
   let score: Score;
-  try {
-    score = await deps.score(context, night, done, kase);
-  } catch (error) {
-    score = unscorable(`the scorer failed: ${(error as Error).message}`);
+  if (worked !== "done") {
+    // The scorer needs the same baseline: the case is a run error, and a later night tries it again (D54).
+    score = unscorable(worked.baselineError);
+  } else {
+    try {
+      score = await deps.score(context, night, done, kase);
+    } catch (error) {
+      const message = (error as Error).message;
+      if (error instanceof BaselineError) {
+        recordOutsideError(ledger, reportNight(context, night), "baseline", message, bug.id);
+      }
+      score = unscorable(`the scorer failed: ${message}`);
+    }
   }
   setNote(ledger, night.id, bug.id, "score", score);
   log(`backtest: ${done.state}; hidden scorer: ${score.verdict} (${score.detail}); our test agrees with the real fix: ${score.ourTestAgrees}`, bug.id);
 }
 
+/** How `work` left a bug: done, to run in a later batch, or stopped because its base's suite could not run. */
+type Worked = "done" | "later" | { baselineError: string };
+
 /**
- * Works one bug until it is `fixed` or `stopped`, and returns true. Returns false, leaving the bug's
- * state and checkpoint, when a step failed on a transient outside error, at most
- * `MAX_OUTSIDE_DEFERRALS` times per bug (D43).
+ * Works one bug until it is `fixed` or `stopped`, and returns `done`. Returns `later`, leaving the
+ * bug's state and checkpoint, when a step failed on a transient outside error, at most
+ * `MAX_OUTSIDE_DEFERRALS` times per bug (D43). A baseline error stops the bug as an outside error of
+ * its own kind, not a stop of the bug's own (D54).
  */
-async function work(context: BacktestContext, deps: BacktestDeps, night: Night, bug: Bug, kase: BacktestCase): Promise<boolean> {
+async function work(context: BacktestContext, deps: BacktestDeps, night: Night, bug: Bug, kase: BacktestCase): Promise<Worked> {
   const { ledger, log } = context;
   try {
     const steps = await deps.stepsFor(context, night, bug, kase);
@@ -169,19 +191,25 @@ async function work(context: BacktestContext, deps: BacktestDeps, night: Night, 
       throw error;
     }
     const message = (error as Error).message;
+    if (error instanceof BaselineError) {
+      stop(context, night.id, bug.id, `error: ${message}`);
+      recordOutsideError(ledger, reportNight(context, night), "baseline", message, bug.id);
+      log("outside error (baseline): the suite could not run at this base; a later backtest night tries the case again", bug.id);
+      return { baselineError: message };
+    }
     const outside = outsideError(error);
     const deferrals = countOutsideErrors(ledger, night.id, "deferred", bug.id);
     if (outside?.transient === true && deferrals < MAX_OUTSIDE_DEFERRALS && getBug(ledger, night.id, bug.id)?.state !== "stopped") {
       recordOutsideError(ledger, night.id, "deferred", message, bug.id);
       log(`outside error; leaving the bug for a later batch: ${message}`, bug.id);
-      return false;
+      return "later";
     }
     stop(context, night.id, bug.id, `error: ${message}`);
     if (outside !== undefined) {
       recordOutsideError(ledger, night.id, "stopped", message, bug.id);
     }
   }
-  return true;
+  return "done";
 }
 
 function stop(context: BacktestContext, nightId: string, bugId: string, reason: string): void {
@@ -194,15 +222,25 @@ function stop(context: BacktestContext, nightId: string, bugId: string, reason: 
 const unscorable = (detail: string): Score => ({ verdict: "cannot score", detail, oracle: [], ourTestAgrees: "n/a", agreeDetail: detail });
 
 /**
- * Mines cases once, when the backtest night has no bugs yet, and queues them, leaving out bugs an
- * earlier backtest night of the same fork already scored. Returns how many bugs the night has.
+ * Mines cases once, when the backtest night has no bugs yet, and queues them, leaving out cases an
+ * earlier backtest night of the same fork settled: scored with a verdict, or stopped by the same run
+ * error on `MAX_RUN_ERROR_NIGHTS` nights, which is logged (D54). A case stopped only by a run error
+ * is queued again. Returns how many bugs the night has.
  */
 export async function ensureQueued(context: BacktestContext, deps: BacktestDeps, nightId: string, limit: number): Promise<number> {
   if (listBugs(context.ledger, nightId).length === 0) {
-    const seen = bugsWithNote(context.ledger, backtestTarget(deps.config.key), "score");
-    const cases = (await deps.mine(limit + seen.size))
-      .filter((kase) => !seen.has(backtestBugId(deps.config, kase.issue.number)))
-      .slice(0, limit);
+    const { settled, capped } = settledCases(context.ledger, backtestTarget(deps.config.key));
+    const left = settled.size + capped.size;
+    const cases: BacktestCase[] = [];
+    for (const kase of await deps.mine(limit + left)) {
+      const id = backtestBugId(deps.config, kase.issue.number);
+      const why = capped.get(id);
+      if (why !== undefined) {
+        context.log(`backtest: left out: ${why}`, id);
+      } else if (!settled.has(id) && cases.length < limit) {
+        cases.push(kase);
+      }
+    }
     const added = queueCases(context.ledger, deps.config, nightId, cases);
     context.log(`backtest: queued ${added} past bug(s) in ${nightId}`);
   }

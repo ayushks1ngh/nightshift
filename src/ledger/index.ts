@@ -47,7 +47,7 @@ export {
   recordOutsideError,
   type OutsideErrorKind,
 } from "./outside-errors.js";
-export { bugsWithNote, getBaseline, getNote, saveBaseline, setNote, type Baseline, type NoteKey } from "./notes.js";
+export { bugsWithNote, getBaseline, getNote, notesOf, saveBaseline, setNote, type Baseline, type NightNote, type NoteKey } from "./notes.js";
 export {
   bugCostMicros,
   COST_NOTE,

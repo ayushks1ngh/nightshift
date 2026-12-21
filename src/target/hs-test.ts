@@ -6,6 +6,15 @@ import { git } from "./git.js";
 export const HS_TEST = "hs-test";
 export const HS_EXPECT_FAIL = "hs-expect-fail";
 
+/**
+ * pytest arguments for every run. Each environment is built once, with today's pytest, so an older
+ * commit's own test setup can run under a newer pytest than it was written for. Black's
+ * `filterwarnings = ["error"]` then turns pytest's deprecation of an API the old `tests/optional.py`
+ * uses (`config.inicfg`, `PytestRemovedIn10Warning`) into an INTERNALERROR before any test runs.
+ * Only pytest's own deprecations are ignored, so the project's own warnings still fail (D49, D54).
+ */
+export const PYTEST_ARGS = ["-W", "ignore::pytest.PytestDeprecationWarning"] as const;
+
 const quote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
 
 /**
@@ -13,7 +22,7 @@ const quote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
  * first on `PYTHONPATH`, so the worktree's code is tested, not the clone the editable install points
  * at. No bytecode is written, so a test run leaves the worktree as it was. Black's cache
  * (`BLACK_CACHE_DIR`, `XDG_CACHE_HOME`) goes to a temp dir of its own per run, so a cache written by
- * one commit's code is never read by another's (bisect depends on it).
+ * one commit's code is never read by another's (bisect depends on it). pytest gets `PYTEST_ARGS`.
  */
 export function hsTestScript(worktree: string, python: string): string {
   return [
@@ -25,7 +34,7 @@ export function hsTestScript(worktree: string, python: string): string {
     'BLACK_CACHE_DIR="$cache"',
     'XDG_CACHE_HOME="$cache"',
     "export PYTHONPATH PYTHONDONTWRITEBYTECODE BLACK_CACHE_DIR XDG_CACHE_HOME",
-    `${quote(python)} -m pytest "$@"`,
+    `${quote(python)} -m pytest ${PYTEST_ARGS.join(" ")} "$@"`,
     "status=$?",
     'rm -rf "$cache"',
     'exit "$status"',

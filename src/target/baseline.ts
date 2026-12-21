@@ -7,6 +7,17 @@ import { DEFAULT_WORKTREES_ROOT, freshDetachedWorktree, removeWorktree, type Clo
 import { writeHsTest } from "./hs-test.js";
 import { runTests as realRunTests } from "./run-tests.js";
 
+/** How a baseline error's message starts. */
+export const BASELINE_ERROR = "the full suite could not run at the base";
+
+/**
+ * The full suite could not run at a base: an error of the environment or the old code, not of the
+ * bug being worked (D54).
+ */
+export class BaselineError extends Error {
+  override name = "BaselineError";
+}
+
 /** The baseline run's time limit. */
 export const BASELINE_MS = 15 * 60_000;
 
@@ -19,8 +30,8 @@ export interface BaselineOptions {
 
 /**
  * The full suite's result at the night's base commit: run once in a clean worktree and kept in the
- * ledger, so a resumed night (same target, same base) reuses it. Throws, with the reason, when the
- * suite cannot run at all; the night cannot judge a fix without it.
+ * ledger, so a resumed night (same target, same base) reuses it. Throws a `BaselineError`, with the
+ * reason, when the suite cannot run at all; the night cannot judge a fix without it.
  */
 export async function ensureBaseline(
   ledger: Ledger,
@@ -43,7 +54,7 @@ export async function ensureBaseline(
     await writeHsTest(worktree, env.python, exec);
     const run = await (options.runTests ?? realRunTests)(worktree, config.testDir, BASELINE_MS, exec);
     if (run.status === "cannot_run") {
-      throw new Error(`the full suite could not run at the base ${base.slice(0, 12)}: ${run.reason ?? "unknown reason"}`);
+      throw new BaselineError(`${BASELINE_ERROR} ${base.slice(0, 12)}: ${run.reason ?? "unknown reason"}`);
     }
     const failing = run.tests.filter((t) => t.outcome === "failed" || t.outcome === "error");
     const baseline: Baseline = {

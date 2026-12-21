@@ -4,6 +4,7 @@ import type { BugState } from "../bug/states.js";
 import { upstreamIssueNumber } from "../github/mentions.js";
 import {
   COST_NOTE,
+  countOutsideErrors,
   crashResumes,
   getBug,
   getNight,
@@ -108,7 +109,7 @@ export function buildMorningReport(ledger: Ledger, nightId: string): string {
     ...needsYou(ledger, facts),
     ...carriedOver(ledger, facts),
     ...caseFiles(ledger, facts, pastTriage),
-    ...stoppedTable(facts, pastTriage),
+    ...stoppedTable(ledger, facts, pastTriage),
     ...costAndTime(ledger, facts),
     ...nightFacts(ledger, facts),
   ].join("\n");
@@ -229,7 +230,10 @@ function caseFiles(ledger: Ledger, facts: Facts, bugs: readonly Bug[]): string[]
   return out;
 }
 
-function stoppedTable(facts: Facts, pastTriage: readonly Bug[]): string[] {
+/** Where a stop happened; a baseline error is an outside error, not a stop of the bug's own (D54). */
+const BASELINE_STOP = "setup: outside error (baseline)";
+
+function stoppedTable(ledger: Ledger, facts: Facts, pastTriage: readonly Bug[]): string[] {
   const others = facts.bugs.filter((bug) => !pastTriage.includes(bug));
   const out = ["## Stopped, with reasons", ""];
   if (others.length === 0) {
@@ -238,8 +242,11 @@ function stoppedTable(facts: Facts, pastTriage: readonly Bug[]): string[] {
   out.push("| Bug | Title | Stopped at | Reason |", "|---|---|---|---|");
   for (const bug of others) {
     const stop = facts.events.filter((e) => e.bugId === bug.id && e.to === "stopped").at(-1);
+    const outside = countOutsideErrors(ledger, facts.night.id, "baseline", bug.id) > 0;
     const [step, reason] =
-      stop === undefined ? ["not started", "the night ended before this bug was reached"] : [STEP_IN[stop.from], bug.stopReason ?? stop.reason ?? ""];
+      stop === undefined
+        ? ["not started", "the night ended before this bug was reached"]
+        : [outside ? BASELINE_STOP : STEP_IN[stop.from], bug.stopReason ?? stop.reason ?? ""];
     out.push(`| ${bug.id} | ${cell(bug.title)} | ${step} | ${cell(reason)} |`);
   }
   return [...out, ""];
@@ -317,7 +324,7 @@ function nightFacts(ledger: Ledger, facts: Facts): string[] {
   ];
 }
 
-/** The night's outside errors (GitHub, SonarQube, git's network) by what they did (D43). */
+/** The night's outside errors (GitHub, SonarQube, git's network, a base's suite) by what they did (D43, D54). */
 export function outsideErrorsLine(counts: Record<OutsideErrorKind, number>): string {
   const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
   if (total === 0) {
@@ -329,6 +336,7 @@ export function outsideErrorsLine(counts: Record<OutsideErrorKind, number>): str
     `${counts.stopped} bug(s) stopped`,
     `${counts.mining} mining failure(s)`,
     `${counts.gate} gate check(s) failed`,
+    `${counts.baseline} baseline error(s)`,
   ];
   return `- Outside errors: ${parts.join(", ")}`;
 }
