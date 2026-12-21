@@ -30,6 +30,7 @@ export {
   type BugInput,
 } from "./bugs.js";
 export { loadCheckpoint, saveCheckpoint } from "./checkpoints.js";
+export { countOpenedPrs, earlierBugsIn, latestOutcomes, listCarriedOver, recordCarriedOver, type CarriedOver } from "./history.js";
 export {
   endQuotaPause,
   listQuotaPauses,

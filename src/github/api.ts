@@ -72,6 +72,18 @@ export async function findOpenPr(gh: GitHub, branch: string): Promise<PullReques
   return first === undefined ? undefined : toPull(first);
 }
 
+export interface PullState {
+  state: "open" | "closed";
+  merged: boolean;
+}
+
+/** Whether fork PR `prNumber` is open, closed or merged. Read-only. */
+export async function pullState(gh: GitHub, prNumber: number): Promise<PullState> {
+  const raw = await call<{ state: string; merged?: boolean; merged_at?: string | null }>(gh, "GET", `/pulls/${prNumber}`, `reading PR ${prNumber}'s state`);
+  const merged = raw.merged === true || (raw.merged_at !== undefined && raw.merged_at !== null);
+  return { state: raw.state === "open" ? "open" : "closed", merged };
+}
+
 export interface NewPullRequest {
   title: string;
   body: string;

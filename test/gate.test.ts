@@ -6,6 +6,7 @@ import {
   closeLedger,
   countOutsideErrors,
   enqueueBugs,
+  finishNight,
   getBug,
   getNote,
   moveBug,
@@ -251,6 +252,62 @@ describe("gate lane", () => {
     const { run } = setup();
     await run();
     expect(bug()).toMatchObject({ state: "stopped", stopReason: "gate: no PR number or head commit was recorded" });
+  });
+});
+
+describe("gate lane work carried over from earlier nights", () => {
+  it("polls an earlier night's PR that still waits, and moves it in its own night", async () => {
+    openBug("black-1", 3);
+    finishNight(ledger, nightId);
+    const earlier = nightId;
+    nightId = startOrResumeNight(ledger, "ayushks1ngh/black", "base").night.id;
+    const { api, run } = setup();
+    ciRun(api.state, "success");
+    api.state.analyses.push({ key: "3", commit: { sha: SHA } });
+    api.state.gates["3"] = { status: "OK", conditions: CONDITIONS };
+    await run();
+    expect(getBug(ledger, earlier, "black-1")?.state).toBe("ready_for_review");
+    expect(api.state.comments).toHaveLength(1);
+    expect(api.state.comments[0]?.body).toContain(`<!-- hindsight-gate ${earlier}/black-1 -->`);
+    expect(logs).toContain("[black-1] gate: PR 3 is ready for review");
+  });
+
+  it("keeps a new night with no bugs polling until the earlier night's PR is final", async () => {
+    openBug("black-1", 3);
+    finishNight(ledger, nightId);
+    const earlier = nightId;
+    closeLedger(ledger);
+    journal.close();
+    let passes = 0;
+    const sleeps: number[] = [];
+    const summary = await runNight({
+      target: "ayushks1ngh/black",
+      baseSha: "base",
+      bugs: [],
+      steps: recordingSteps().steps,
+      ledgerPath: join(temp.dir, "night.sqlite"),
+      journalPath: join(temp.dir, "journal.sqlite"),
+      now: () => new Date(now),
+      log: { runsDir: join(temp.dir, "runs"), write: () => undefined },
+      gate: async (context) => {
+        passes++;
+        expect(context.nightId).not.toBe(earlier);
+        if (passes === 2) {
+          moveBug(context.ledger, earlier, "black-1", "gate_passed");
+          moveBug(context.ledger, earlier, "black-1", "ready_for_review");
+        }
+      },
+      pollMs: 7,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+      },
+    });
+    expect(summary).toMatchObject({ states: {}, finished: true });
+    expect(passes).toBe(2);
+    expect(sleeps).toEqual([7, 7]);
+    ledger = openLedger(join(temp.dir, "night.sqlite"));
+    journal = await openJournal(join(temp.dir, "journal.sqlite"));
+    expect(getBug(ledger, earlier, "black-1")?.state).toBe("ready_for_review");
   });
 });
 

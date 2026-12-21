@@ -1,6 +1,6 @@
 import { MAX_GATE_ROUNDS } from "../bug/states.js";
 import { createComment, jobLog, prComments, runJobs, workflowRuns, type GitHub, type WorkflowRun } from "../github/api.js";
-import { getBug, getNote, listEvents, moveBug, recordOutsideError, setNote, unfinishedBugs, type Bug } from "../ledger/index.js";
+import { earlierBugsIn, getBug, getNote, listEvents, moveBug, recordOutsideError, setNote, unfinishedBugs, type Bug } from "../ledger/index.js";
 import { outsideError, withRetry } from "../net/retry.js";
 import type { Clock } from "../log.js";
 import type { GateContext, GatePass } from "../night-runner.js";
@@ -32,15 +32,23 @@ interface CiPassed {
   runStartedAt: string;
 }
 
-/** The gate lane: one non-blocking look at every bug at `pr_open` or `gate_passed`. */
+const GATE_STATES = ["pr_open", "gate_passed"] as const;
+
+/**
+ * The gate lane: one non-blocking look at every bug at `pr_open` or `gate_passed`, this night's and
+ * then those still waiting from earlier nights of the target (D48). An earlier night's bug is checked
+ * and moved in its own night, so its notes, events, comment marker and journal keys stay its own.
+ */
 export function gateLane(deps: GateDeps): GatePass {
   return async (context) => {
-    const bugs = unfinishedBugs(context.ledger, context.nightId).filter((bug) => bug.state === "pr_open" || bug.state === "gate_passed");
+    const waiting = (bug: Bug) => (GATE_STATES as readonly string[]).includes(bug.state);
+    const bugs = [...unfinishedBugs(context.ledger, context.nightId).filter(waiting), ...earlierBugsIn(context.ledger, context.nightId, GATE_STATES)];
     for (const bug of bugs) {
+      const own = bug.nightId === context.nightId ? context : { ...context, nightId: bug.nightId };
       try {
-        await (bug.state === "pr_open" ? checkPr(deps, context, bug) : finishPassed(deps, context, bug));
+        await (bug.state === "pr_open" ? checkPr(deps, own, bug) : finishPassed(deps, own, bug));
       } catch (error) {
-        handleError(deps, context, bug, error as Error);
+        handleError(deps, own, bug, error as Error);
       }
     }
   };

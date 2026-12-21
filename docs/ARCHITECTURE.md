@@ -74,6 +74,7 @@ Every state change is written to the ledger before the next step starts. `stoppe
 - **Failed gate:** becomes a high-priority work item for the same bug, so the Fixer resumes the same Tirion session with SonarQube's findings.
 - **Alternation** (`src/night-runner.ts`): after each work-lane bug, the gate lane gets one non-blocking pass. The work order is gate rounds, interrupted bugs, untouched bugs, then deferred bugs whose wait is over. When the work queue is empty, the night polls the gate lane every 30 seconds until every PR is final or its time limits expire, and waits out any deferred bug.
 - **Backtest lane:** fills the night when the live queue is empty (section 8).
+- **Across nights** (D48): a new night does not queue a bug an earlier night of the target already settled (an open, merged or closed PR, a triage verdict on an unchanged issue, or a stop less than 24 hours old), and its gate lane also polls earlier nights' PRs that still wait. The report lists those bugs as carried over.
 
 ## 5. Crash safety: how the pull-the-plug test passes
 

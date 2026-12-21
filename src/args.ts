@@ -12,12 +12,16 @@ export interface NightArgs {
   until?: string;
   /** The night ends this many hours after it starts. */
   hours?: number;
+  /** Ignore earlier nights and queue every open bug; for demos with a scratch ledger (D48). */
+  fresh?: boolean;
+  /** The night ledger to use instead of the default; its journal sits beside it. */
+  ledger?: string;
 }
 
 export type ParseResult = { ok: true; args: NightArgs } | { ok: false; error: string };
 
 export const USAGE =
-  "usage: npm run night -- --target <owner>/<repo> [--limit <n>] [--until <HH:MM> | --hours <n>] [--backtest] [--demo <n>]";
+  "usage: npm run night -- --target <owner>/<repo> [--limit <n>] [--until <HH:MM> | --hours <n>] [--fresh] [--ledger <path>] [--backtest] [--demo <n>]";
 
 export const MAX_DEMO_BUGS = 100;
 export const DEFAULT_LIMIT = 10;
@@ -38,10 +42,11 @@ const FLAGS: Readonly<Record<string, string>> = {
   "--limit": "a number of bugs",
   "--until": "a local time like 06:30",
   "--hours": "a number of hours",
+  "--ledger": "a path to a ledger file",
 };
 
 /** Flags without a value. */
-const SWITCHES = new Set(["--backtest"]);
+const SWITCHES = new Set(["--backtest", "--fresh"]);
 
 function wholeNumber(flag: string, value: string | undefined, max: number, fallback?: number): number | string {
   if (value === undefined) {
@@ -98,7 +103,11 @@ export function parseArgs(argv: readonly string[]): ParseResult {
   if (backtest && (window.until !== undefined || window.hours !== undefined)) {
     return fail("--backtest runs until every past bug is scored; --until and --hours are for a live night");
   }
-  const args: NightArgs = { ...parsed.args, limit, ...window, ...(backtest ? { backtest } : {}) };
+  const history = historyFlags(values);
+  if (backtest && Object.keys(history).length > 0) {
+    return fail("--fresh and --ledger are for a live night, not --backtest");
+  }
+  const args: NightArgs = { ...parsed.args, limit, ...window, ...(backtest ? { backtest } : {}), ...history };
   const demo = values.get("--demo");
   if (demo === undefined) {
     return { ok: true, args };
@@ -106,11 +115,19 @@ export function parseArgs(argv: readonly string[]): ParseResult {
   if (backtest) {
     return fail("--demo and --backtest cannot be used together");
   }
+  if (Object.keys(history).length > 0) {
+    return fail("--fresh and --ledger are for a live night; --demo keeps its own ledger");
+  }
   const demoCount = wholeNumber("--demo", demo, MAX_DEMO_BUGS);
   if (typeof demoCount === "string") {
     return fail(demoCount);
   }
   return { ok: true, args: { ...args, demo: demoCount } };
+}
+
+function historyFlags(values: ReadonlyMap<string, string>): { fresh?: boolean; ledger?: string } {
+  const ledger = values.get("--ledger");
+  return { ...(values.has("--fresh") ? { fresh: true } : {}), ...(ledger === undefined ? {} : { ledger }) };
 }
 
 /** `--until HH:MM` or `--hours <n>` (0 < n <= 24, decimals allowed), never both. */

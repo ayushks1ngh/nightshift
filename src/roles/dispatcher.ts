@@ -23,12 +23,15 @@ interface Issue {
   body: string | null;
   html_url: string;
   created_at: string;
+  updated_at?: string;
   pull_request?: unknown;
 }
 
 /** A bug read from upstream, with when it was reported. */
 export interface OpenBug extends BugInput {
   createdAt: string;
+  /** When the issue last changed upstream (a comment, an edit, a label): new information since a triage. */
+  updatedAt?: string;
 }
 
 /** The URL of the next page from a GitHub `Link` header, if there is one. */
@@ -109,6 +112,7 @@ export async function fetchOpenBugs(config: TargetConfig, options: FetchBugsOpti
       body: issue.body ?? "",
       url: issue.html_url,
       createdAt: issue.created_at,
+      ...(issue.updated_at === undefined ? {} : { updatedAt: issue.updated_at }),
     }))
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
 }

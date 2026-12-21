@@ -9,6 +9,7 @@ export interface FakePull {
   body: string;
   sha: string;
   state: "open" | "closed";
+  merged?: boolean;
 }
 
 export interface FakeRun {
@@ -98,6 +99,10 @@ export function fakeApi(options: FakeApiOptions): FakeApi {
           .filter((p) => p.state === "open" && `${state.owner}:${p.head}` === head)
           .map((p) => ({ number: p.number, head: { sha: p.sha }, html_url: `https://github.test/pull/${p.number}` })),
       );
+    }
+    if (method === "GET" && (m = /\/repos\/[^/]+\/[^/]+\/pulls\/(\d+)$/.exec(path)) !== null) {
+      const pull = state.pulls.find((p) => p.number === Number(m?.[1]));
+      return pull === undefined ? new Response("not found", { status: 404 }) : json({ number: pull.number, state: pull.state, merged: pull.merged === true });
     }
     if (method === "POST" && /\/repos\/[^/]+\/[^/]+\/pulls$/.test(path)) {
       const body = JSON.parse(String(init.body)) as { title: string; body: string; head: string; base: string };

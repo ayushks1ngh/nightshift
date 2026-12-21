@@ -386,6 +386,23 @@ Format: **Decision**, then why, then what we gave up.
 
 **Gave up:** Pushing the tags to the fork once (a write the crew does not need, and a fork's tags are ours to keep clean); fetching tags with the `upstream` remote's default refspec (`--tags` on a named remote would also follow its config, which a machine can change); ending the night when the tags cannot be fetched (the other two outputs do not need them).
 
+## D48. A new night does not redo what an earlier night already did (21 Dec 2026)
+
+**Decision:** Before a new night queues upstream's open bugs, it looks each one up in the earlier nights of the same target in the ledger and goes by the bug's newest outcome there (the latest night where it left the work lane; `src/roles/history.ts`):
+
+- Its fork PR was merged or closed by a person: done, never queued again. The PR's state is read with the existing GitHub client (`pullState`, a read-only `GET /pulls/<n>` on the fork). When that read fails after its retries, the bug is left out for the night rather than risk a second PR.
+- Its PR waits on a person (`pr_open`, `gate_passed`, `ready_for_review`, `gate_failed`): left out. The new night's gate lane also polls earlier nights' bugs still at `pr_open` or `gate_passed`, each in its own night (its notes, events, comment marker and journal keys stay that night's), and the night keeps polling until they are final, as it does for its own. A `gate_failed` bug needs a Fixer round in its own night's work lane, so it is only left out. In practice a finished night has only final bugs (a night finishes only then), so the carry-over matters for ledgers where a night was finished with PRs still open.
+- Triage stopped it as `not_bug`, `out_of_scope` or `needs_info`: left out, unless the upstream issue's `updated_at` is later than that stop, which means new information. A `suspicious` triage counts as another reason.
+- It stopped for any other reason: left out for 24 hours after it stopped, then queued once more. A night that stops it again is the newest outcome and starts the 24 hours again.
+
+The screen runs before `--limit`, so the limit counts new work. Each bug an earlier night worked on gets one line in the night's log (`not queued: <reason>` or `queued again: <reason>`), and those left out are kept in a new `carried_over` ledger table and listed in the morning report under "Carried over from earlier nights", with where each stands now. A resumed night does none of this: it keeps its queue (D11).
+
+`--fresh` ignores the earlier nights and queues every open bug, for demos. It refuses to run (exit 2) against the default ledger when earlier nights of the target opened PRs, unless `--ledger <path>` names another file. A ledger other than the default gets its journal beside it (`<name>.journal.sqlite`), and its nights' ids carry `scratch-<name>` (`2026-12-21-scratch-demo-ayushks1ngh-black`), so a scratch night never shares a branch, a worktree, a journal key or a comment marker with a real night of the same day.
+
+**Why:** Every `npm run night` after a finished night starts a new night and queued the newest open bugs again. Night 5 opened fork PRs #1 (upstream issue 5691) and #2 (upstream issue 5656), both `ready_for_review`; the next night would have triaged, reproduced and fixed them again and opened duplicate PRs on new branches. Restarts, rehearsals and the demo all start fresh nights.
+
+**Gave up:** Keeping one night open forever (the report, the base commit and the deadline are per night); skipping every bug an earlier night saw (an issue that gains information, or a bug that hit an outside failure, deserves another try); asking GitHub for every bug's PR by branch (the ledger already has the PR number); one retry ever for a stopped bug (the crew's checks improve between nights, and the task says to go by the newest outcome).
+
 ---
 
 ## Open decisions

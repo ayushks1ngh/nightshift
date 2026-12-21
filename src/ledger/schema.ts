@@ -125,6 +125,19 @@ BEGIN SELECT RAISE(ABORT, 'outside errors are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS outside_errors_no_delete BEFORE DELETE ON outside_errors
 BEGIN SELECT RAISE(ABORT, 'outside errors are append-only'); END;
 
+-- Bugs a new night did not queue because an earlier night already worked on them, and why (D48).
+-- bug_id is not in this night's bugs table, so it has no foreign key to it.
+CREATE TABLE IF NOT EXISTS carried_over (
+  night_id TEXT NOT NULL REFERENCES nights (id),
+  bug_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  url TEXT,
+  from_night TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  at TEXT NOT NULL,
+  PRIMARY KEY (night_id, bug_id)
+);
+
 -- The full suite at a base commit, run once and reused by every night at that base.
 CREATE TABLE IF NOT EXISTS baselines (
   target TEXT NOT NULL,
