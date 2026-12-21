@@ -39,6 +39,13 @@ export {
   type QuotaPause,
   type QuotaPauseInput,
 } from "./pauses.js";
+export {
+  countOutsideErrors,
+  OUTSIDE_ERROR_KINDS,
+  outsideErrorCounts,
+  recordOutsideError,
+  type OutsideErrorKind,
+} from "./outside-errors.js";
 export { bugsWithNote, getBaseline, getNote, saveBaseline, setNote, type Baseline, type NoteKey } from "./notes.js";
 export {
   bugCostMicros,

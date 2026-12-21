@@ -336,7 +336,39 @@ Format: **Decision**, then why, then what we gave up.
 
 **Why:** The first real backtest (upstream issue 3086) showed both failures: the mined PR only added a test for behaviour already fixed under `--preview`, and Tirion fixed the bug by changing black's stable style, a PR any black maintainer would reject. A fix the project cannot merge is not a fix, however green its tests are.
 
-**Gave up:** Running the suite with preview forced off (black has no switch for it, and patching `Mode` from a test plugin would change what is tested); judging by a model whether a diff changes stable output; checking the reproduction test for preview at verify time (left for later; the fix check catches it at no extra Tirion cost).
+**Gave up:** Running the suite with preview forced off (black has no switch for it, and patching `Mode` from a test plugin would change what is tested); judging by a model whether a diff changes stable output; checking the reproduction test for preview at verify time (left for later; the fix check catches it at no extra Tirion cost). D44 adds that check.
+
+## D42. Every outside call is retried after a transient error (21 Dec 2026)
+
+**Decision:** One module, `src/net/retry.ts`, runs outside calls through `withRetry`: 5 tries in all, waiting 2 s, then 4–8 s, 8–16 s and so on (doubling with jitter, at most 60 s), or as long as the server's `retry-after` or, with no calls left, `x-ratelimit-reset` asks, at most 15 minutes. Transient means a network error or time-out (Node's codes such as `ECONNRESET`, `ETIMEDOUT`, `EAI_AGAIN`, `fetch failed`, or git's `Could not resolve host`, `early EOF` and the like), HTTP 429, 500, 502, 503 or 504 (`HttpError` keeps the status and the waiting headers, never request headers), or GitHub's secondary rate limit (a 403 with `retry-after` or `x-ratelimit-remaining: 0`). Any other 4xx and a rejected `git push` (`[rejected]`, non-fast-forward, stale info) are never retried. Each retry logs one line, `<call>: try N of 5 failed: <error>; trying again in S s`, into the night's log and counts in the ledger. `request()` in `src/http.ts` retries GET and HEAD only, so every GitHub and SonarQube read (the dispatcher, the miner and the gate's reads included) is covered; writes are retried by their caller, inside their journal effect: the push (pushing the same commit again changes nothing), opening a PR and the gate comment (both look for an existing one first on every try). So a retried effect is still one effect, with one journal step. The clone and both fetches in `ensureClone` are retried too; a clone throws away its partial copy before each try. The clock, sleep and jitter are injected for tests. A loop never retries an error an inner loop already gave up on.
+
+**Why:** The first GitHub request of a real backtest failed with `fetch failed`; GitHub answered normally seconds later, with 4,997 of 5,000 calls left, but the run had already exited. An unattended night of 6 hours or more will meet blips like this.
+
+**Gave up:** Retrying every POST inside `request()` (a create whose answer was lost would be sent twice); retrying the whole bug step (it reruns Tirion and costs quota); a retry library (a few dozen lines, and we need our own log line and ledger counts).
+
+## D43. No outside error ends the night (21 Dec 2026)
+
+**Decision:** The error `withRetry` finally lets go is marked as an outside error (transient or not), and that mark survives the journal effect (the handler's error is the `cause`) and the bug workflow (kept beside a quota error), so the night can tell it from a fault of our own code. A bug whose step failed on a transient outside error after its retries keeps its state and checkpoint and is deferred for 10 minutes (D30's deferral), at most 3 times; the fourth stops it with the error as its reason. Any other error stops the bug, as before; either way the night goes on to the next bug. In the backtest lane the same bug is left unscored for a later batch, at most 3 times. When the live night's filler fails to mine backtest cases, it logs why, records it, answers `"wait"`, and mines again on a batch at least 5 minutes later; `--backtest` alone ends with `backtest: mining past bugs failed: ...`, since it has nothing else to do. A real night's setup (clone and fetch, environment, baseline, reading upstream's bugs) that fails on a transient outside error after its calls' retries is tried again up to 4 times, 5 minutes apart; only then does the night exit non-zero, as it has nothing to work on. Every retry, deferral, stop, mining failure and failed gate check of this kind is a row in the ledger's append-only `outside_errors` table, and the morning report has a line `Outside errors: N call(s) retried, N bug deferral(s), N bug(s) stopped, N mining failure(s), N gate check(s) failed` (or `none`).
+
+**Why:** One blip must cost one bug at most a short wait, never the night. The counts show in the morning how unreliable the outside world was, from saved records.
+
+**Gave up:** A new bug state for "waiting on the network" (the deferral already does it); a kind in `night_events`, whose `CHECK` constraint cannot change in a ledger that already exists; going on with a night whose setup never worked.
+
+## D44. A style bug's test must turn preview on before it is frozen (21 Dec 2026)
+
+**Decision:** When triage's `area` is `style` and the target has `preview` rules, the Verifier reads the reproduction test before running it; if nothing in it matches `preview.testText`, it is rejected with a reason that names `black.Mode(preview=True)` and `# flags: --preview`, and the rejection goes back to Tirion's session through the Verifier's usual retries, so Tirion rewrites the test with preview on before anything is frozen. The D41 check in `checkFix` stays as a second line.
+
+**Why:** On upstream issue 5802 the Verifier froze a stable-mode test for a style bug; only the fix check rejected it, after a fix attempt was spent, and the bug stopped. On the maintainers' real fix, which went behind preview, our frozen test did not pass. A rejection at verify time costs one short retry instead.
+
+**Gave up:** Making the test run itself both ways; leaving it to the fix check alone.
+
+## D45. Triage keeps concrete defects in preview features (21 Dec 2026)
+
+**Decision:** The triage prompt calls a concrete defect in a preview or unstable feature (a crash, wrong output, or unstable output under `--preview`, `--unstable` or a feature such as `string_processing`) a `bug`. Only design discussions or requests about what a preview style should become are `out_of_scope`.
+
+**Why:** Upstream issue 3210 is a concrete wrong output from `string_processing` that the maintainers fixed, and triage dropped it as `out_of_scope` because the prompt put "a design discussion about `--preview` features or `string_processing`" out of scope. Preview features are where black's style fixes go (D41), so their defects are exactly the bugs we can fix.
+
+**Gave up:** Dropping the preview clause entirely (design debates about the future style are still not bugs a test can show).
 
 ---
 

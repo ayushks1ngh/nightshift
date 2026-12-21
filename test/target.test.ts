@@ -7,7 +7,7 @@ import { ENV_MARKER, envDir, ensureEnv, installCommands } from "../src/target/en
 import { exec, execOk, onPath, tail, withoutSecrets, type Exec } from "../src/target/exec.js";
 import { baseCommit, bugBranch, changedFiles, commitFile, ensureClone, ensureWorktree, gitEnv, type Clone } from "../src/target/git.js";
 import { hsExpectFailScript, hsTestScript, writeHsTest } from "../src/target/hs-test.js";
-import { git as run, makeRepo, tempDir } from "./helpers.js";
+import { git as run, instantRetry, makeRepo, tempDir } from "./helpers.js";
 
 const BLACK = getTarget("ayushks1ngh/black");
 
@@ -122,6 +122,23 @@ describe("clone, worktrees and commits", () => {
     expect(existsSync(`${clone.dir}.partial`)).toBe(false);
     const again = await ensureClone(BLACK, join(temp.dir, "targets"), { url });
     expect(again.dir).toBe(clone.dir);
+  });
+
+  it("tries a clone and a fetch again after a network failure", async () => {
+    const failed: string[] = [];
+    const flaky: Exec = async (command, args, options) => {
+      const verb = args.find((arg) => arg === "clone" || arg === "fetch");
+      if (verb !== undefined && !failed.includes(verb)) {
+        failed.push(verb);
+        return { code: 128, stdout: "", stderr: "fatal: unable to access: Could not resolve host: github.com", timedOut: false };
+      }
+      return exec(command, args, options);
+    };
+    const retry = instantRetry();
+    const fresh = await ensureClone(BLACK, join(temp.dir, "other-targets"), { url, exec: flaky, retry });
+    expect(run(fresh.dir, "rev-parse", "upstream/main")).toMatch(/^[0-9a-f]{40}$/);
+    expect(failed).toEqual(["clone", "fetch"]);
+    expect(retry.lines.map((line) => line.split(":")[1])).toEqual([" cloning ayushks1ngh/black", " fetching ayushks1ngh/black"]);
   });
 
   it("names the bug branch after the night and the bug", () => {

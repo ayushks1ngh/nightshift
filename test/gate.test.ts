@@ -4,6 +4,7 @@ import type { BugState } from "../src/bug/states.js";
 import { CI_LIMIT_MS, CI_WORKFLOW, gateLane, SONAR_LIMIT_MS } from "../src/lanes/gate.js";
 import {
   closeLedger,
+  countOutsideErrors,
   enqueueBugs,
   getBug,
   getNote,
@@ -18,7 +19,7 @@ import { runNight } from "../src/night-runner.js";
 import { openJournal, type Journal } from "../src/omega/effects.js";
 import type { RunLog } from "../src/run-log.js";
 import { emptyState, memoryApi, type FakeApiOptions, type FakeState } from "./fakes/api.js";
-import { recordingSteps, tempDir } from "./helpers.js";
+import { instantRetry, recordingSteps, tempDir } from "./helpers.js";
 
 const SHA = "a".repeat(40);
 const START = Date.parse("2026-12-20T22:00:00.000Z");
@@ -81,9 +82,10 @@ const CONDITIONS = [
 
 function setup(state: FakeState = emptyState(), extra: Partial<FakeApiOptions> = {}) {
   const api = memoryApi(state, extra);
+  const retry = instantRetry();
   const pass = gateLane({
-    github: { repo: "ayushks1ngh/black", token: "gh", fetch: api.fetch },
-    sonar: { projectKey: "ayushks1ngh_black", token: "sq", fetch: api.fetch },
+    github: { repo: "ayushks1ngh/black", token: "gh", fetch: api.fetch, retry },
+    sonar: { projectKey: "ayushks1ngh_black", token: "sq", fetch: api.fetch, retry },
     now: () => new Date(now),
   });
   return { api, run: () => pass({ ledger, journal, nightId, log }) };
@@ -236,6 +238,7 @@ describe("gate lane", () => {
     await run();
     expect(bug()?.state).toBe("pr_open");
     expect(logs.some((l) => l.startsWith("[black-1] gate: check failed: GitHub: listing the workflow runs") && l.includes("HTTP 502: down"))).toBe(true);
+    expect(countOutsideErrors(ledger, nightId, "gate")).toBe(2);
     now += CI_LIMIT_MS + SONAR_LIMIT_MS + MIN;
     await run();
     expect(bug()).toMatchObject({ state: "stopped", stopReason: expect.stringMatching(/^gate timed out: GitHub: listing/) });

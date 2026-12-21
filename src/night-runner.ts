@@ -2,6 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { WORK_LANE_STATES, type BugState } from "./bug/states.js";
 import {
   closeLedger,
+  countOutsideErrors,
   DEFAULT_LEDGER_PATH,
   deferBug,
   endQuotaPause,
@@ -16,6 +17,7 @@ import {
   openLedger,
   openQuotaPause,
   recordNightEvent,
+  recordOutsideError,
   recordQuotaPause,
   setNote,
   startOrResumeNight,
@@ -25,6 +27,7 @@ import {
   type Ledger,
   type QuotaPause,
 } from "./ledger/index.js";
+import { onRetry, outsideError } from "./net/retry.js";
 import { inGateRound, resumeBug, runGateRound, type BugRunDeps, type StepFns } from "./omega/bug-workflow.js";
 import { DEFAULT_JOURNAL_PATH, openJournal, type Journal } from "./omega/effects.js";
 import { writeMorningReport } from "./report/report.js";
@@ -40,6 +43,10 @@ export const STOP_BEFORE_MS = 20 * 60_000;
 export const HEARTBEAT_MS = 10 * 60_000;
 /** After a quota pause, model work starts again this long after the quota's reset time. */
 export const QUOTA_MARGIN_MS = 2 * 60_000;
+/** A bug whose step failed on a transient outside error, after its retries, waits this long (D43). */
+export const OUTSIDE_DEFER_MS = 10 * 60_000;
+/** A bug is deferred for outside errors at most this many times; the next one stops it. */
+export const MAX_OUTSIDE_DEFERRALS = 3;
 
 /** States the gate lane watches. */
 export const GATE_LANE_STATES: readonly BugState[] = ["pr_open", "gate_passed"];
@@ -56,9 +63,10 @@ export type GatePass = (context: GateContext) => Promise<void>;
 
 /**
  * Fills spare time once the live queue is empty (the backtest lane): one batch per call, starting a
- * bug only while `canStart()` is true. Returns false once it has nothing left to do.
+ * bug only while `canStart()` is true. Returns false once it has nothing left to do, and `"wait"`
+ * when it has nothing to do now but may later (mining failed): the night waits a poll, then calls again.
  */
-export type Fill = (context: GateContext, canStart: () => boolean) => Promise<boolean>;
+export type Fill = (context: GateContext, canStart: () => boolean) => Promise<boolean | "wait">;
 
 /** Calls `fn` every `ms` until the returned function is called. */
 export type Every = (ms: number, fn: () => void) => () => void;
@@ -237,12 +245,15 @@ export async function runNight(options: NightOptions): Promise<NightSummary> {
       const waiting = gateWaiting();
       const deferred = unfinishedBugs(ledger, night.id).flatMap((bug) => (bug.deferredUntil === undefined ? [] : [Date.parse(bug.deferredUntil)]));
       if (filling) {
-        filling = await (options.fill as Fill)({ ledger, journal, nightId: night.id, log }, canStart);
+        const filled = await (options.fill as Fill)({ ledger, journal, nightId: night.id, log }, canStart);
+        filling = filled !== false;
         await gatePass();
-        if (filling) {
+        if (filled === true) {
           return true;
         }
-        log("nothing left to fill the night with");
+        if (!filling) {
+          log("nothing left to fill the night with");
+        }
       }
       // A night with a deadline lasts its window: idle, with heartbeats, until the cutoff.
       if (waiting.length === 0 && deferred.length === 0 && cutoff === undefined) {
@@ -257,6 +268,11 @@ export async function runNight(options: NightOptions): Promise<NightSummary> {
       return true;
     };
 
+    // Every retried outside call is one line in the night's log and one row for the report (D42, D43).
+    const stopRetryLog = onRetry((line) => {
+      log(line, running);
+      recordOutsideError(ledger, night.id, "retried", line, running);
+    });
     try {
       // A process killed during a pause left it open: keep waiting for the stored time.
       const open = openQuotaPause(ledger, night.id);
@@ -278,6 +294,7 @@ export async function runNight(options: NightOptions): Promise<NightSummary> {
         }
       }
     } finally {
+      stopRetryLog();
       stopHeartbeat();
     }
 
@@ -350,12 +367,36 @@ async function runOne(deps: BugRunDeps, bug: Bug): Promise<void> {
       deps.log(`deferred until ${now.deferredUntil}, staying ${now.state}: ${message}`, bug.id);
       return;
     }
+    const outside = outsideError(error);
+    if (outside?.transient === true && now !== undefined && now.state !== "stopped" && deferForOutsideError(deps, now, message)) {
+      return;
+    }
     const reason = `error: ${message}`;
     deps.log(`stopping: ${reason}`, bug.id);
     if (now?.state !== "stopped") {
       moveBug(deps.ledger, deps.nightId, bug.id, "stopped", reason);
     }
+    if (outside !== undefined) {
+      recordOutsideError(deps.ledger, deps.nightId, "stopped", message, bug.id);
+    }
   }
+}
+
+/**
+ * A step that failed on a transient outside error after its retries: the bug keeps its state and
+ * checkpoint and waits `OUTSIDE_DEFER_MS` for a later pass, at most `MAX_OUTSIDE_DEFERRALS` times.
+ * Returns false when it has used them all, and the bug stops.
+ */
+function deferForOutsideError(deps: BugRunDeps, bug: Bug, message: string): boolean {
+  if (countOutsideErrors(deps.ledger, deps.nightId, "deferred", bug.id) >= MAX_OUTSIDE_DEFERRALS) {
+    deps.log(`outside error, deferred ${MAX_OUTSIDE_DEFERRALS} times already`, bug.id);
+    return false;
+  }
+  const until = new Date(deps.ledger.now().getTime() + OUTSIDE_DEFER_MS).toISOString();
+  deferBug(deps.ledger, deps.nightId, bug.id, until);
+  recordOutsideError(deps.ledger, deps.nightId, "deferred", message, bug.id);
+  deps.log(`outside error; deferred until ${until}, staying ${bug.state}: ${message}`, bug.id);
+  return true;
 }
 
 function describe(states: Record<string, BugState>): string {

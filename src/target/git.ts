@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { assertNoUpstreamMention } from "../github/mentions.js";
+import { withRetry, type RetryOptions } from "../net/retry.js";
 import { byCodeUnit } from "../order.js";
 import { repoName, type TargetConfig } from "./config.js";
 import { exec as realExec, execOk, withoutSecrets, type Exec } from "./exec.js";
@@ -22,6 +23,8 @@ export interface CloneOptions {
   exec?: Exec;
   /** Maps `owner/repo` to a clone URL; tests point it at local repositories. */
   url?: (ownerRepo: string) => string;
+  /** How a transient clone or fetch failure is retried; injected in tests. */
+  retry?: RetryOptions;
 }
 
 const githubUrl = (ownerRepo: string) => `https://github.com/${ownerRepo}.git`;
@@ -42,7 +45,8 @@ export function git(run: Exec, cwd: string, args: readonly string[], timeoutMs =
 
 /**
  * Clones the fork into `<root>/<repo>` (once), makes sure `upstream` is set, and fetches both.
- * Safe to run again at any point: a clone cut short is thrown away and redone.
+ * Safe to run again at any point: a clone cut short is thrown away and redone. The clone and each
+ * fetch are tried again after a network failure (`withRetry`).
  */
 export async function ensureClone(config: TargetConfig, root = DEFAULT_TARGETS_ROOT, options: CloneOptions = {}): Promise<Clone> {
   const run = options.exec ?? realExec;
@@ -51,9 +55,15 @@ export async function ensureClone(config: TargetConfig, root = DEFAULT_TARGETS_R
   if (!existsSync(join(dir, ".git"))) {
     // Clone beside the target and rename, so a kill mid-clone never leaves a half clone in place.
     const partial = `${dir}.partial`;
-    rmSync(partial, { recursive: true, force: true });
     mkdirSync(dirname(dir), { recursive: true });
-    await execOk(run, "git", ["clone", "--no-checkout", url(config.fork), partial], { timeoutMs: FETCH_MS });
+    await withRetry(
+      `git: cloning ${config.fork}`,
+      async () => {
+        rmSync(partial, { recursive: true, force: true });
+        await execOk(run, "git", ["clone", "--no-checkout", url(config.fork), partial], { timeoutMs: FETCH_MS });
+      },
+      options.retry,
+    );
     rmSync(dir, { recursive: true, force: true });
     renameSync(partial, dir);
   }
@@ -62,13 +72,10 @@ export async function ensureClone(config: TargetConfig, root = DEFAULT_TARGETS_R
     await git(run, dir, ["remote", "add", "upstream", url(config.upstream)]);
   }
   // Fetch by URL with explicit refspecs: the same as `git fetch <remote>`, and the command names its host.
-  await git(run, dir, ["fetch", "--quiet", "--prune", url(config.fork), "+refs/heads/*:refs/remotes/origin/*"], FETCH_MS);
-  await git(
-    run,
-    dir,
-    ["fetch", "--quiet", "--prune", "--no-tags", url(config.upstream), "+refs/heads/*:refs/remotes/upstream/*"],
-    FETCH_MS,
-  );
+  const fetchFrom = (repo: string, args: readonly string[]) =>
+    withRetry(`git: fetching ${repo}`, () => git(run, dir, ["fetch", "--quiet", "--prune", ...args], FETCH_MS), options.retry);
+  await fetchFrom(config.fork, [url(config.fork), "+refs/heads/*:refs/remotes/origin/*"]);
+  await fetchFrom(config.upstream, ["--no-tags", url(config.upstream), "+refs/heads/*:refs/remotes/upstream/*"]);
   return { dir, config };
 }
 

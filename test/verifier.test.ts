@@ -6,6 +6,7 @@ import {
   checkReproduction,
   MAX_VERIFY_RETRIES,
   normalizeSpace,
+  previewProblem,
   reproTestPath,
   setupProblem,
   sha256File,
@@ -221,6 +222,34 @@ describe("verifyReproduction", () => {
     expect(outcome.accepted && outcome.commit).toBe(git(worktree, "rev-parse", "HEAD"));
     const again = await verifyReproduction(input([{ ok: true }]).options);
     expect(again.accepted && again.commit).toBe(git(worktree, "rev-parse", "HEAD"));
+  });
+
+  it("rejects a style bug's test without preview before running it, and accepts the rewrite with preview on", async () => {
+    const preview = getTarget("ayushks1ngh/black").preview;
+    const { options, reasons, checked } = input([{ ok: true }]);
+    const outcome = await verifyReproduction({
+      ...options,
+      preview,
+      retry: async (reason: string) => {
+        reasons.push(reason);
+        writeTest("import black\n\ndef test_bug():\n    assert black.format_str('x', mode=black.Mode(preview=True)) == 'y'\n");
+        return REPRO;
+      },
+    });
+    expect(outcome.accepted).toBe(true);
+    expect(reasons).toHaveLength(1);
+    expect(reasons[0]).toContain(`nothing in ${PATH} turns preview on`);
+    // Only the rewrite was run.
+    expect(checked).toHaveLength(1);
+  });
+
+  it("checks a test for preview only for a style bug on a target with preview rules", () => {
+    const preview = getTarget("ayushks1ngh/black").preview;
+    expect(previewProblem(worktree, PATH, undefined)).toBeUndefined();
+    expect(previewProblem(worktree, "tests/missing.py", preview)).toBeUndefined();
+    expect(previewProblem(worktree, PATH, preview)).toContain("`# flags: --preview`");
+    writeTest("# flags: --preview\n");
+    expect(previewProblem(worktree, PATH, preview)).toBeUndefined();
   });
 
   it("checks the real test run by default", async () => {

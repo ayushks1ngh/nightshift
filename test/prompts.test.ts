@@ -58,6 +58,15 @@ describe("prompts", () => {
     expect(buildPrompt("triage", { ...values, projectRules: "r" })).toContain("a change they forbid is `not_bug`");
   });
 
+  it("calls a concrete defect in a preview feature a bug, and only preview design talk out of scope", () => {
+    const prompt = buildPrompt("triage", { project: "p", title: "t", body: "b", url: "u", projectRules: "r" });
+    expect(prompt).toContain(
+      "A concrete defect in a preview or unstable feature is a `bug` too: a crash, wrong output, or unstable output under `--preview`, `--unstable` or a preview feature such as `string_processing`.",
+    );
+    expect(prompt).toContain("a design discussion or request about what a preview style should become");
+    expect(prompt).not.toContain("a design discussion about `--preview` features or `string_processing`");
+  });
+
   it("has schemas that require every answer field", () => {
     const triage = JSON.parse(readFileSync(schemaPath("triage"), "utf8"));
     expect(triage.properties.kind.enum).toEqual(["bug", "not_bug", "needs_info", "out_of_scope", "suspicious"]);

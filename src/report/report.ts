@@ -11,11 +11,13 @@ import {
   listNightEvents,
   listQuotaPauses,
   listTirionRuns,
+  outsideErrorCounts,
   pausedMs,
   type Bug,
   type BugEvent,
   type Ledger,
   type Night,
+  type OutsideErrorKind,
   type TirionRunRecord,
 } from "../ledger/index.js";
 import type { LocateResult } from "../roles/locator.js";
@@ -267,6 +269,7 @@ function nightFacts(ledger: Ledger, facts: Facts): string[] {
   const pauses = listQuotaPauses(ledger, facts.night.id);
   const ender = pauses.find((pause) => pause.endsNight);
   const minutes = Math.round(pausedMs(pauses) / 60_000);
+  const outside = outsideErrorCounts(ledger, facts.night.id);
   return [
     "## Night facts",
     "",
@@ -278,6 +281,7 @@ function nightFacts(ledger: Ledger, facts: Facts): string[] {
     `- Resumes after a crash: ${crashResumes(events)} (of ${events.filter((e) => e.kind === "resume").length} resumes in all)`,
     `- Tirion sessions run: ${sessions} (${facts.runs.length} launches)`,
     `- Model quota pauses: ${pauses.length} (${minutes} min paused)`,
+    outsideErrorsLine(outside),
     ...(ender === undefined
       ? []
       : [`- Ended early: the model quota ran out at ${ender.at} and resets at ${ender.resetsAt}, after the night's stop time, so the night ended there`]),
@@ -286,6 +290,22 @@ function nightFacts(ledger: Ledger, facts: Facts): string[] {
     "Every number in this report is counted from the night ledger (`.omega/night.sqlite`) by code. No model wrote any of it.",
     "",
   ];
+}
+
+/** The night's outside errors (GitHub, SonarQube, git's network) by what they did (D43). */
+export function outsideErrorsLine(counts: Record<OutsideErrorKind, number>): string {
+  const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+  if (total === 0) {
+    return "- Outside errors: none";
+  }
+  const parts = [
+    `${counts.retried} call(s) retried`,
+    `${counts.deferred} bug deferral(s)`,
+    `${counts.stopped} bug(s) stopped`,
+    `${counts.mining} mining failure(s)`,
+    `${counts.gate} gate check(s) failed`,
+  ];
+  return `- Outside errors: ${parts.join(", ")}`;
 }
 
 export function morningReportPath(nightId: string, runsDir = DEFAULT_RUNS_DIR): string {

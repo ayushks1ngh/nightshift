@@ -216,6 +216,8 @@ export function realSteps(deps: RealStepDeps): StepFns {
       exec,
       runTests: deps.runTests,
       check: deps.check,
+      // A style bug's test must turn preview on before it is frozen (D44); the Fixer checks it again (D41).
+      preview: triageArea(context) === STYLE_AREA ? deps.config.preview : undefined,
       log: (message) => context.log(message, context.bug.id),
       retry: (reason) =>
         ask<Reproduction>(context, worktree, { kind: "verify", recordAs: "verify", prompt: "retry", schema: "reproduce" }, {

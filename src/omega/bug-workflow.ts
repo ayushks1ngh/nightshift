@@ -16,6 +16,7 @@ import {
 } from "@future-agi/omega-core";
 import type { BugState } from "../bug/states.js";
 import { deferBug, getBug, loadCheckpoint, moveBug, saveCheckpoint, type Bug, type BugInput, type Ledger } from "../ledger/index.js";
+import { outsideError } from "../net/retry.js";
 import type { RunLog } from "../run-log.js";
 import { QuotaExhaustedError } from "../tirion/quota.js";
 import { EffectClaimedError, type Journal } from "./effects.js";
@@ -65,11 +66,13 @@ export interface BugRunDeps {
 }
 
 /**
- * Where a step's `QuotaExhaustedError` is kept while Omega turns it into a failed workflow, so the
- * caller gets the error itself back and the night can pause.
+ * Where a step's `QuotaExhaustedError`, or an outside error (D43), is kept while Omega turns it into a
+ * failed workflow, so the caller gets the error itself back: the night pauses for the quota, and
+ * tells an outside error from its own.
  */
 export interface QuotaBox {
   error?: QuotaExhaustedError;
+  outside?: unknown;
 }
 
 const WORKFLOW_ID = "hindsight-bug";
@@ -118,6 +121,8 @@ function stepTool(deps: BugRunDeps, bug: BugInput, name: StepName, box: QuotaBox
       } catch (error) {
         if (error instanceof QuotaExhaustedError) {
           box.error = error;
+        } else if (outsideError(error) !== undefined) {
+          box.outside = error;
         }
         throw error;
       }
@@ -192,6 +197,9 @@ function finish(deps: BugRunDeps, bug: BugInput, output: AgentWorkflowRunOutput,
     // The failed checkpoint is not kept, so the step that hit the quota runs again on resume.
     if (box.error !== undefined) {
       throw box.error;
+    }
+    if (box.outside !== undefined) {
+      throw box.outside;
     }
     const detail = (output.output as { error?: unknown } | null)?.error;
     throw new Error(`workflow ${output.status}${typeof detail === "string" ? `: ${detail}` : ""}`);

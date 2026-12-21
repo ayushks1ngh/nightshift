@@ -108,6 +108,7 @@ There is no `--allow-network`, so Tirion's shell keeps its default network (pack
 | Never waits for a person | `allow-and-record` allows each local request once and records it; the result's `permissions` are counted per run |
 | Exit code `75` | Model connection lost; rerun once with the same session id, which is safe |
 | Model quota used up | A failed run with `claude_limit.resets_at_ms` or an error starting `quota exhausted` throws `QuotaExhaustedError`; the bug keeps its state, and the night pauses until the reset plus 2 minutes, then resumes the same step and session (D40) |
+| GitHub, SonarQube or git network errors | Not a Tirion matter: each outside call is retried after a transient error (`src/net/retry.ts`, D42); a bug whose step still fails on one is deferred and tried again later, and no outside error ends the night (D43) |
 | Exit code `143` and other failures | The step throws, naming the session id and exit code; the bug stops with that reason |
 | Omega's default subagent limit | 2 minutes, which is too short: `timeoutMs` is `(--timeout + 60) * 1000` |
 | Environment | Only `HOME`, `PATH` and `LANG`; never `GITHUB_TOKEN` or `SONAR_TOKEN` |

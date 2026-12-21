@@ -2,7 +2,23 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { RetryOptions } from "../src/net/retry.js";
 import { STEP_NAMES, type StepFn, type StepFns, type StepName, type StepResult } from "../src/omega/bug-workflow.js";
+
+/** Retries that never wait: each wait goes to `waits` and each retry line to `lines`. */
+export function instantRetry(): RetryOptions & { waits: number[]; lines: string[] } {
+  const waits: number[] = [];
+  const lines: string[] = [];
+  return {
+    waits,
+    lines,
+    sleep: async (ms) => {
+      waits.push(ms);
+    },
+    log: (line) => lines.push(line),
+    random: () => 0,
+  };
+}
 
 /** A fresh temp dir and a function that removes it. */
 export function tempDir(prefix: string): { dir: string; remove: () => void } {

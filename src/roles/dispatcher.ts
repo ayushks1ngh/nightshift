@@ -1,8 +1,9 @@
+import { request } from "../http.js";
 import type { BugInput } from "../ledger/index.js";
+import type { RetryOptions } from "../net/retry.js";
 import type { TargetConfig } from "../target/config.js";
 
 export const GITHUB_API = "https://api.github.com";
-const REQUEST_MS = 20_000;
 const PER_PAGE = 100;
 // A hard stop, so a broken `Link` header can never loop forever.
 const MAX_PAGES = 20;
@@ -12,6 +13,8 @@ export interface FetchBugsOptions {
   token?: string;
   fetch?: typeof fetch;
   api?: string;
+  /** How a transient failure is retried; injected in tests. */
+  retry?: RetryOptions;
 }
 
 interface Issue {
@@ -72,7 +75,6 @@ function isNextRel(rest: string): boolean {
  * Pull requests are skipped. Newest first.
  */
 export async function fetchOpenBugs(config: TargetConfig, options: FetchBugsOptions = {}): Promise<OpenBug[]> {
-  const get = options.fetch ?? fetch;
   const labels = encodeURIComponent(config.bugLabels.join(","));
   let url: string | undefined =
     `${options.api ?? GITHUB_API}/repos/${config.upstream}/issues?state=open&labels=${labels}&per_page=${PER_PAGE}`;
@@ -89,19 +91,15 @@ export async function fetchOpenBugs(config: TargetConfig, options: FetchBugsOpti
     if (page > MAX_PAGES) {
       throw new Error(`reading ${config.upstream} issues: more than ${MAX_PAGES} pages`);
     }
-    let response: Response;
-    try {
-      response = await get(url, { headers, signal: AbortSignal.timeout(REQUEST_MS) });
-    } catch (error) {
-      throw new Error(`reading ${config.upstream} issues (page ${page}) failed: ${(error as Error).message}`, {
-        cause: error,
-      });
-    }
-    if (!response.ok) {
-      throw new Error(`reading ${config.upstream} issues (page ${page}) failed: HTTP ${response.status}`);
-    }
-    issues.push(...((await response.json()) as Issue[]));
-    url = nextPage(response.headers.get("link"));
+    const read: { items: Issue[]; next: string | undefined } = await request(
+      url,
+      { headers },
+      `reading ${config.upstream} issues (page ${page})`,
+      async (response) => ({ items: (await response.json()) as Issue[], next: nextPage(response.headers.get("link")) }),
+      { fetch: options.fetch, retry: options.retry },
+    );
+    issues.push(...read.items);
+    url = read.next;
   }
   return issues
     .filter((issue) => issue.pull_request === undefined)

@@ -45,8 +45,11 @@ afterEach(() => temp.remove());
 
 type Answer = Record<string, unknown>;
 
-/** A fake Tirion: answers by schema, writes the test file for `reproduce`, reports each launch. */
-function fakeTirion(triage: (bugId: string) => Answer, checks: Verdict[] = []) {
+/**
+ * A fake Tirion: answers by schema, writes the test file for `reproduce` (starting with what `header`
+ * gives for the prompt), reports each launch.
+ */
+function fakeTirion(triage: (bugId: string) => Answer, checks: Verdict[] = [], header: (prompt: string) => string = () => "") {
   const prompts: { sessionId: string; prompt: string; cwd: string; schema: string; acceptIncomplete?: boolean }[] = [];
   const runTirion = async <T>(options: TirionRunOptions): Promise<TirionAnswer<T>> => {
     const schema = options.schemaPath.endsWith("triage.json") ? "triage" : options.schemaPath.endsWith("fix.json") ? "fix" : "reproduce";
@@ -68,7 +71,7 @@ function fakeTirion(triage: (bugId: string) => Answer, checks: Verdict[] = []) {
     } else {
       const testPath = `tests/hindsight/test_${bugId.replace(/-/g, "_")}.py`;
       mkdirSync(join(options.cwd, "tests", "hindsight"), { recursive: true });
-      writeFileSync(join(options.cwd, testPath), `def test_bug():\n    assert False  # ${prompts.length}\n`);
+      writeFileSync(join(options.cwd, testPath), `${header(options.prompt)}def test_bug():\n    assert False  # ${prompts.length}\n`);
       answer = { testPath, testId: `${testPath}::test_bug`, expectedSymptom: "x" };
     }
     return { answer: answer as T, sessionId: options.sessionId, exitClassification: "success", costUsdMicros: 250_000, permissionDecisions: 2, launches: 1 };
@@ -208,7 +211,11 @@ describe("real steps", () => {
   });
 
   it("holds a style bug's fix to the stable-output check, and tells the Reproducer the area", async () => {
-    const tirion = fakeTirion(() => ({ kind: "bug", reason: "tuples are not wrapped", area: "style", question: "" }));
+    const tirion = fakeTirion(
+      () => ({ kind: "bug", reason: "tuples are not wrapped", area: "style", question: "" }),
+      [],
+      () => "# flags: --preview\n",
+    );
     const fixChecks: FixCheckInput[] = [];
     await night(tirion, {
       checkFix: async (input) => {
@@ -218,6 +225,26 @@ describe("real steps", () => {
     });
     expect(fixChecks.map((c) => c.stableStyle)).toEqual([BLACK.preview, BLACK.preview]);
     expect(tirion.prompts.find((p) => p.schema === "reproduce")?.prompt).toContain("Triage put this bug in the area `style`");
+  });
+
+  it("rejects a style bug's test without preview before it is frozen, and Tirion rewrites it with preview on", async () => {
+    const tirion = fakeTirion(
+      (bugId) => (bugId === "black-2" ? { kind: "bug", reason: "tuples are not wrapped", area: "style", question: "" } : { kind: "not_bug", reason: "r", area: "", question: "" }),
+      [],
+      (prompt) => (prompt.includes("did not accept it") ? "# flags: --preview\n" : ""),
+    );
+    const fixChecks: FixCheckInput[] = [];
+    await night(tirion, {
+      checkFix: async (input) => {
+        fixChecks.push(input);
+        return { ok: true };
+      },
+    });
+    const reproduces = tirion.prompts.filter((p) => p.schema === "reproduce");
+    expect(reproduces).toHaveLength(2);
+    expect(reproduces[1]?.prompt).toContain("nothing in tests/hindsight/test_black_2.py turns preview on");
+    // The fixer check (D41) still runs as the second line.
+    expect(fixChecks.map((c) => c.stableStyle)).toEqual([BLACK.preview]);
   });
 
   it("sends a rejection back to the same session, and keeps the question for needs_info", async () => {

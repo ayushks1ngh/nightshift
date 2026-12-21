@@ -4,7 +4,7 @@ import { EffectClaimedError, openJournal, type Journal } from "../src/omega/effe
 import { authHeaderConfig, EFFECT_LEASE_MS, openPullRequest, prText, pushBranch } from "../src/roles/publisher.js";
 import type { Exec } from "../src/target/exec.js";
 import { memoryApi } from "./fakes/api.js";
-import { tempDir } from "./helpers.js";
+import { instantRetry, tempDir } from "./helpers.js";
 
 const TOKEN = "ghp_secret123";
 const BRANCH = "hindsight/2026-12-20-ayushks1ngh-black/black-5691";
@@ -55,6 +55,32 @@ describe("pushBranch", () => {
     expect((error as Error).message).not.toContain(TOKEN);
   });
 
+  it("tries a push that failed on the network again inside one effect, but never a rejected push", async () => {
+    const results = [
+      { code: 128, stdout: "", stderr: "fatal: unable to access 'https://github.com/x/': Could not resolve host: github.com", timedOut: false },
+      { code: 0, stdout: "", stderr: "", timedOut: false },
+    ];
+    const calls: string[][] = [];
+    const exec: Exec = async (_command, args) => {
+      calls.push([...args]);
+      return args.includes("rev-parse") ? { code: 0, stdout: "abc123\n", stderr: "", timedOut: false } : (results.shift() as Awaited<ReturnType<Exec>>);
+    };
+    const retry = instantRetry();
+    expect(await pushBranch({ journal, taskId: "n/b", round: 1, worktree: "/w", branch: BRANCH, token: TOKEN, exec, retry })).toBe("abc123");
+    expect(calls.filter((c) => c.includes("push"))).toHaveLength(2);
+    expect(retry.lines).toHaveLength(1);
+    expect(retry.lines[0]).not.toContain(TOKEN);
+    expect((await journal.list({ taskId: "n/b" })).map((step) => step.status)).toEqual(["succeeded"]);
+
+    const rejected = recordingExec({ code: 1, stdout: "", stderr: " ! [rejected] b -> b (non-fast-forward)", timedOut: false });
+    const again = instantRetry();
+    await expect(
+      pushBranch({ journal, taskId: "n/c", round: 1, worktree: "/w", branch: BRANCH, token: TOKEN, exec: rejected.exec, retry: again }),
+    ).rejects.toThrow("non-fast-forward");
+    expect(rejected.calls.filter((c) => c.includes("push"))).toHaveLength(1);
+    expect(again.lines).toEqual([]);
+  });
+
   it("refuses a branch name that mentions upstream", async () => {
     await expect(pushBranch({ journal, taskId: "n/b", round: 1, worktree: "/w", branch: "fix/psf/black#1", token: TOKEN })).rejects.toThrow(
       "refusing to send a branch name",
@@ -79,6 +105,26 @@ describe("openPullRequest", () => {
       `GET /repos/ayushks1ngh/black/pulls?state=open&head=${encodeURIComponent(`ayushks1ngh:${BRANCH}`)}`,
     ]);
     expect(api.headers.every((h) => h.authorization === `Bearer ${TOKEN}`)).toBe(true);
+  });
+
+  it("tries opening a PR again after a 502, looking first, and opens only one", async () => {
+    const api = memoryApi();
+    let failed = false;
+    const fetch = (async (url: string, init: RequestInit) => {
+      if (init.method === "POST" && !failed) {
+        failed = true;
+        return new Response("bad gateway", { status: 502 });
+      }
+      return api.fetch(url, init);
+    }) as unknown as typeof globalThis.fetch;
+    const retry = instantRetry();
+    const github = { repo: "ayushks1ngh/black", token: TOKEN, fetch, retry };
+    expect(await openPullRequest({ journal, taskId: "n/b", github, branch: BRANCH, base: "main", ...TEXT })).toEqual({ number: 1, created: true });
+    expect(api.state.pulls).toHaveLength(1);
+    expect(retry.lines).toEqual([
+      `GitHub: opening a PR for ${BRANCH}: try 1 of 5 failed: GitHub: opening a PR for ${BRANCH} failed: HTTP 502: bad gateway; trying again in 2 s`,
+    ]);
+    expect((await journal.list({ taskId: "n/b" })).map((step) => step.status)).toEqual(["succeeded"]);
   });
 
   it("uses a PR that is already open, without the journal", async () => {

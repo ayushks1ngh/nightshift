@@ -3,6 +3,7 @@ import { join } from "node:path";
 import {
   bugsWithNote,
   closeLedger,
+  countOutsideErrors,
   DEFAULT_LEDGER_PATH,
   enqueueBugs,
   finishNight,
@@ -12,6 +13,7 @@ import {
   listBugs,
   moveBug,
   recordNightEvent,
+  recordOutsideError,
   openLedger,
   setNote,
   startOrResumeNight,
@@ -20,7 +22,8 @@ import {
   type Ledger,
   type Night,
 } from "../ledger/index.js";
-import { markStarted, type Fill } from "../night-runner.js";
+import { onRetry, outsideError } from "../net/retry.js";
+import { markStarted, MAX_OUTSIDE_DEFERRALS, type Fill } from "../night-runner.js";
 import { resumeBug, type StepFns } from "../omega/bug-workflow.js";
 import { DEFAULT_JOURNAL_PATH, openJournal, type Journal } from "../omega/effects.js";
 import { realSteps, type RealStepDeps } from "../roles/steps.js";
@@ -40,6 +43,8 @@ import { backtestBugDir, DEFAULT_BACKTEST_ROOT, historyFreeWorkspace, rootCommit
 export const BATCH_SIZE = 3;
 /** A backtest night's base: every bug has its own, in its case. */
 export const BACKTEST_BASE = "history";
+/** After mining failed, the live night's filler waits this long before it mines again (D43). */
+export const MINE_AGAIN_MS = 5 * 60_000;
 
 /** The ledger target of a backtest night, kept apart from the live night of the same fork. */
 export const backtestTarget = (key: string) => `backtest:${key}`;
@@ -122,8 +127,9 @@ async function runOne(context: BacktestContext, deps: BacktestDeps, night: Night
   }
   markStarted(ledger, night.id, bug.id);
   log(`backtest: base ${kase.baseSha.slice(0, 12)}, maintainers' fix in upstream PR ${kase.pr} (hidden)`, bug.id);
-  if (!DONE.includes(bug.state)) {
-    await work(context, deps, night, bug, kase);
+  if (!DONE.includes(bug.state) && !(await work(context, deps, night, bug, kase))) {
+    // A transient outside error: the bug stays unscored, and a later batch runs it again.
+    return;
   }
   const done = getBug(ledger, night.id, bug.id) as Bug;
   let score: Score;
@@ -136,7 +142,12 @@ async function runOne(context: BacktestContext, deps: BacktestDeps, night: Night
   log(`backtest: ${done.state}; hidden scorer: ${score.verdict} (${score.detail}); our test agrees with the real fix: ${score.ourTestAgrees}`, bug.id);
 }
 
-async function work(context: BacktestContext, deps: BacktestDeps, night: Night, bug: Bug, kase: BacktestCase): Promise<void> {
+/**
+ * Works one bug until it is `fixed` or `stopped`, and returns true. Returns false, leaving the bug's
+ * state and checkpoint, when a step failed on a transient outside error, at most
+ * `MAX_OUTSIDE_DEFERRALS` times per bug (D43).
+ */
+async function work(context: BacktestContext, deps: BacktestDeps, night: Night, bug: Bug, kase: BacktestCase): Promise<boolean> {
   const { ledger, log } = context;
   try {
     const steps = await deps.stepsFor(context, night, bug, kase);
@@ -157,8 +168,20 @@ async function work(context: BacktestContext, deps: BacktestDeps, night: Night, 
     if (error instanceof QuotaExhaustedError) {
       throw error;
     }
-    stop(context, night.id, bug.id, `error: ${(error as Error).message}`);
+    const message = (error as Error).message;
+    const outside = outsideError(error);
+    const deferrals = countOutsideErrors(ledger, night.id, "deferred", bug.id);
+    if (outside?.transient === true && deferrals < MAX_OUTSIDE_DEFERRALS && getBug(ledger, night.id, bug.id)?.state !== "stopped") {
+      recordOutsideError(ledger, night.id, "deferred", message, bug.id);
+      log(`outside error; leaving the bug for a later batch: ${message}`, bug.id);
+      return false;
+    }
+    stop(context, night.id, bug.id, `error: ${message}`);
+    if (outside !== undefined) {
+      recordOutsideError(ledger, night.id, "stopped", message, bug.id);
+    }
   }
+  return true;
 }
 
 function stop(context: BacktestContext, nightId: string, bugId: string, reason: string): void {
@@ -217,9 +240,20 @@ export async function runBacktest(options: BacktestOptions): Promise<{ nightId: 
     const log = openRunLog(night.id, options.log);
     log(`${resumed ? "resuming" : "starting"} backtest night ${night.id} for ${options.deps.config.key}`);
     const context = { ledger, journal, log };
-    await ensureQueued(context, options.deps, night.id, options.limit);
-    while ((await runBatch(context, options.deps, night.id)) > 0) {
-      // One batch at a time; the scorecard is rewritten after every bug.
+    const stopRetryLog = onRetry((line) => log(line));
+    try {
+      await ensureQueued(context, options.deps, night.id, options.limit);
+    } catch (error) {
+      stopRetryLog();
+      // With nothing else to do, a backtest that cannot mine ends here; run it again later.
+      throw new Error(`backtest: mining past bugs failed: ${(error as Error).message}`, { cause: error });
+    }
+    try {
+      while ((await runBatch(context, options.deps, night.id)) > 0) {
+        // One batch at a time; the scorecard is rewritten after every bug.
+      }
+    } finally {
+      stopRetryLog();
     }
     const scorecard = writeScorecard(ledger, night.id, options.deps.runsDir);
     const finished = finishIfScored(ledger, night.id);
@@ -235,16 +269,35 @@ export async function runBacktest(options: BacktestOptions): Promise<{ nightId: 
 /**
  * The live night's filler: on its first call, starts or resumes the backtest night and mines `limit`
  * past bugs if it has none; each call then runs one batch of `BATCH_SIZE`, starting a bug only while
- * `canStart()` is true. Returns false once every bug is scored.
+ * `canStart()` is true. Returns false once every bug is scored. When mining fails, it logs why, counts
+ * it in the live night's outside errors, and returns `"wait"`; it mines again on a call at least
+ * `MINE_AGAIN_MS` later (D43).
  */
 export function backtestFill(deps: BacktestDeps, limit: number): Fill {
   let nightId: string | undefined;
+  let queued = false;
+  let mineAfter = 0;
   return async (context, canStart) => {
     if (nightId === undefined) {
       const { night, resumed } = openBacktestNight(context.ledger, deps.config.key);
       context.log(`${resumed ? "resuming" : "starting"} backtest night ${night.id} to fill the time`);
       nightId = night.id;
-      await ensureQueued(context, deps, nightId, limit);
+    }
+    if (!queued) {
+      const now = context.ledger.now().getTime();
+      if (now < mineAfter) {
+        return "wait";
+      }
+      try {
+        await ensureQueued(context, deps, nightId, limit);
+        queued = true;
+      } catch (error) {
+        const message = (error as Error).message;
+        mineAfter = now + MINE_AGAIN_MS;
+        context.log(`backtest: mining past bugs failed; trying again after ${new Date(mineAfter).toISOString()}: ${message}`);
+        recordOutsideError(context.ledger, context.nightId, "mining", message);
+        return "wait";
+      }
     }
     const ran = await runBatch(context, deps, nightId, canStart);
     if (!canStart()) {

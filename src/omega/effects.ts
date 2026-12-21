@@ -72,6 +72,9 @@ export async function openJournal(path: string = DEFAULT_JOURNAL_PATH): Promise<
 export async function runEffectOnce(journal: Journal, effect: Effect): Promise<EffectResult> {
   const failed = await journal.list({ taskId: effect.taskId, stepId: effect.stepId, status: "failed" });
   const idempotencyKey = `${effect.taskId}/${effect.stepId}`;
+  // Omega keeps only the handler's message; the error itself goes on as the cause, so the night can
+  // tell an outside error (D43).
+  let thrown: unknown;
   const receipt = await runOmegaDurableTaskEpoch({
     taskId: effect.taskId,
     epochId: failed.length === 0 ? effect.stepId : `${effect.stepId}#${failed.length + 1}`,
@@ -81,7 +84,14 @@ export async function runEffectOnce(journal: Journal, effect: Effect): Promise<E
       {
         stepId: effect.stepId,
         stepKind: "activity",
-        handler: async () => ({ result: await effect.handler({ idempotencyKey }) }),
+        handler: async () => {
+          try {
+            return { result: await effect.handler({ idempotencyKey }) };
+          } catch (error) {
+            thrown = error;
+            throw error;
+          }
+        },
       },
     ],
   });
@@ -94,7 +104,7 @@ export async function runEffectOnce(journal: Journal, effect: Effect): Promise<E
       const lease = effect.claimLeaseMs ?? OMEGA_DEFAULT_CLAIM_LEASE_MS;
       throw new EffectClaimedError(message, claimed[1] ?? new Date(Date.now() + lease).toISOString());
     }
-    throw new Error(message);
+    throw new Error(message, thrown === undefined ? undefined : { cause: thrown });
   }
   return { result: step.result ?? null, replayed: step.replayed };
 }

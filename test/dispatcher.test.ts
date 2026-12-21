@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fetchOpenBugs, nextPage, takeBugs } from "../src/roles/dispatcher.js";
 import { getTarget } from "../src/target/config.js";
+import { instantRetry } from "./helpers.js";
 
 const BLACK = getTarget("ayushks1ngh/black");
 const API = "https://api.example";
@@ -79,9 +80,27 @@ describe("fetchOpenBugs", () => {
     const broken = (async () => {
       throw new Error("socket hang up");
     }) as unknown as typeof globalThis.fetch;
-    await expect(fetchOpenBugs(BLACK, { fetch: broken, api: API })).rejects.toThrow(
+    const retry = instantRetry();
+    await expect(fetchOpenBugs(BLACK, { fetch: broken, api: API, retry })).rejects.toThrow(
       "reading psf/black issues (page 1) failed: socket hang up",
     );
+    expect(retry.lines).toHaveLength(4);
+  });
+
+  it("tries a page again after a network blip, and goes on", async () => {
+    const { fetch } = fakeFetch({ [FIRST]: { body: [issue(1, "2026-01-01T00:00:00Z")] } });
+    let blips = 1;
+    const flaky = (async (url: string, init: RequestInit) => {
+      if (blips-- > 0) {
+        throw new TypeError("fetch failed");
+      }
+      return fetch(url, init);
+    }) as unknown as typeof globalThis.fetch;
+    const retry = instantRetry();
+    expect((await fetchOpenBugs(BLACK, { fetch: flaky, api: API, retry })).map((bug) => bug.id)).toEqual(["black-1"]);
+    expect(retry.lines).toEqual([
+      "reading psf/black issues (page 1): try 1 of 5 failed: reading psf/black issues (page 1) failed: fetch failed; trying again in 2 s",
+    ]);
   });
 
   it("stops a Link header that never ends", async () => {

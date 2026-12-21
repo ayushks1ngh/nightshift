@@ -1,5 +1,6 @@
 import { createPr, findOpenPr, type GitHub } from "../github/api.js";
 import { assertNoUpstreamMention, scrubUpstreamMentions, upstreamIssueNumber } from "../github/mentions.js";
+import { withRetry, type RetryOptions } from "../net/retry.js";
 import { runEffectOnce, type Journal } from "../omega/effects.js";
 import { exec as realExec, tail, type Exec } from "../target/exec.js";
 import { git } from "../target/git.js";
@@ -25,12 +26,15 @@ export interface PushInput {
   remote?: string;
   claimLeaseMs?: number;
   exec?: Exec;
+  /** How a push that failed on the network is tried again; injected in tests. */
+  retry?: RetryOptions;
 }
 
 /**
  * Pushes the bug's branch to the fork with `--force-with-lease`, once per round, through the journal.
  * Returns the commit pushed. The token goes to git only as an `http.extraheader` through `git -c`,
- * and never into an error message.
+ * and never into an error message. A push that failed on the network is tried again inside the same
+ * effect (pushing the same commit twice changes nothing); a rejected push is not.
  */
 export async function pushBranch(input: PushInput): Promise<string> {
   const exec = input.exec ?? realExec;
@@ -50,12 +54,18 @@ export async function pushBranch(input: PushInput): Promise<string> {
         input.remote ?? "origin",
         `${input.branch}:refs/heads/${input.branch}`,
       ];
-      const run = await exec("git", args, { cwd: input.worktree, timeoutMs: PUSH_MS });
-      if (run.code !== 0 || run.timedOut) {
-        const why = run.timedOut ? "timed out" : `failed with exit ${run.code}`;
-        const output = tail(`${run.stderr}\n${run.stdout}`).split(input.token).join("***");
-        throw new Error(`git push of ${input.branch} ${why}: ${output}`);
-      }
+      await withRetry(
+        `git: pushing ${input.branch}`,
+        async () => {
+          const run = await exec("git", args, { cwd: input.worktree, timeoutMs: PUSH_MS });
+          if (run.code !== 0 || run.timedOut) {
+            const why = run.timedOut ? "timed out" : `failed with exit ${run.code}`;
+            const output = tail(`${run.stderr}\n${run.stdout}`).split(input.token).join("***");
+            throw new Error(`git push of ${input.branch} ${why}: ${output}`);
+          }
+        },
+        input.retry,
+      );
       return { sha };
     },
   });
@@ -76,7 +86,8 @@ export interface OpenPrInput {
 /**
  * Makes sure an open PR from `branch` into `base` exists on the fork. Looks one up first; only when
  * there is none does it open one, through the journal as `open-pr`, and the handler looks again
- * first, so a retry after a crash mid-call never opens a second PR.
+ * first, so a retry after a crash mid-call never opens a second PR. A transient failure is tried
+ * again inside the same effect, looking again first, so it never opens a second PR either.
  */
 export async function openPullRequest(input: OpenPrInput): Promise<{ number: number; created: boolean }> {
   const existing = await findOpenPr(input.github, input.branch);
@@ -87,11 +98,16 @@ export async function openPullRequest(input: OpenPrInput): Promise<{ number: num
     taskId: input.taskId,
     stepId: "open-pr",
     claimLeaseMs: input.claimLeaseMs ?? EFFECT_LEASE_MS,
-    handler: async () => {
-      const again = await findOpenPr(input.github, input.branch);
-      const pr = again ?? (await createPr(input.github, { title: input.title, body: input.body, head: input.branch, base: input.base }));
-      return { number: pr.number };
-    },
+    handler: () =>
+      withRetry(
+        `GitHub: opening a PR for ${input.branch}`,
+        async () => {
+          const again = await findOpenPr(input.github, input.branch);
+          const pr = again ?? (await createPr(input.github, { title: input.title, body: input.body, head: input.branch, base: input.base }));
+          return { number: pr.number };
+        },
+        input.github.retry,
+      ),
   });
   return { number: (result as { number: number }).number, created: !replayed };
 }

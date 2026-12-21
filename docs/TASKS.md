@@ -76,6 +76,7 @@ All crew code is written with Tirion. If you use another AI tool, add it to the 
 - [x] A night that fills its window: `--until` / `--hours`, backtest batches, heartbeat, deadline kept across restarts. (Tirion)
 - [x] `npm run preflight`: the checks below that code can make. (Tirion)
 - [x] Pause the night when the model quota runs out, and resume the same step after the reset (D40). (Tirion)
+- [x] A night that survives the network: retries for every outside call, no outside error ends the night, a preview check at verify time, triage keeps preview-feature defects (D42–D45). (Tirion)
 - [x] README rewritten for the judges; evidence links still to add after the official run. (Tirion)
 - [ ] Record the pull-the-plug clip for the demo.
 - [ ] Polish the morning report; decide on Slack or Discord delivery.

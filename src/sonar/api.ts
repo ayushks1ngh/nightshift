@@ -1,4 +1,5 @@
 import { requestJson } from "../http.js";
+import type { RetryOptions } from "../net/retry.js";
 
 export const SONARCLOUD = "https://sonarcloud.io";
 
@@ -8,6 +9,8 @@ export interface Sonar {
   token: string;
   fetch?: typeof fetch;
   api?: string;
+  /** How a transient failure is retried; injected in tests. */
+  retry?: RetryOptions;
 }
 
 export interface PrAnalysis {
@@ -45,7 +48,7 @@ function get<T>(sonar: Sonar, path: string, what: string): Promise<T> {
     `${sonar.api ?? SONARCLOUD}${path}`,
     { headers: { authorization: `Basic ${Buffer.from(`${sonar.token}:`).toString("base64")}`, accept: "application/json" } },
     `SonarQube: ${what}`,
-    { fetch: sonar.fetch },
+    { fetch: sonar.fetch, retry: sonar.retry },
   );
 }
 
