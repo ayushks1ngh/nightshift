@@ -1,6 +1,7 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statfsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { findFixingPr } from "./backtest/miner.js";
 import { isEntryPoint } from "./entry.js";
 import { requestJson } from "./http.js";
 import type { Writer } from "./log.js";
@@ -193,6 +194,22 @@ export function preflightChecks(config: TargetConfig, deps: PreflightDeps): Chec
           return failed(`${CI_WORKFLOW} is ${ours === undefined ? "missing" : ours.state} on ${config.fork}`);
         }
         return upstream.length === 0 ? pass(`${CI_WORKFLOW} is active; upstream workflows are disabled`) : failed(`upstream workflows still active: ${upstream.join(", ")}`);
+      },
+    },
+    {
+      name: "Backtest miner",
+      mustPass: true,
+      run: async () => {
+        if (github === "") {
+          return failed("GITHUB_TOKEN is not set, so the miner cannot be checked with it");
+        }
+        const { issue, pr } = config.knownFix;
+        const found = await findFixingPr(config, issue, { token: github, fetch: deps.fetch });
+        if (typeof found !== "string" && found.number === pr) {
+          return pass(`found PR ${pr} as the fix for upstream issue ${issue} (through ${found.via === "graphql" ? "GraphQL" : "the timeline"})`);
+        }
+        const got = typeof found === "string" ? found : `found PR ${found.number}`;
+        return failed(`expected PR ${pr} as the fix for upstream issue ${issue}, but ${got}; the backtest miner may miss every fix`);
       },
     },
     {

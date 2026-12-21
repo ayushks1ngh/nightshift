@@ -23,6 +23,8 @@ export interface TargetConfig {
   projectRules: string;
   /** For a target whose style changes go behind a preview mode first: how to tell preview tests (D41). */
   preview?: PreviewRules;
+  /** A recent closed upstream bug and the merged PR that fixed it; the pre-flight check of the backtest miner reads it (D52). */
+  knownFix: { issue: number; pr: number };
 }
 
 /** How to tell, by code, whether a test runs under the target's preview style. */
@@ -69,6 +71,7 @@ const TARGETS: Readonly<Record<string, TargetConfig>> = {
       testText: /--preview|--unstable|\bpreview\s*=\s*True|\bunstable\s*=\s*True|\bPreview\.\w+/,
       testId: /preview/i,
     },
+    knownFix: { issue: 5836, pr: 5837 },
   },
 };
 

@@ -4,11 +4,14 @@ import type { RetryOptions } from "../net/retry.js";
 import { byCodeUnit } from "../order.js";
 import { GITHUB_API, nextPage } from "../roles/dispatcher.js";
 import { repoName, type TargetConfig } from "../target/config.js";
+import { chooseClosingPr, closingRefs, GRAPHQL_BATCH, type ClosingRefs, type MergedPr } from "./closing-pr.js";
 
 /** How far back the miner looks by default. */
 export const DEFAULT_SINCE_MONTHS = 12;
 // A hard stop per listing, so a broken `Link` header can never loop forever.
 const MAX_PAGES = 20;
+/** With this many closed bugs looked at and a fixing PR for none, the miner warns: something hides the links. */
+export const NO_FIX_WARN_AT = 20;
 
 /** One past bug the maintainers fixed with a merged PR that changed both code and tests. */
 export interface BacktestCase {
@@ -37,6 +40,14 @@ export interface MineOptions {
   retry?: RetryOptions;
 }
 
+/** What reading one issue's fixing PR needs. */
+export type ReadOptions = Omit<MineOptions, "since" | "limit" | "now">;
+
+/** The merged PR that fixed an issue, and where it was found. */
+export interface FixingPr extends MergedPr {
+  via: "graphql" | "timeline";
+}
+
 interface RawIssue {
   number: number;
   title: string;
@@ -58,6 +69,9 @@ interface RawPull {
   merge_commit_sha: string | null;
 }
 
+/** The fixing PR of `issue`; `ahead` are the issues likely asked for next, read in the same GraphQL query. */
+type FindFix = (issue: number, ahead: readonly number[]) => Promise<FixingPr | string>;
+
 interface RawFile {
   filename: string;
   status: string;
@@ -75,9 +89,12 @@ export function monthsBefore(now: Date, months: number): string {
 
 /**
  * Finds past bugs to backtest on, read-only: upstream issues with the target's bug labels, closed
- * since `since`, newest first, each closed by a merged PR found through the issue's timeline, and
- * only when that PR adds or changes files under the target's test folder and changes files under its
- * source folder (a PR that only adds tests is not a fix). Stops at `limit`.
+ * since `since`, newest first, each closed by a merged PR, and only when that PR adds or changes files
+ * under the target's test folder and changes files under its source folder (a PR that only adds tests
+ * is not a fix). With a token, the closing PRs come from GraphQL, `GRAPHQL_BATCH` issues per query; an
+ * issue GraphQL gives no merged PR for, and every issue without a token, is read through its REST
+ * timeline (D52). Stops at `limit`. Warns when it finds a fixing PR for none of `NO_FIX_WARN_AT` or
+ * more issues.
  */
 export async function mineBacktestBugs(config: TargetConfig, options: MineOptions): Promise<BacktestCase[]> {
   const gh = reader(config.upstream, options);
@@ -88,12 +105,21 @@ export async function mineBacktestBugs(config: TargetConfig, options: MineOption
   )
     .filter((issue) => issue.pull_request === undefined && issue.closed_at !== null && issue.closed_at >= since)
     .sort((a, b) => ((a.closed_at as string) < (b.closed_at as string) ? 1 : -1));
+  const findFix = fixFinder(gh, config, options);
   const cases: BacktestCase[] = [];
-  for (const issue of issues) {
+  let looked = 0;
+  let fixed = 0;
+  for (const [at, issue] of issues.entries()) {
     if (cases.length >= options.limit) {
       break;
     }
-    const found = await caseFor(gh, config, issue);
+    looked++;
+    const pr = await findFix(
+      issue.number,
+      issues.slice(at + 1).map((next) => next.number),
+    );
+    fixed += typeof pr === "string" ? 0 : 1;
+    const found = typeof pr === "string" ? pr : await caseFor(gh, config, issue, pr);
     if (typeof found === "string") {
       options.log?.(`backtest: skipping upstream issue ${issue.number}: ${found}`);
     } else {
@@ -101,16 +127,42 @@ export async function mineBacktestBugs(config: TargetConfig, options: MineOption
     }
   }
   options.log?.(`backtest: found ${cases.length} case(s) among ${issues.length} closed bug(s) since ${since.slice(0, 10)}`);
+  if (looked >= NO_FIX_WARN_AT && fixed === 0) {
+    options.log?.(`backtest: found no fixing pull request for any of ${looked} closed bugs; the token may hide cross-references`);
+  }
   return cases;
 }
 
-/** The case for one closed issue, or why it cannot be one. */
-async function caseFor(gh: Reader, config: TargetConfig, issue: RawIssue): Promise<BacktestCase | string> {
-  const timeline = await gh.pages<TimelineEvent>(`/issues/${issue.number}/timeline?per_page=100`, `the timeline of issue ${issue.number}`);
-  const pr = await closingPr(gh, config.upstream, timeline);
-  if (typeof pr === "string") {
-    return pr;
-  }
+/**
+ * The merged PR that fixed upstream issue `issue`, found exactly as the miner finds it; for the
+ * pre-flight check.
+ */
+export function findFixingPr(config: TargetConfig, issue: number, options: ReadOptions): Promise<FixingPr | string> {
+  return fixFinder(reader(config.upstream, options), config, options)(issue, []);
+}
+
+/** Finds fixing PRs through GraphQL when there is a token, and through the REST timeline otherwise or when GraphQL has none. */
+function fixFinder(gh: Reader, config: TargetConfig, options: ReadOptions): FindFix {
+  const known = new Map<number, ClosingRefs | undefined>();
+  return async (issue, ahead) => {
+    if (options.token && !known.has(issue)) {
+      const batch = [issue, ...ahead.filter((n) => n !== issue && !known.has(n))].slice(0, GRAPHQL_BATCH);
+      const read = await closingRefs(config.upstream, batch, { token: options.token, fetch: options.fetch, api: options.api, retry: options.retry, log: options.log });
+      read.forEach((refs, n) => known.set(n, refs));
+    }
+    const refs = known.get(issue);
+    if (refs !== undefined && refs.merged.length > 0) {
+      return found(chooseClosingPr(refs.merged, refs.closer), "graphql");
+    }
+    const timeline = await gh.pages<TimelineEvent>(`/issues/${issue}/timeline?per_page=100`, `the timeline of issue ${issue}`);
+    return found(await closingPr(gh, config.upstream, timeline), "timeline");
+  };
+}
+
+const found = (pr: MergedPr | string, via: FixingPr["via"]): FixingPr | string => (typeof pr === "string" ? pr : { ...pr, via });
+
+/** The case for one closed issue and its fixing PR, or why it cannot be one. */
+async function caseFor(gh: Reader, config: TargetConfig, issue: RawIssue, pr: MergedPr): Promise<BacktestCase | string> {
   const files = await gh.pages<RawFile>(`/pulls/${pr.number}/files?per_page=100`, `the files of PR ${pr.number}`);
   const testFiles = files
     .filter((file) => file.status !== "removed" && file.filename.startsWith(`${config.testDir}/`))
@@ -138,10 +190,11 @@ async function caseFor(gh: Reader, config: TargetConfig, issue: RawIssue): Promi
 }
 
 /**
- * The merged PR that closed the issue: among the merged PRs of the same repository that reference it,
- * the one whose merge commit closed it; or, when the close names no commit, the only merged one.
+ * The merged PR that closed the issue, from its REST timeline: among the merged PRs of the same
+ * repository that reference it, the one whose merge commit closed it; or, when the close names no
+ * commit, the only merged one.
  */
-async function closingPr(gh: Reader, upstream: string, timeline: readonly TimelineEvent[]): Promise<{ number: number; mergeSha: string } | string> {
+async function closingPr(gh: Reader, upstream: string, timeline: readonly TimelineEvent[]): Promise<MergedPr | string> {
   const numbers = new Set<number>();
   for (const event of timeline) {
     const source = event.source?.issue;
@@ -153,7 +206,7 @@ async function closingPr(gh: Reader, upstream: string, timeline: readonly Timeli
   if (numbers.size === 0) {
     return "no merged pull request of the project references it";
   }
-  const merged: { number: number; mergeSha: string }[] = [];
+  const merged: MergedPr[] = [];
   for (const number of [...numbers].sort((a, b) => a - b)) {
     const pull = await gh.get<RawPull>(`/pulls/${number}`, `PR ${number}`);
     if (pull.merged && pull.merge_commit_sha !== null) {
@@ -161,14 +214,7 @@ async function closingPr(gh: Reader, upstream: string, timeline: readonly Timeli
     }
   }
   const closedBy = timeline.filter((e) => e.event === "closed" && typeof e.commit_id === "string").at(-1)?.commit_id;
-  const byCommit = merged.find((pull) => pull.mergeSha === closedBy);
-  if (byCommit !== undefined) {
-    return byCommit;
-  }
-  if (merged.length === 1 && closedBy === undefined) {
-    return merged[0] as { number: number; mergeSha: string };
-  }
-  return merged.length === 0 ? "the referencing pull requests were not merged" : "no single merged pull request closed it";
+  return chooseClosingPr(merged, typeof closedBy === "string" ? { commit: closedBy } : undefined);
 }
 
 /** Read-only GitHub calls on one repository, with a time limit each. */
@@ -178,7 +224,7 @@ interface Reader {
   pages<T>(path: string, what: string): Promise<T[]>;
 }
 
-function reader(repo: string, options: MineOptions): Reader {
+function reader(repo: string, options: ReadOptions): Reader {
   const headers: Record<string, string> = {
     accept: "application/vnd.github+json",
     "x-github-api-version": "2022-11-28",
