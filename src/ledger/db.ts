@@ -10,6 +10,8 @@ import { ADDED_BUG_COLUMNS, ADDED_NIGHT_COLUMNS, ADDED_TIRION_RUN_COLUMNS, SCHEM
 export const DEFAULT_LEDGER_PATH = ".omega/night.sqlite";
 
 const BUSY_TIMEOUT_MS = 5000;
+/** A reader that redraws every second gives up sooner and tries again. */
+const READER_TIMEOUT_MS = 500;
 
 export interface Ledger {
   readonly db: DatabaseSync;
@@ -33,6 +35,16 @@ export function openLedger(path: string = DEFAULT_LEDGER_PATH, options: LedgerOp
   addMissingColumns(db, "tirion_runs", ADDED_TIRION_RUN_COLUMNS);
   correctSessionTotals(db);
   widenOutsideErrorKinds(db);
+  return { db, path, now: options.now ?? (() => new Date()) };
+}
+
+/**
+ * Opens an existing ledger only to look at it: SQLite refuses every write, nothing is created or
+ * migrated, and a missing file throws. An older ledger may lack newer tables; the caller copes.
+ */
+export function openLedgerReadOnly(path: string, options: LedgerOptions = {}): Ledger {
+  const db = new DatabaseSync(path, { readOnly: true });
+  db.exec(`PRAGMA busy_timeout = ${READER_TIMEOUT_MS}`);
   return { db, path, now: options.now ?? (() => new Date()) };
 }
 

@@ -29,6 +29,7 @@ Run `nvm use` first so Node 22 is active.
 - `npm run lint`: ESLint, then a type-check of `src/` and `test/` (`tsc --noEmit`).
 - `npm run build`: compile `src/` to `dist/`.
 - `npm run night -- --target <owner>/<repo>`: run one night. Exits 2 on a missing or malformed target.
+- `npm run watch -- [--night <id>] [--ledger <path>] [--once]`: a live view of the night; only reads.
 
 CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm run lint`, `npm test` and the SonarQube scan on every pull request and on pushes to `main`.
 

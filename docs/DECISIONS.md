@@ -557,6 +557,24 @@ The environment has pytest 9.2.0, and the empty extras string installs `-e .`. *
 
 **Gave up:** Lessons from a failed CI job (it can be a flaky runner, not the fix); a model that sums up what went wrong (rule 4); lessons in the ledger alone (expiry, merging and ranking are what the package is for); moving `omega-core` to 1.9.0 with it (roadmap P2-2; npm keeps core's own 1.5.0 copy of the memory package beside ours).
 
+## D60. `npm run watch`: a live view that only reads the ledger, the lock and the log (22 Dec 2026)
+
+**Decision:** `npm run watch -- [--night <id>] [--ledger <path>] [--once]` (`src/watch/`) redraws one screen every second with ANSI codes and no new dependency. Each frame opens the ledger with SQLite's read-only flag (`openLedgerReadOnly`), reads everything in one transaction, and closes it.
+
+- **It never writes to the ledger and never takes the lock.** It reads `night.lock` only to say whether the night's process is alive. A read-only reader of a WAL database may leave empty `-wal` and `-shm` files beside it; the ledger file itself does not change.
+- **The step in progress comes from the log.** The ledger records a step's end, not its start, so the last `<step> started` line of `night-shift.log` with no end after it names the bug, the step and the time. Without a log, the bug's checkpoint gives the step, and the ledger's state changes stand in for the log events. The log is looked for in `runs/` beside the ledger (the demo), then in `runs/` of the working directory.
+- **Which night:** the live night whose last process has not ended it, otherwise the one a process touched last. A backtest that fills a live night is shown in that night's backtest lane.
+- **The challenge step** says how far the Skeptic got (D56), and the bug bank has its own lines: rerunning, finding fixing commits, or done, with the counts (D55).
+- **A ledger an older version still writes** may lack the newer tables; the view leaves those parts out, since it must not migrate anything.
+- **Text from reports and models** loses its control and invisible characters first, so a bug's title cannot send the terminal a command.
+- **Exit codes:** 0 after Ctrl-C (npm itself still ends by the signal) or after a frame; 1 when `--once` has no night to show; 2 for wrong flags or a night that is not in the ledger. When the output is not a terminal, it prints one frame, as with `--once`.
+
+**Where it differs from the task:** The gate lane shows PRs waiting for CI, the SonarQube gate, the gate comment or the Fixer. It shows no wait for the proof check, since proof-carrying PRs (task 17) are not built.
+
+**Why:** During a night the only live view was the scrolling log, which does not say how long is left, what waits, or that the night is paused.
+
+**Gave up:** A terminal UI library (one screen of text does not need it); one ledger connection for the whole watch (a ledger that appears later, or is replaced, would be missed); recording each step's start in the ledger for the view's sake (the running crew would have to change for something that only looks).
+
 ---
 
 ## Open decisions

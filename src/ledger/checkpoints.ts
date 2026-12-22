@@ -10,6 +10,14 @@ export function saveCheckpoint(ledger: Ledger, nightId: string, bugId: string, c
     .run(nightId, bugId, JSON.stringify(checkpoint), timestamp(ledger));
 }
 
+/** When the bug's latest checkpoint was saved (ISO): the end of its last finished step. */
+export function checkpointSavedAt(ledger: Ledger, nightId: string, bugId: string): string | undefined {
+  const row = ledger.db.prepare("SELECT saved_at FROM checkpoints WHERE night_id = ? AND bug_id = ?").get(nightId, bugId) as
+    | { saved_at: string }
+    | undefined;
+  return row?.saved_at;
+}
+
 /** The bug's latest workflow checkpoint, or undefined when none was saved. */
 export function loadCheckpoint(ledger: Ledger, nightId: string, bugId: string): unknown {
   const row = ledger.db

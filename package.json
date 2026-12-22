@@ -14,6 +14,7 @@
     "lint": "eslint . && tsc --noEmit -p tsconfig.test.json",
     "night": "tsx src/night.ts",
     "report": "tsx src/report/cli.ts",
+    "watch": "tsx --disable-warning=ExperimentalWarning src/watch/cli.ts",
     "scorecard": "tsx src/backtest/cli.ts",
     "preflight": "tsx src/preflight.ts",
     "demo:plug": "tsx --disable-warning=ExperimentalWarning src/demo-plug.ts"

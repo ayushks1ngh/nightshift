@@ -168,6 +168,7 @@ npm run report -- --night <night-id>                 # rebuild a morning report 
 | `npm run night -- --target <fork> --until 07:00` | Work until 07:00. Starts no new work in the last 20 minutes; the deadline survives a restart. |
 | `npm run night -- --target <fork> --no-skeptic` | Skip the Skeptic, the agent that tries to break each fix. The PRs and the report say it was skipped. |
 | `npm run night -- --target <fork> --backtest --limit 20` | Score the crew on 20 past bugs your maintainers fixed. Opens no PR. |
+| `npm run watch` | A live view of the night in a second terminal: time left, current step, queue, PRs waiting, last log events, cost. Only reads; Ctrl-C ends it. `--once` prints one frame, `--ledger <path>` and `--night <id>` choose what to show. |
 | `npm run scorecard -- --night <id>` | Rebuild a backtest scorecard from the ledger. |
 | `npm run preflight -- --target <fork>` | Checks Node, Tirion, the model login, token access, the fork's CI, SonarQube, the backtest miner and disk space. |
 

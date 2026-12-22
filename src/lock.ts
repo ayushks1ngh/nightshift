@@ -116,6 +116,12 @@ function readLock(path: string): LockInfo | undefined | "gone" {
   return undefined;
 }
 
+/** The running night that holds the lock at `path`, if one does. Only reads: takes and removes nothing. */
+export function runningHolder(path: string, deps: Pick<LockDeps, "alive" | "commandLine"> = realLockDeps()): LockInfo | undefined {
+  const holder = readLock(path);
+  return typeof holder === "object" && whyStale(holder, deps) === undefined ? holder : undefined;
+}
+
 function create(path: string, info: LockInfo): boolean {
   let fd: number;
   try {

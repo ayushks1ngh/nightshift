@@ -1,4 +1,4 @@
-export { closeLedger, DEFAULT_LEDGER_PATH, inTransaction, openLedger, type Ledger, type LedgerOptions } from "./db.js";
+export { closeLedger, DEFAULT_LEDGER_PATH, inTransaction, openLedger, openLedgerReadOnly, type Ledger, type LedgerOptions } from "./db.js";
 export {
   crashResumes,
   currentNight,
@@ -6,6 +6,7 @@ export {
   getNight,
   keepDeadline,
   listNightEvents,
+  listNights,
   nightIdFor,
   recordNightEvent,
   startOrResumeNight,
@@ -29,7 +30,7 @@ export {
   type BugEvent,
   type BugInput,
 } from "./bugs.js";
-export { loadCheckpoint, saveCheckpoint } from "./checkpoints.js";
+export { checkpointSavedAt, loadCheckpoint, saveCheckpoint } from "./checkpoints.js";
 export {
   BANK_STATUSES,
   bankEntry,

@@ -59,6 +59,11 @@ export function getNight(ledger: Ledger, nightId: string): Night | undefined {
   return row === undefined ? undefined : toNight(row as unknown as NightRow);
 }
 
+/** Every night in the ledger, oldest first. */
+export function listNights(ledger: Ledger): Night[] {
+  return (ledger.db.prepare("SELECT * FROM nights ORDER BY started_at, rowid").all() as unknown as NightRow[]).map(toNight);
+}
+
 /**
  * Returns the unfinished night for `target`, or starts a new one at `baseSha`. The base commit of an
  * existing night is never changed, so a restart works against the same frozen commit. A new night's
