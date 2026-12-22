@@ -1,7 +1,7 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statfsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { findFixingPr } from "./backtest/miner.js";
+import { findFixingPr, upstreamPrExists, type ReadOptions } from "./backtest/miner.js";
 import { isEntryPoint } from "./entry.js";
 import { requestJson } from "./http.js";
 import type { Writer } from "./log.js";
@@ -29,6 +29,8 @@ export interface CheckResult {
   detail: string;
   /** Not needed for this target, such as a live-only check on a backtest-only target (D57). */
   skipped?: boolean;
+  /** The check could not tell either way: printed as a warning, even when the check must pass (D64). */
+  warning?: boolean;
 }
 
 export interface Check {
@@ -108,12 +110,44 @@ const notNeeded = (config: TargetConfig): CheckResult => ({
   detail: `not needed for backtests: ${config.key} is set up for backtests only`,
 });
 const failed = (detail: string): CheckResult => ({ ok: false, detail });
+const warned = (detail: string): CheckResult => ({ ok: true, warning: true, detail });
 const gib = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+
+/**
+ * Runs the miner on the target's known fixes. A pair whose PR is gone upstream (HTTP 404) says nothing
+ * about the miner, so it is skipped and named; any other pair must resolve to its PR (D64).
+ */
+async function checkMiner(config: TargetConfig, options: ReadOptions): Promise<CheckResult> {
+  const right: string[] = [];
+  const wrong: string[] = [];
+  const gone: string[] = [];
+  for (const { issue, pr } of config.knownFixes) {
+    if (!(await upstreamPrExists(config, pr, options))) {
+      gone.push(`issue ${issue} (PR ${pr})`);
+      continue;
+    }
+    const found = await findFixingPr(config, issue, options);
+    if (typeof found !== "string" && found.number === pr) {
+      right.push(`PR ${pr} as the fix for upstream issue ${issue} (through ${found.via === "graphql" ? "GraphQL" : "the timeline"})`);
+    } else {
+      const got = typeof found === "string" ? found : `found PR ${found.number}`;
+      wrong.push(`expected PR ${pr} as the fix for upstream issue ${issue}, but ${got}`);
+    }
+  }
+  const skipped = gone.length === 0 ? "" : `; skipped, as the PR no longer exists upstream: ${gone.join(", ")}`;
+  if (wrong.length > 0) {
+    return failed(`${wrong.join("; ")}; the backtest miner may miss fixes${skipped}`);
+  }
+  if (right.length === 0) {
+    return warned(`not checked, no known fix is left to check it with; add one to knownFixes in src/target/config.ts${skipped}`);
+  }
+  return pass(`found ${right.join(", ")}${skipped}`);
+}
 
 /**
  * The checklist for a target, in the order it is printed. On a backtest-only target, the checks only
  * a live night needs (push access, SonarQube, the fork's workflows) say they are not needed; the
- * backtest miner check still must pass (D57).
+ * backtest miner check still applies (D57).
  */
 export function preflightChecks(config: TargetConfig, deps: PreflightDeps): Check[] {
   const live = isLive(config);
@@ -216,13 +250,7 @@ export function preflightChecks(config: TargetConfig, deps: PreflightDeps): Chec
         if (github === "") {
           return failed("GITHUB_TOKEN is not set, so the miner cannot be checked with it");
         }
-        const { issue, pr } = config.knownFix;
-        const found = await findFixingPr(config, issue, { token: github, fetch: deps.fetch });
-        if (typeof found !== "string" && found.number === pr) {
-          return pass(`found PR ${pr} as the fix for upstream issue ${issue} (through ${found.via === "graphql" ? "GraphQL" : "the timeline"})`);
-        }
-        const got = typeof found === "string" ? found : `found PR ${found.number}`;
-        return failed(`expected PR ${pr} as the fix for upstream issue ${issue}, but ${got}; the backtest miner may miss every fix`);
+        return checkMiner(config, { token: github, fetch: deps.fetch });
       },
     },
     {
@@ -274,6 +302,19 @@ export function maskSecrets(text: string, env: NodeJS.ProcessEnv): string {
   return secrets.reduce((masked, secret) => masked.split(secret).join("***"), text);
 }
 
+function markOf(check: Check, result: CheckResult): string {
+  if (result.skipped === true) {
+    return "-";
+  }
+  if (result.warning === true) {
+    return "!";
+  }
+  if (result.ok) {
+    return "✓";
+  }
+  return check.mustPass ? "✗" : "!";
+}
+
 /** Runs the checks in order and prints one line each. Returns 1 when a must-pass check failed, else 0. */
 export async function runPreflight(checks: readonly Check[], write: Writer, env: NodeJS.ProcessEnv): Promise<number> {
   let failures = 0;
@@ -284,8 +325,7 @@ export async function runPreflight(checks: readonly Check[], write: Writer, env:
     } catch (error) {
       result = failed((error as Error).message);
     }
-    const mark = result.skipped === true ? "-" : result.ok ? "✓" : check.mustPass ? "✗" : "!";
-    write(`${mark} ${check.name}: ${maskSecrets(result.detail, env)}\n`);
+    write(`${markOf(check, result)} ${check.name}: ${maskSecrets(result.detail, env)}\n`);
     if (!result.ok && check.mustPass) {
       failures++;
     }

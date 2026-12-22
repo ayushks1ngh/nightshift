@@ -40,8 +40,14 @@ export interface TargetConfig {
   prompts: PromptText;
   /** For a target whose style changes go behind a preview mode first: how to tell preview tests (D41). */
   preview?: PreviewRules;
-  /** A recent closed upstream bug and the merged PR that fixed it; the pre-flight check of the backtest miner reads it (D52). */
-  knownFix: { issue: number; pr: number };
+  /** Closed upstream bugs with the merged PR that fixed each; the pre-flight check of the backtest miner reads them (D52, D64). */
+  knownFixes: readonly [KnownFix, ...KnownFix[]];
+}
+
+/** A closed upstream bug and the merged PR that fixed it. */
+export interface KnownFix {
+  issue: number;
+  pr: number;
 }
 
 /** The target's own words in the prompts; everything else in them is the same for every target. */
@@ -154,7 +160,12 @@ const TARGETS: Readonly<Record<string, TargetConfig>> = {
       testId: /preview/i,
       howTo: "`black.Mode(preview=True)` or a test data case whose first line is `# flags: --preview`",
     },
-    knownFix: { issue: 5836, pr: 5837 },
+    knownFixes: [
+      { issue: 458, pr: 5518 },
+      { issue: 638, pr: 5660 },
+      { issue: 3497, pr: 5558 },
+      { issue: 5721, pr: 5748 },
+    ],
   },
   "ayushks1ngh/packaging": {
     key: "ayushks1ngh/packaging",
@@ -173,7 +184,7 @@ const TARGETS: Readonly<Record<string, TargetConfig>> = {
     importName: "packaging",
     projectRules: PACKAGING_RULES,
     prompts: PACKAGING_PROMPTS,
-    knownFix: { issue: 928, pr: 931 },
+    knownFixes: [{ issue: 928, pr: 931 }],
   },
 };
 

@@ -1,6 +1,6 @@
 import { request, requestJson } from "../http.js";
 import type { Clock } from "../log.js";
-import type { RetryOptions } from "../net/retry.js";
+import { HttpError, type RetryOptions } from "../net/retry.js";
 import { byCodeUnit } from "../order.js";
 import { GITHUB_API, nextPage } from "../roles/dispatcher.js";
 import { repoName, type TargetConfig } from "../target/config.js";
@@ -157,6 +157,19 @@ export async function mineBacktestBugs(config: TargetConfig, options: MineOption
  */
 export function findFixingPr(config: TargetConfig, issue: number, options: ReadOptions): Promise<FixingPr | string> {
   return fixFinder(reader(config.upstream, options), config, options)(issue, []);
+}
+
+/** Whether upstream PR `pr` still exists: false only on HTTP 404. Any other failure is thrown, since it says nothing about the PR. */
+export async function upstreamPrExists(config: TargetConfig, pr: number, options: ReadOptions): Promise<boolean> {
+  try {
+    await reader(config.upstream, options).get<unknown>(`/pulls/${pr}`, `PR ${pr}`);
+    return true;
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 404) {
+      return false;
+    }
+    throw error;
+  }
 }
 
 /** Finds fixing PRs through GraphQL when there is a token, and through the REST timeline otherwise or when GraphQL has none. */

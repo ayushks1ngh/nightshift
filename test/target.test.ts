@@ -65,7 +65,7 @@ describe("target config", () => {
       testDir: "tests",
       reproDir: "tests/hindsight",
       importName: "packaging",
-      knownFix: { issue: 928, pr: 931 },
+      knownFixes: [{ issue: 928, pr: 931 }],
     });
     expect(isLive(PACKAGING)).toBe(false);
     expect(PACKAGING.preview).toBeUndefined();

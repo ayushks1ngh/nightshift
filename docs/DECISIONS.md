@@ -623,6 +623,21 @@ The environment has pytest 9.2.0, and the empty extras string installs `-e .`. *
 
 **Gave up:** Marking the bugs inside the per-bug table (its lines must read as before); counting "our test agrees with the real fix" per fix, since each bug has its own frozen test.
 
+## D64. The pre-flight checks the miner on several known fixes, and skips one whose PR is gone (22 Dec 2026)
+
+**Decision:** A target's `knownFix` (D52) becomes `knownFixes`, a list of at least one closed upstream bug with its merged PR. The "Backtest miner" check goes through all of them, through the miner's own code path (`findFixingPr`) as before.
+
+- **Gone is decided first, by HTTP status.** The check reads each pair's PR (`GET /pulls/<n>`). Only a 404 means the PR no longer exists; the pair is then skipped and named in the check's line. Any other error fails the check with its reason, as before, since it says nothing about the PR.
+- **A pair whose PR exists must resolve to that PR.** One that resolves to another PR, or to nothing, fails the check, even when other pairs are right.
+- **Pass** needs at least one right pair and no wrong one. **When every pair is skipped** the line is a warning (`!`) that asks for a new known fix, and does not fail the pre-flight: nothing was checked, but nothing is known to be broken.
+- **The pairs.** Black: upstream issue 458 fixed by PR 5518, 638 by 5660, 3497 by 5558, 5721 by 5748, all resolved through `closedByPullRequestsReferences` on 22 Dec. Packaging keeps its one, issue 928 fixed by PR 931, under the same rule.
+
+**Why:** The only pair for black was upstream issue 5836, fixed by upstream PR 5837. That PR has since been deleted from GitHub (404 as a PR and as an issue, and gone from the issue's timeline), so the check failed for good although the miner worked. A check that always fails gets ignored, and would then hide a real failure like the one in D52.
+
+**What it does not fix:** Packaging has one pair, so if its PR is deleted the check only warns until someone adds another.
+
+**Gave up:** Stopping at the first right pair (a miner that misses some fixes would pass, for the sake of a few read-only calls); keeping the pair 5836 and 5837 (it would be named as skipped every night); skipping any pair the miner finds nothing for (that is the very failure the check is for).
+
 ---
 
 ## Open decisions
