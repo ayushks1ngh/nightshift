@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Clock } from "../log.js";
 import { correctSessionTotals } from "./cost-migration.js";
+import { allowStoppedEvents } from "./night-events-migration.js";
 import { widenOutsideErrorKinds } from "./outside-errors-migration.js";
 import { ADDED_BUG_COLUMNS, ADDED_NIGHT_COLUMNS, ADDED_TIRION_RUN_COLUMNS, SCHEMA } from "./schema.js";
 
@@ -35,6 +36,7 @@ export function openLedger(path: string = DEFAULT_LEDGER_PATH, options: LedgerOp
   addMissingColumns(db, "tirion_runs", ADDED_TIRION_RUN_COLUMNS);
   correctSessionTotals(db);
   widenOutsideErrorKinds(db);
+  allowStoppedEvents(db);
   return { db, path, now: options.now ?? (() => new Date()) };
 }
 
@@ -49,8 +51,8 @@ export function openLedgerReadOnly(path: string, options: LedgerOptions = {}): L
 }
 
 // A ledger made by an older version keeps working: new columns are added, nothing is rewritten
-// (except the one-off correction of old Tirion run costs, D51, and the one-off rebuild of
-// `outside_errors` that keeps its rows, D54).
+// (except the one-off correction of old Tirion run costs, D51, and the one-off rebuilds of
+// `outside_errors`, D54, and `night_events`, D61, that keep their rows).
 // Checked again under the write lock, so two processes opening the same old file never both add one.
 function addMissingColumns(db: DatabaseSync, table: string, columns: Readonly<Record<string, string>>): void {
   const missing = () => {

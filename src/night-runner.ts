@@ -36,6 +36,7 @@ import { writeMorningReport } from "./report/report.js";
 import type { HistoryDecision } from "./roles/history.js";
 import { nightLogPath, openRunLog, type RunLog, type RunLogOptions } from "./run-log.js";
 import { localTime, type Clock } from "./log.js";
+import { onStopSignal } from "./stop-signal.js";
 import { QuotaExhaustedError } from "./tirion/quota.js";
 
 /** How long the night waits between gate passes once the work lane is empty. */
@@ -140,7 +141,8 @@ export interface NightSummary {
  * ones, then deferred bugs whose wait is over. After each bug, the gate lane gets one pass. A bug
  * that throws is stopped with the error as its reason (unless it was deferred), and the night goes
  * on. When the work lane is empty, the gate lane is polled until no PR is waiting and no bug is
- * deferred. Safe to kill at any moment and run again. The gate lane also watches the PRs of earlier
+ * deferred. Safe to kill at any moment and run again; SIGINT and SIGTERM are recorded as a deliberate
+ * stop (D61). The gate lane also watches the PRs of earlier
  * nights of the target that are still waiting at `pr_open` or `gate_passed` (D48).
  *
  * With a deadline, the night fills its window: once the live queue is empty it keeps the gate lane
@@ -160,6 +162,7 @@ export async function runNight(options: NightOptions): Promise<NightSummary> {
   const pollMs = options.pollMs ?? GATE_POLL_MS;
   const ledger = openLedger(options.ledgerPath ?? DEFAULT_LEDGER_PATH, { now });
   const journal = await openJournal(options.journalPath ?? DEFAULT_JOURNAL_PATH);
+  let stopListening: (() => void) | undefined;
   try {
     const { night, resumed } = startOrResumeNight(ledger, options.target, options.baseSha, options.nightTag);
     const log = openRunLog(night.id, { now, ...options.log });
@@ -169,6 +172,10 @@ export async function runNight(options: NightOptions): Promise<NightSummary> {
       log(`keeping the night's base ${night.baseSha}; ignoring ${options.baseSha}`);
     }
     recordNightEvent(ledger, night.id, resumed ? "resume" : "start");
+    stopListening = onStopSignal((signal) => {
+      recordNightEvent(ledger, night.id, "stopped", signal);
+      log(`stopped by ${signal}; the same command resumes the night`);
+    });
     await options.purgeLessons?.(ledger.now(), log);
     if (options.bank !== undefined) {
       try {
@@ -338,6 +345,7 @@ export async function runNight(options: NightOptions): Promise<NightSummary> {
     log(`morning report: ${report}`);
     return { nightId: night.id, baseSha: night.baseSha, resumed, states, finished, ...(deadline === undefined ? {} : { deadline }), report };
   } finally {
+    stopListening?.();
     journal.close();
     closeLedger(ledger);
   }

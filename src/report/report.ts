@@ -26,7 +26,7 @@ import { gapIntents, skepticLine, type SkepticNote } from "../roles/skeptic.js";
 import type { FixNote } from "../roles/steps.js";
 import type { Reproduction } from "../roles/verifier.js";
 import { DEFAULT_RUNS_DIR } from "../run-log.js";
-import { costOf, duration, loadFacts, note, oneLine, reached, usd, wallTimeMs, type Facts } from "./facts.js";
+import { costOf, duration, loadFacts, nightSpan, note, notEnded, oneLine, reached, stopWords, usd, wallTimeMs, type Facts } from "./facts.js";
 import { buildHandover } from "./handover.js";
 import { LEARNED_NOTE, learnedTonight, NOTHING_LEARNED, NOTHING_USED, usedTonight } from "./lessons.js";
 
@@ -360,8 +360,8 @@ function costAndTime(ledger: Ledger, facts: Facts): string[] {
 
 function nightFacts(ledger: Ledger, facts: Facts): string[] {
   const events = listNightEvents(ledger, facts.night.id);
-  const last = events.at(-1);
-  const end = last?.kind === "end" ? last.at : "not ended cleanly yet (still running, or the last run was killed)";
+  const span = nightSpan(ledger, facts);
+  const end = span.ended ? new Date(span.end).toISOString() : notEnded(span);
   const sessions = new Set(facts.runs.map((r) => r.sessionId)).size;
   const pauses = listQuotaPauses(ledger, facts.night.id);
   const ender = pauses.find((pause) => pause.endsNight);
@@ -376,6 +376,7 @@ function nightFacts(ledger: Ledger, facts: Facts): string[] {
     ...(facts.night.deadline === undefined ? [] : [`- Deadline: ${facts.night.deadline}`]),
     `- Base commit: \`${facts.night.baseSha}\``,
     `- Resumes after a crash: ${crashResumes(events)} (of ${events.filter((e) => e.kind === "resume").length} resumes in all)`,
+    ...(span.stops.length === 0 ? [] : [`- Stopped on purpose, not a crash: ${span.stops.map(stopWords).join("; ")} (UTC)`]),
     `- Tirion sessions run: ${sessions} (${facts.runs.length} launches)`,
     `- Model quota pauses: ${pauses.length} (${minutes} min paused)`,
     outsideErrorsLine(outside),

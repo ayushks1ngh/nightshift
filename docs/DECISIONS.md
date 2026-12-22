@@ -575,6 +575,23 @@ The environment has pytest 9.2.0, and the empty extras string installs `-e .`. *
 
 **Gave up:** A terminal UI library (one screen of text does not need it); one ledger connection for the whole watch (a ledger that appears later, or is replaced, would be missed); recording each step's start in the ledger for the view's sake (the running crew would have to change for something that only looks).
 
+## D61. A stop by a signal is recorded and is not a kill; the handover shows the backtest lane (22 Dec 2026)
+
+**Decision:** Real use of the handover (D58) on the night `2026-12-21-ayushks1ngh-black-3` showed a deliberate stop as a kill, and a night whose 6 hours of backtest work were invisible.
+
+- **`stopped` is a night event.** On SIGINT or SIGTERM, `releaseOnExit` first tells the running night (`src/stop-signal.ts`), which writes `stopped` with the signal's name to `night_events` while it still holds the lock; then the lock is released and the process exits 130 or 143 as before. If the write fails, the process says so and still exits. A backtest run on its own does the same. `kill -9` cannot be handled, so it leaves no record and is still a kill.
+- **Reports.** Both say "stopped by SIGINT, resumed HH:MM". The timeline draws a broken dark line at the recorded time, a kill stays a solid red line at the last record before it, and a stop never counts as a crash. `npm run watch` says "Stopped by" too.
+- **Older ledgers** are rebuilt once: `night_events` gains the kind and a `signal` column, with every row kept. It shares its code with the D54 rebuild (`rebuild-table.ts`).
+- **The backtest lane is in the timeline, its table and the header.** It holds the past bugs of the same target's backtest nights that have a record between the live night's start and end, with steps cut to that window. The mark is the hidden scorer's answer: ✓ matches, ≠ differs, × stopped, and ? when the scorer could not tell. A score that came after the night's end is not shown.
+- **A past bug whose suite could not run at its base is not drawn and not counted as scored,** since no agent worked on it (D54). A line gives the number and the table names them. That night had 30, besides the 12 it scored.
+- **The backtest lane's records count as the live night's work** for "killed after" and for how long an unended night ran. Records of a backtest run on its own do not.
+
+**Why:** The report is evidence, so it must not call a person's choice a crash, or a full night empty.
+
+**What it does not fix:** The night that showed the problem has no `stopped` record, so its report still says "killed once". The ledger is append-only evidence, so nothing was added to it afterwards.
+
+**Gave up:** Guessing a stop from the log (the reports read only the ledger); handling SIGHUP or a crash of the night's own code, which still count as kills; one row for each of the 30 bugs that could not run.
+
 ---
 
 ## Open decisions

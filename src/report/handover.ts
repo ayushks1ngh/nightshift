@@ -18,20 +18,38 @@ import {
 import { FINAL_STATES } from "../bug/states.js";
 import type { SkepticNote } from "../roles/skeptic.js";
 import { DEFAULT_RUNS_DIR } from "../run-log.js";
+import { backtestLane, type BacktestLane } from "./backtest-lane.js";
 import { proofChecks, type Check, type Mark } from "./evidence.js";
-import { costOf, duration, loadFacts, nightSpan, note, oneLine, reached, usd, wallTimeMs, type Facts, type NightSpan } from "./facts.js";
+import {
+  clockTime,
+  costOf,
+  duration,
+  loadFacts,
+  nightSpan,
+  note,
+  notEnded,
+  oneLine,
+  reached,
+  stopWords,
+  usd,
+  wallTimeMs,
+  type Facts,
+  type NightSpan,
+} from "./facts.js";
 import { html, prLink, type Html, type HtmlValue } from "./html.js";
 import { latestScorecard } from "./latest-scorecard.js";
 import { LEARNED_NOTE, learnedTonight, NOTHING_LEARNED, NOTHING_USED, usedTonight } from "./lessons.js";
 import { groupStops } from "./stops.js";
 import { CSS } from "./style.js";
-import { clockTime, timeline } from "./timeline.js";
+import { timeline } from "./timeline.js";
 
 /** What every section is built from. */
 interface Page {
   ledger: Ledger;
   facts: Facts;
   span: NightSpan;
+  /** The past bugs the backtest lane worked on during the night. */
+  lane: BacktestLane;
   runsDir: string;
 }
 
@@ -42,7 +60,8 @@ const ids = (bugs: readonly Bug[]) => bugs.map((bug) => bug.id).join(", ");
 /** The night as one self-contained HTML page. Every fact comes from the ledger; no model writes any of it. */
 export function buildHandover(ledger: Ledger, nightId: string, runsDir: string = DEFAULT_RUNS_DIR): string {
   const facts = loadFacts(ledger, nightId);
-  const page: Page = { ledger, facts, span: nightSpan(ledger, facts), runsDir };
+  const span = nightSpan(ledger, facts);
+  const page: Page = { ledger, facts, span, lane: backtestLane(ledger, facts.night.target, span), runsDir };
   // The policy lets the page load and run nothing, in case any text ever got past the escaping.
   const document = html`<!doctype html>
 <html lang="en">
@@ -78,7 +97,7 @@ const isReady = (bug: Bug) => bug.state === "ready_for_review";
 const wasRead = (facts: Facts, bug: Bug) => bug.state !== "queued" || facts.runs.some((run) => run.bugId === bug.id);
 
 function theNight(page: Page): Html {
-  const { ledger, facts, span } = page;
+  const { ledger, facts, span, lane } = page;
   const { night, bugs } = facts;
   const read = bugs.filter((bug) => wasRead(facts, bug)).length;
   const paused = pausedMs(listQuotaPauses(ledger, night.id));
@@ -89,10 +108,12 @@ function theNight(page: Page): Html {
     ...(read === bugs.length ? [] : [`${bugs.length - read} not reached`]),
     `${plural(bugs.filter(isReady).length, "fix", "fixes")} waiting for you`,
     `${passingUpstream(page).length} already fixed upstream`,
+    ...(lane.scored === 0 ? [] : [`${plural(lane.scored, "past bug")} scored`]),
     ...(paused === 0 ? [] : [`paused ${duration(paused)} for the model quota`]),
     ...(kills === 0 ? [] : [`killed ${times(kills)}, resumed ${span.ended ? "cleanly" : times(kills)}`]),
+    ...span.stops.map((stop) => `${stopWords(stop)}${stop.resumedAt === undefined ? "" : " UTC"}`),
   ];
-  const until = span.ended ? `ended ${new Date(span.end).toISOString()}` : "not ended cleanly yet (still running, or the last run was killed)";
+  const until = span.ended ? `ended ${new Date(span.end).toISOString()}` : notEnded(span);
   return html`<header id="night">
 <h1>While you slept</h1>
 <p class="lead">${parts.join(" · ")}</p>
@@ -117,9 +138,9 @@ function wentWrong(page: Page): Html {
     stopped === 0
       ? html`<p>No bug was stopped.</p>`
       : html`<h3>${plural(stopped, "bug")} stopped, by reason</h3>
-<table><thead><tr><th>Reason</th><th>Count</th><th>Bugs</th></tr></thead><tbody>${groups.map((g) => html`<tr><td>${g.reason}</td><td>${g.bugs.length}</td><td>${ids(g.bugs)}</td></tr>`)}</tbody></table>
+<table><thead><tr><th>Reason</th><th class="count">Count</th><th>Bugs</th></tr></thead><tbody>${groups.map((g) => html`<tr><td>${g.reason}</td><td>${g.bugs.length}</td><td>${ids(g.bugs)}</td></tr>`)}</tbody></table>
 <details><summary>Every reason in full</summary><ul>${groups.flatMap((g) => g.bugs).map((bug) => html`<li><strong>${bug.id}</strong> ${oneLine(bug.title)}: ${oneLine(bug.stopReason ?? "")}</li>`)}</ul></details>`;
-  const lines = [unfinishedLine(facts), outsideLine(page), killsLine(page.span), pausesLine(page), skepticLines(page), gateLine(facts)];
+  const lines = [unfinishedLine(facts), outsideLine(page), killsLine(page.span), stopsLine(page.span), pausesLine(page), skepticLines(page), gateLine(facts)];
   return section("wrong", "What went wrong", stops, html`<ul>${lines.map((line) => (line === undefined ? undefined : html`<li>${line}</li>`))}</ul>`);
 }
 
@@ -142,6 +163,13 @@ function killsLine({ kills, restarts }: NightSpan): string {
     return `Kills: none.${again}`;
   }
   return `Killed ${times(kills.length)}: ${kills.map((k) => `after ${clockTime(k.after)}, resumed ${clockTime(k.resumedAt)} UTC`).join("; ")}.${again}`;
+}
+
+/** A stop by a signal is somebody's choice, so it is never counted as a kill (D61). */
+function stopsLine({ stops }: NightSpan): string | undefined {
+  return stops.length === 0
+    ? undefined
+    : `Stopped on purpose ${times(stops.length)}: ${stops.map((stop) => `at ${clockTime(stop.at)}, ${stopWords(stop)}`).join("; ")} (UTC).`;
 }
 
 function pausesLine({ ledger, facts }: Page): string {
@@ -266,7 +294,7 @@ function lessonsLearned({ ledger, facts }: Page): Html {
     "lessons",
     title,
     html`<p>${LEARNED_NOTE}</p>
-<table><thead><tr><th>Lesson</th><th>For</th><th>Tonight</th><th>Times seen</th><th>Bugs</th></tr></thead><tbody>${rows}</tbody></table>`,
+<table><thead><tr><th>Lesson</th><th>For</th><th>Tonight</th><th class="count">Times seen</th><th>Bugs</th></tr></thead><tbody>${rows}</tbody></table>`,
   );
 }
 
@@ -278,7 +306,7 @@ function lessonsUsed({ ledger, facts }: Page): Html {
   return section("lessons-used", "Lessons used", prompts.length === 0 ? html`<p>${NOTHING_USED}</p>` : html`<ul>${items}</ul>`);
 }
 
-const picture = ({ ledger, facts }: Page): Html => section("picture", "The night as a picture", timeline(ledger, facts));
+const picture = ({ ledger, facts, span, lane }: Page): Html => section("picture", "The night as a picture", timeline(ledger, facts, span, lane));
 
 function trust({ facts, runsDir }: Page): Html {
   const target = facts.night.target.replace(/^backtest:/, "");

@@ -34,6 +34,14 @@ export function getNote<T>(ledger: Ledger, nightId: string, bugId: string, key: 
   return row === undefined ? undefined : (JSON.parse(row.value) as T);
 }
 
+/** When the bug's note under `key` was last written (ISO). */
+export function noteSavedAt(ledger: Ledger, nightId: string, bugId: string, key: NoteKey): string | undefined {
+  const row = ledger.db.prepare("SELECT at FROM bug_notes WHERE night_id = ? AND bug_id = ? AND key = ?").get(nightId, bugId, key) as
+    | { at: string }
+    | undefined;
+  return row?.at;
+}
+
 /** The ids of bugs that have a note under `key` in any night of `target`, finished or not. */
 export function bugsWithNote(ledger: Ledger, target: string, key: NoteKey): Set<string> {
   const rows = ledger.db

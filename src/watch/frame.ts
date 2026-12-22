@@ -1,6 +1,6 @@
 import { MAX_GATE_ROUNDS, STATES } from "../bug/states.js";
 import { STEP_NAMES, type StepName } from "../omega/bug-workflow.js";
-import { duration, usd } from "../report/facts.js";
+import { duration, openStop, usd } from "../report/facts.js";
 import { LAST_EVENTS, type BacktestView, type BankView, type CurrentBug, type GateRow, type Snapshot } from "./snapshot.js";
 import { clean, fit, wrapParts } from "./text.js";
 
@@ -59,7 +59,11 @@ function stateLine(s: Snapshot): Line {
   if (s.state === "ended") {
     return line(`Ended at ${hhmm(s.span.end)}${other}`, "title");
   }
-  return line(`Not running: its last process was killed${other === "" ? "; the same command resumes it" : other}`, "bad");
+  const next = other === "" ? "; the same command resumes it" : other;
+  const stop = openStop(s.span);
+  return stop === undefined
+    ? line(`Not running: its last process was killed${next}`, "bad")
+    : line(`Stopped by ${clean(stop.signal)} at ${hhmm(stop.at)}${next}`, "warn");
 }
 
 function timeParts(s: Snapshot): string[] {
@@ -155,8 +159,8 @@ function backtestLane(backtest: BacktestView, s: Snapshot): Line[] {
 }
 
 function footer(s: Snapshot, width: number): Line[] {
-  const kills = s.span.kills.length + (s.state === "down" ? 1 : 0);
-  const resumes = s.span.kills.length + s.span.restarts.length;
+  const kills = s.span.kills.length + (s.state === "down" && openStop(s.span) === undefined ? 1 : 0);
+  const resumes = s.span.kills.length + s.span.stops.filter((stop) => stop.resumedAt !== undefined).length + s.span.restarts.length;
   const backtest = s.backtestCostMicros === 0 ? [] : [`backtest est. ${usd(s.backtestCostMicros)}`];
   return wrapParts([`Kills ${kills}`, `resumes ${resumes}`, `cost so far est. ${usd(s.costMicros)}`, ...backtest], width).map((text) => ({ text, style: "title" }));
 }

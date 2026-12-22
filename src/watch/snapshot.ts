@@ -37,7 +37,7 @@ import { bankRerunInLog, readLogTail, stepInLog, type LogLine, type RunningStep 
 /** How many of the night's last log lines the view shows. */
 export const LAST_EVENTS = 8;
 
-/** `running`: its process is alive. `down`: its last process left no clean end, so it was killed or crashed. */
+/** `running`: its process is alive. `down`: its last process left no clean end: a signal stopped it (`openStop` of its span), or it was killed or crashed. */
 export type NightState = "running" | "ended" | "down";
 
 export interface CurrentBug {
@@ -171,6 +171,9 @@ function stateOf(night: Night, events: readonly NightEvent[], holder: LockInfo |
   if (last === undefined ? night.status === "finished" : last.kind === "end") {
     return "ended";
   }
+  if (last?.kind === "stopped") {
+    return "down";
+  }
   // The process that holds the lock took it before it started or resumed the night it works on.
   return holder !== undefined && last !== undefined && ms(last.at) >= ms(holder.startedAt) ? "running" : "down";
 }
@@ -195,7 +198,7 @@ function build(ledger: Ledger, night: Night, holder: LockInfo | undefined, deps:
     night,
     state,
     ...(holder === undefined ? {} : { holder }),
-    span: orIfMissing(() => nightSpan(ledger, facts), { start: ms(night.startedAt), end: ms(facts.events.at(-1)?.at ?? night.startedAt), ended: state === "ended", kills: [], restarts: [] }),
+    span: orIfMissing(() => nightSpan(ledger, facts), { start: ms(night.startedAt), end: ms(facts.events.at(-1)?.at ?? night.startedAt), ended: state === "ended", kills: [], stops: [], restarts: [] }),
     ...(pause === undefined ? {} : { pause }),
     ...(current === undefined ? {} : { current }),
     counts: countStates(bugs),

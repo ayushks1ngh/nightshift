@@ -21,6 +21,24 @@ BEGIN SELECT RAISE(ABORT, 'outside errors are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS outside_errors_no_delete BEFORE DELETE ON outside_errors
 BEGIN SELECT RAISE(ABORT, 'outside errors are append-only'); END;`;
 
+/**
+ * Each process that worked on a night (D61). An older ledger's table, without `stopped`, is rebuilt
+ * once with every row kept (`night-events-migration.ts`).
+ */
+export const NIGHT_EVENTS = `-- When a process started or resumed the night, and when it ended it cleanly or was stopped by a signal.
+-- A 'resume' right after a 'start' or another 'resume' means the process before it died with no record.
+CREATE TABLE IF NOT EXISTS night_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  night_id TEXT NOT NULL REFERENCES nights (id),
+  kind TEXT NOT NULL CHECK (kind IN ('start', 'resume', 'end', 'stopped')),
+  at TEXT NOT NULL,
+  signal TEXT CHECK ((kind = 'stopped') = (signal IS NOT NULL))
+);
+CREATE TRIGGER IF NOT EXISTS night_events_no_update BEFORE UPDATE ON night_events
+BEGIN SELECT RAISE(ABORT, 'night events are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS night_events_no_delete BEFORE DELETE ON night_events
+BEGIN SELECT RAISE(ABORT, 'night events are append-only'); END;`;
+
 /** The night ledger's tables. Every statement is safe to run on an existing database. */
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS nights (
@@ -109,18 +127,7 @@ CREATE TABLE IF NOT EXISTS bug_notes (
   FOREIGN KEY (night_id, bug_id) REFERENCES bugs (night_id, bug_id)
 );
 
--- Each process that worked on a night: when it started or resumed it, and when it ended it cleanly.
--- A 'resume' right after anything but an 'end' means the process before it died.
-CREATE TABLE IF NOT EXISTS night_events (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  night_id TEXT NOT NULL REFERENCES nights (id),
-  kind TEXT NOT NULL CHECK (kind IN ('start', 'resume', 'end')),
-  at TEXT NOT NULL
-);
-CREATE TRIGGER IF NOT EXISTS night_events_no_update BEFORE UPDATE ON night_events
-BEGIN SELECT RAISE(ABORT, 'night events are append-only'); END;
-CREATE TRIGGER IF NOT EXISTS night_events_no_delete BEFORE DELETE ON night_events
-BEGIN SELECT RAISE(ABORT, 'night events are append-only'); END;
+${NIGHT_EVENTS}
 
 -- quota_pause events: the night waited for the model plan's usage window to reset (D40).
 CREATE TABLE IF NOT EXISTS quota_pauses (

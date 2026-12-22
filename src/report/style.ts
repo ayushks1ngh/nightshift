@@ -56,6 +56,9 @@ code{font:.88em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .not_run{color:var(--muted)}
 table{width:100%;border-collapse:collapse;font-size:.92rem}
 th,td{text-align:left;vertical-align:top;padding:6px 10px 6px 0;border-bottom:1px solid var(--line)}
+th{white-space:nowrap}
+th.count{min-width:4.5em}
+th.group{white-space:normal;padding-top:14px}
 summary{cursor:pointer;color:var(--link)}
 details{margin:0 0 12px}
 .scroll{overflow-x:auto}
@@ -68,9 +71,11 @@ svg.night{display:block;width:100%;min-width:680px;height:auto;font:12px system-
 .hatch{stroke:var(--pause);stroke-width:1;stroke-opacity:.55;fill:none}
 .band{stroke:var(--pause)}
 .kill{stroke:var(--bad);stroke-width:2.5}
+.stop{stroke:var(--ink);stroke-width:2.5;stroke-dasharray:5 2}
 .resume{stroke:var(--good);stroke-width:2.5;stroke-dasharray:6 3}
 .l-pause{fill:var(--pause)}
 .l-kill{fill:var(--bad);font-weight:600}
+.l-stop,.group-name{fill:var(--ink);font-weight:600}
 .l-resume{fill:var(--good);font-weight:600}
 .legend{list-style:none;display:flex;flex-wrap:wrap;gap:4px 16px;padding:0;font-size:.88rem}
 .legend svg{vertical-align:-3px}

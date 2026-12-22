@@ -12,11 +12,13 @@ export interface Night {
   deadline?: string;
 }
 
-export type NightEventKind = "start" | "resume" | "end";
+export type NightEventKind = "start" | "resume" | "end" | "stopped";
 
 export interface NightEvent {
   kind: NightEventKind;
   at: string;
+  /** For `stopped`: the signal that stopped the process. */
+  signal?: string;
 }
 
 export interface NightStart {
@@ -106,24 +108,27 @@ export function keepDeadline(ledger: Ledger, nightId: string, deadline: Date | u
   });
 }
 
-/** Records that a process started, resumed or cleanly ended the night. */
-export function recordNightEvent(ledger: Ledger, nightId: string, kind: NightEventKind): void {
-  ledger.db.prepare("INSERT INTO night_events (night_id, kind, at) VALUES (?, ?, ?)").run(nightId, kind, timestamp(ledger));
+/** Records that a process started, resumed or cleanly ended the night, or that `signal` stopped it. */
+export function recordNightEvent(ledger: Ledger, nightId: string, kind: "start" | "resume" | "end"): void;
+export function recordNightEvent(ledger: Ledger, nightId: string, kind: "stopped", signal: string): void;
+export function recordNightEvent(ledger: Ledger, nightId: string, kind: NightEventKind, signal?: string): void {
+  ledger.db.prepare("INSERT INTO night_events (night_id, kind, at, signal) VALUES (?, ?, ?, ?)").run(nightId, kind, timestamp(ledger), signal ?? null);
 }
 
-/** The night's process events, oldest first. */
+/** The night's process events, oldest first. Reads every column, as a read-only older ledger may lack `signal`. */
 export function listNightEvents(ledger: Ledger, nightId: string): NightEvent[] {
   return ledger.db
-    .prepare("SELECT kind, at FROM night_events WHERE night_id = ? ORDER BY id")
+    .prepare("SELECT * FROM night_events WHERE night_id = ? ORDER BY id")
     .all(nightId)
-    .map((row) => ({ kind: row.kind as NightEventKind, at: row.at as string }));
+    .map((row) => ({ kind: row.kind as NightEventKind, at: row.at as string, ...(typeof row.signal === "string" ? { signal: row.signal } : {}) }));
 }
 
-/** How many times the night was resumed after a process died: a `resume` with no `end` since the event before it. */
+/** How many times the night was resumed after a process died: a `resume` right after neither an `end` nor a `stopped`. */
 export function crashResumes(events: readonly NightEvent[]): number {
   let crashes = 0;
   events.forEach((event, i) => {
-    if (event.kind === "resume" && i > 0 && events[i - 1]?.kind !== "end") {
+    const before = events[i - 1]?.kind;
+    if (event.kind === "resume" && (before === "start" || before === "resume")) {
       crashes++;
     }
   });

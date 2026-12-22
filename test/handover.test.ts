@@ -1,14 +1,27 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { closeLedger, finishNight, keepBankHead, recordCarriedOver, recordNightEvent, recordOutsideError, recordQuotaPause, setNote, startOrResumeNight } from "../src/ledger/index.js";
+import {
+  closeLedger,
+  enqueueBugs,
+  finishNight,
+  keepBankHead,
+  moveBug,
+  recordCarriedOver,
+  recordNightEvent,
+  recordOutsideError,
+  recordQuotaPause,
+  recordTirionRun,
+  setNote,
+  startOrResumeNight,
+} from "../src/ledger/index.js";
 import { buildHandover } from "../src/report/handover.js";
 import { commitLink, escapeHtml, html, prLink } from "../src/report/html.js";
 import { latestScorecard } from "../src/report/latest-scorecard.js";
 import { writeMorningReport } from "../src/report/report.js";
 import { THEMES } from "../src/report/style.js";
 import { placeLabels, STEPS, ticks } from "../src/report/timeline.js";
-import { BASE, CULPRIT, fullNight, HEAD, openNight, TARGET, type FixtureNight } from "./fakes/handover-night.js";
+import { BASE, CULPRIT, fullNight, HEAD, HOSTILE, openNight, TARGET, type FixtureNight } from "./fakes/handover-night.js";
 import { tempDir } from "./helpers.js";
 
 let temp: ReturnType<typeof tempDir>;
@@ -384,6 +397,34 @@ describe("the timeline", () => {
     expect(report).toContain("None tonight: no banked test passes there.");
   });
 
+  it("draws a stop on purpose apart from a kill, with the signal and the resume", () => {
+    open();
+    const { ledger, nightId } = night;
+    recordNightEvent(ledger, nightId, "start");
+    night.at(30);
+    recordNightEvent(ledger, nightId, "stopped", "SIGINT");
+    let report = page();
+    expect(report).toContain("30m 00s so far · 0 bugs read · 0 fixes waiting for you · 0 already fixed upstream · stopped by SIGINT, not resumed yet</p>");
+    expect(report).toContain("not ended yet: stopped by SIGINT at 2026-12-20T22:00:00.000Z, not resumed yet");
+    night.at(31);
+    recordNightEvent(ledger, nightId, "resume");
+    night.at(50);
+    recordNightEvent(ledger, nightId, "resume");
+    night.at(60);
+    recordNightEvent(ledger, nightId, "end");
+    report = page();
+    expect(report).toContain("killed once, resumed cleanly · stopped by SIGINT, resumed 22:01 UTC</p>");
+    expect(report).toContain("Killed once: after 22:01, resumed 22:20 UTC.");
+    expect(report).toContain("Stopped on purpose once: at 22:00, stopped by SIGINT, resumed 22:01 (UTC).");
+    const picture = part(report, "picture");
+    expect(picture).toContain("■ stopped by SIGINT, resumed 22:01</text>");
+    expect(picture).toContain("✕ killed after 22:01</text>");
+    expect(picture.match(/<line class="stop"/g)).toHaveLength(1);
+    expect(picture.match(/<line class="kill"/g)).toHaveLength(1);
+    expect(picture.match(/<line class="resume"/g)).toHaveLength(2);
+    expect(picture).toContain("Kills: 1. Stops on purpose: 1. Resumes: 2.");
+  });
+
   it("keeps a later night's work on an old PR out of this night's picture", () => {
     open();
     night.queue("gate");
@@ -435,6 +476,157 @@ describe("the timeline", () => {
     const steps = Object.values(STEPS);
     expect(new Set(steps.map((s) => s.letter)).size).toBe(steps.length);
     expect(new Set(steps.map((s) => s.pattern)).size).toBe(steps.length);
+  });
+});
+
+describe("the backtest lane in the picture", () => {
+  type Steps = Parameters<FixtureNight["walk"]>[1];
+  const FIXED: Steps = ["triaged", "reproduced", "verified", "fixed"];
+  const iso = (minutes: number) => new Date(Date.parse("2026-12-20T21:30:00.000Z") + minutes * 60_000).toISOString();
+  const answer = (verdict: string, detail = "") => ({ verdict, detail, oracle: [], ourTestAgrees: "n/a", agreeDetail: "" });
+
+  /** Opens a backtest night in the live night's ledger; `bug` works one past bug from `from`, a state every `each` minutes. */
+  function backtest() {
+    const { ledger } = night;
+    const { id } = startOrResumeNight(ledger, `backtest:${TARGET}`, "history").night;
+    recordNightEvent(ledger, id, "start");
+    const bug = (name: string, from: number, states: Steps, score?: unknown, title = name) => {
+      enqueueBugs(ledger, id, [{ id: name, title }]);
+      let minutes = from;
+      night.at(minutes);
+      setNote(ledger, id, name, "started_at", iso(minutes));
+      for (const step of states) {
+        minutes += 5;
+        night.at(minutes);
+        const [to, reason] = typeof step === "string" ? [step, undefined] : step;
+        moveBug(ledger, id, name, to, reason);
+      }
+      if (score !== undefined) {
+        night.at(minutes + 2);
+        setNote(ledger, id, name, "score", score);
+      }
+    };
+    return { id, bug };
+  }
+
+  const live = () => {
+    open();
+    recordNightEvent(night.ledger, night.nightId, "start");
+    night.queue("black-1");
+    night.walk("black-1", [["stopped", "triage: not_bug: fine"]], 3);
+  };
+  const end = (minutes: number) => {
+    night.at(minutes);
+    recordNightEvent(night.ledger, night.nightId, "end");
+  };
+  const svgOf = (report: string) => report.slice(report.indexOf('<svg class="night"'), report.indexOf("</svg>", report.indexOf('<svg class="night"')));
+  /** The table's lines under the backtest heading, as `bug | steps | result`. */
+  const tableOf = (report: string) => {
+    const picture = part(report, "picture");
+    return [...picture.slice(picture.indexOf('scope="rowgroup"')).matchAll(/<tr><th scope="row">(.*?)<\/th><td>(.*?)<\/td><td>(.*?)<\/td><\/tr>/g)].map((m) => m.slice(1).join(" | "));
+  };
+
+  it("draws the past bugs in a group of their own, with the scorer's answer, in the picture, the table and the header", () => {
+    live();
+    const { bug } = backtest();
+    bug("bt-1", 10, FIXED, answer("matches maintainers"), HOSTILE);
+    bug("bt-2", 40, FIXED, answer("differs"));
+    bug("bt-3", 70, [["stopped", "triage: not_bug: fine"]], answer("no fix"));
+    bug("bt-4", 80, FIXED, answer("cannot score", "our fix's diff does not apply at the base: x"));
+    bug("bt-5", 110, ["triaged"]);
+    bug("bt-6", 118, []);
+    end(120);
+    const report = page();
+    expect(report).toContain('<p class="lead">2h 00m · 1 bug read · 0 fixes waiting for you · 0 already fixed upstream · 4 past bugs scored</p>');
+    const svg = svgOf(report);
+    expect([...svg.matchAll(/<text class="(?:row|group-name)" x="0"[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual([
+      "black-1",
+      "Backtest lane (past bugs, hidden scorer)",
+      ...[1, 2, 3, 4, 5, 6].map((n) => `bt-${n}`),
+    ]);
+    expect([...svg.matchAll(/<text class="row halo"[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual(["×", "✓", "≠", "×", "?", "started"]);
+    expect(svg).toContain("<title>fix, 21:55 to 22:00 UTC (5m 00s)</title>");
+    expect(svg).toContain(STEPS.fix.colour);
+    expect(svg).toContain("&lt;script&gt;alert(1)");
+    expect(report).not.toMatch(/<script|"onmouseover/);
+    // Every row is inside the picture.
+    const height = Number(/viewBox="0 0 860 (\d+)"/.exec(svg)?.[1]);
+    expect(Math.max(...[...svg.matchAll(/ y="([\d.]+)"/g)].map((m) => Number(m[1])))).toBeLessThan(height);
+    expect(tableOf(report)).toEqual([
+      "bt-1 | triage 21:40–21:45, reproduce 21:45–21:50, verify 21:50–21:55, fix 21:55–22:00 | ✓ matches maintainers",
+      "bt-2 | triage 22:10–22:15, reproduce 22:15–22:20, verify 22:20–22:25, fix 22:25–22:30 | ≠ differs",
+      "bt-3 | triage 22:40–22:45 | × stopped",
+      "bt-4 | triage 22:50–22:55, reproduce 22:55–23:00, verify 23:00–23:05, fix 23:05–23:10 | ? no answer from the scorer: cannot score",
+      "bt-5 | triage 23:20–23:25 | not scored yet",
+      "bt-6 | started | not scored yet",
+    ]);
+    expect(part(report, "picture")).toContain("? means the scorer could not tell");
+  });
+
+  it("takes only the work done inside the night, and only from its own target's backtests", () => {
+    open();
+    const early = backtest();
+    early.bug("bt-early", -60, [["stopped", "x"]], answer("no fix"));
+    early.bug("bt-across", -7, FIXED, answer("matches maintainers"));
+    recordNightEvent(night.ledger, night.nightId, "start");
+    early.bug("bt-late", 25, FIXED, answer("differs"));
+    early.bug("bt-after", 60, [["stopped", "x"]], answer("no fix"));
+    const other = startOrResumeNight(night.ledger, "backtest:ayushks1ngh/packaging", "history").night.id;
+    enqueueBugs(night.ledger, other, [{ id: "bt-other", title: "other" }]);
+    setNote(night.ledger, other, "bt-other", "started_at", iso(5));
+    end(32);
+    const report = page();
+    expect(tableOf(report)).toEqual([
+      "bt-across | reproduce 21:30–21:33, verify 21:33–21:38, fix 21:38–21:43 | ✓ matches maintainers",
+      "bt-late | triage 21:55–22:00, reproduce 22:00–22:02 | not scored yet",
+    ]);
+    expect(report).toContain(" · 1 past bug scored</p>");
+  });
+
+  it("counts apart the bugs whose suite could not run at their base, since no agent saw them", () => {
+    live();
+    const { id, bug } = backtest();
+    const cannotRun = "the full suite could not run at the base abc: no test report (exit 3)";
+    bug("bt-1", 10, [["stopped", `error: ${cannotRun}`]], answer("cannot score", cannotRun));
+    bug("bt-2", 20, [["stopped", `error: ${cannotRun}`]], answer("cannot score", `the scorer failed: ${cannotRun}`));
+    end(40);
+    let report = page();
+    expect(report).not.toContain("scored</p>");
+    expect(svgOf(report)).not.toContain("bt-1");
+    expect(report).toContain("2 more past bugs are not drawn: the test suite could not run at the base commit, so no agent worked on them.");
+    expect(tableOf(report)).toEqual(["2 not drawn | bt-1, bt-2 | the suite could not run at the base"]);
+    // The agent did work on this one: only the scorer's answer is missing.
+    recordTirionRun(night.ledger, id, { bugId: "bt-2", step: "triage", sessionId: "s", exitCode: 0, exitClassification: "success", costUsdMicros: 1, permissionDecisions: 0 });
+    report = page();
+    expect(tableOf(report).map((line) => line.split(" | ")[0])).toEqual(["bt-2", "1 not drawn"]);
+    expect(report).toContain("1 more past bug is not drawn");
+    expect(report).not.toContain("scored</p>");
+  });
+
+  it("lets the backtest lane's records say how long an unended night ran, but not a backtest run on its own", () => {
+    live();
+    const { id, bug } = backtest();
+    bug("bt-1", 10, FIXED, answer("differs"));
+    expect(page()).toContain('<p class="lead">32m 00s so far');
+    night.at(100);
+    recordNightEvent(night.ledger, id, "resume");
+    bug("bt-2", 101, [["stopped", "x"]], answer("no fix"));
+    night.at(110);
+    recordNightEvent(night.ledger, id, "end");
+    expect(page()).toContain('<p class="lead">32m 00s so far');
+    night.at(120);
+    recordNightEvent(night.ledger, night.nightId, "resume");
+    expect(page()).toContain("Killed once: after 22:02, resumed 23:30 UTC.");
+  });
+});
+
+describe("the tables", () => {
+  it("never break a header inside a word, and give a count its room", () => {
+    full();
+    const report = page();
+    expect(report).toContain("\nth{white-space:nowrap}\n");
+    expect(report).toMatch(/\nth\.count\{min-width:[\d.]+em\}/);
+    expect(report).toContain('<th class="count">Count</th>');
   });
 });
 

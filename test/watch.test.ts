@@ -340,6 +340,23 @@ describe("a night that is not running", () => {
     expect(lines.at(-1)).toMatch(/^Kills 1 · resumes 0/);
   });
 
+  it("says when a signal stopped the night, and counts no kill for it", async () => {
+    const n = running();
+    n.at(4);
+    recordNightEvent(n.ledger, n.nightId, "stopped", "SIGINT");
+    const { lines } = await once(5, { lockDeps: dead });
+    expect(lines[1]).toBe(`  Stopped by SIGINT at ${hhmm(time(4).getTime())}; the same command resumes it`);
+    expect(lines.at(-1)).toMatch(/^Kills 0 · resumes 0/);
+    // The process is still on its way out, with the lock in hand.
+    expect((await once(5)).lines[1]).toContain("Stopped by SIGINT");
+    n.at(6);
+    recordNightEvent(n.ledger, n.nightId, "resume");
+    lock(6);
+    const resumed = await once(7);
+    expect(resumed.lines[1]).toBe("  Running (pid 4242)");
+    expect(resumed.lines.at(-1)).toMatch(/^Kills 0 · resumes 1/);
+  });
+
   it("shows a night by id, and refuses one that is not in the ledger", async () => {
     const n = running();
     expect((await once(1, {}, ["--night", n.nightId])).lines[0]).toContain(n.nightId);

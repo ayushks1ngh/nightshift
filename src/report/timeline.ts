@@ -1,6 +1,8 @@
 import type { BugState } from "../bug/states.js";
+import type { ScoreVerdict } from "../backtest/scorer.js";
 import { listQuotaPauses, type Bug, type Ledger } from "../ledger/index.js";
-import { duration, nightSpan, oneLine, startedMs, type Facts } from "./facts.js";
+import type { BacktestLane, PastBug } from "./backtest-lane.js";
+import { clockTime, duration, oneLine, startedMs, stopWords, type Facts, type NightSpan } from "./facts.js";
 import { html, type Html } from "./html.js";
 
 /**
@@ -39,24 +41,42 @@ interface Segment {
   to: number;
 }
 
+/** One bug's line in the picture and in its table. */
 interface Row {
   bug: Bug;
   segments: Segment[];
+  /** What stands in for the steps when there are none. */
+  none: string;
+  /** The mark after the last step. */
+  mark?: string;
+  /** How the bug ended, in the table's last column. */
+  result: string;
 }
 
-/** A bug's steps, each from one ledger record to the next, so any wait inside a step is part of it. */
-function rowOf(ledger: Ledger, facts: Facts, bug: Bug, end: number): Row {
+type Window = Pick<NightSpan, "start" | "end">;
+
+/**
+ * A bug's steps, each from one ledger record to the next, so any wait inside a step is part of it. A
+ * past bug has no history to search, so its Fixer starts right after the Verifier.
+ */
+function segmentsOf(ledger: Ledger, facts: Facts, bug: Bug, { start, end }: Window, past = false): Segment[] {
   const started = startedMs(ledger, facts, bug.id);
   const segments: Segment[] = [];
   if (started === undefined) {
-    return { bug, segments };
+    return segments;
   }
   let from = started;
+  const stepOf = (state: BugState, next?: BugState): readonly [StepKind, string] | undefined => {
+    if (state === "verified" && past) {
+      return ["fix", "fix"];
+    }
+    return state === "verified" && next === "located" ? ["locate", "locate"] : STEP_OF[state];
+  };
   const add = (state: BugState, to: number, next?: BugState) => {
-    const [kind, what] = state === "verified" && next === "located" ? (["locate", "locate"] as const) : (STEP_OF[state] ?? []);
-    // A later night may still move an old PR; the picture is of this night only.
-    if (kind !== undefined && what !== undefined && from <= end) {
-      segments.push({ kind, what, from, to: Math.min(to, end) });
+    const step = stepOf(state, next);
+    // Another night may work on the same bug before or after; the picture is of this night only.
+    if (step !== undefined && from <= end && to >= start) {
+      segments.push({ kind: step[0], what: step[1], from: Math.max(from, start), to: Math.min(to, end) });
     }
     from = to;
   };
@@ -71,11 +91,34 @@ function rowOf(ledger: Ledger, facts: Facts, bug: Bug, end: number): Row {
       add(bug.state, Date.parse(last.at));
     }
   }
-  return { bug, segments };
+  return segments;
 }
 
-/** `23:05`, in UTC like every time in the ledger. */
-export const clockTime = (ms: number) => new Date(ms).toISOString().slice(11, 16);
+const END_MARKS: Readonly<Partial<Record<BugState, string>>> = { ready_for_review: "✓", stopped: "×" };
+
+function liveRow(ledger: Ledger, facts: Facts, bug: Bug, window: Window): Row {
+  return { bug, segments: segmentsOf(ledger, facts, bug, window), none: "not reached", mark: END_MARKS[bug.state], result: bug.state };
+}
+
+function pastRow(ledger: Ledger, { facts, bug, score }: PastBug, window: Window): Row {
+  const stopped = facts.events.some((e) => e.bugId === bug.id && e.to === "stopped" && Date.parse(e.at) <= window.end);
+  return { bug, segments: segmentsOf(ledger, facts, bug, window, true), none: "started", ...pastResult(score?.verdict, stopped) };
+}
+
+function pastResult(verdict: ScoreVerdict | undefined, stopped: boolean): Pick<Row, "mark" | "result"> {
+  if (verdict === "matches maintainers") {
+    return { mark: "✓", result: "✓ matches maintainers" };
+  }
+  if (verdict === "differs") {
+    return { mark: "≠", result: "≠ differs" };
+  }
+  if (stopped) {
+    return { mark: "×", result: "× stopped" };
+  }
+  return verdict === undefined ? { result: "not scored yet" } : { mark: "?", result: `? no answer from the scorer: ${verdict}` };
+}
+
+const BACKTEST_HEADING = "Backtest lane (past bugs, hidden scorer)";
 
 const WIDTH = 860;
 const LEFT = 150;
@@ -120,8 +163,6 @@ export function ticks(start: number, end: number): number[] {
 
 const n = (value: number) => Number(value.toFixed(1));
 
-const END_WORDS: Readonly<Partial<Record<BugState, string>>> = { ready_for_review: "✓", stopped: "×" };
-
 function swatch(kind: StepKind, x: number, y: number, width: number, height: number): Html {
   const { colour, pattern } = STEPS[kind];
   const at = html`x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${height}"`;
@@ -154,25 +195,51 @@ const legend = html`<ul class="legend">${(Object.keys(STEPS) as StepKind[]).map(
   (kind) => html`<li><svg width="22" height="16" aria-hidden="true">${swatch(kind, 0, 0, 22, 16)}<rect x="5" y="0" width="12" height="16" fill="${STEPS[kind].colour}"/><text class="on-bar" x="11" y="12">${STEPS[kind].letter}</text></svg> ${STEPS[kind].name}</li>`,
 )}</ul>`;
 
-function table(rows: readonly Row[]): Html {
-  const cells = rows.map(
-    ({ bug, segments }) =>
-      html`<tr><th scope="row">${bug.id}</th><td>${segments.length === 0 ? "not reached" : segments.map((s) => `${s.what} ${clockTime(s.from)}–${clockTime(s.to)}`).join(", ")}</td><td>${bug.state}</td></tr>`,
-  );
-  return html`<details><summary>The same picture as a table</summary><table><thead><tr><th>Bug</th><th>Steps (UTC)</th><th>State now</th></tr></thead><tbody>${cells}</tbody></table></details>`;
+const tableRow = ({ bug, segments, none, result }: Row): Html =>
+  html`<tr><th scope="row">${bug.id}</th><td>${segments.length === 0 ? none : segments.map((s) => `${s.what} ${clockTime(s.from)}–${clockTime(s.to)}`).join(", ")}</td><td>${result}</td></tr>`;
+
+function table(rows: readonly Row[], past: readonly Row[], couldNotRun: readonly Bug[]): Html {
+  const notDrawn =
+    couldNotRun.length === 0
+      ? undefined
+      : html`<tr><th scope="row">${couldNotRun.length} not drawn</th><td>${couldNotRun.map((bug) => bug.id).join(", ")}</td><td>the suite could not run at the base</td></tr>`;
+  const backtest =
+    past.length + couldNotRun.length === 0
+      ? undefined
+      : html`<tbody><tr><th class="group" colspan="3" scope="rowgroup">${BACKTEST_HEADING}</th></tr>${past.map(tableRow)}${notDrawn}</tbody>`;
+  return html`<details><summary>The same picture as a table</summary><table><thead><tr><th>Bug</th><th>Steps (UTC)</th><th>State now</th></tr></thead><tbody>${rows.map(tableRow)}</tbody>${backtest}</table></details>`;
 }
 
-/** The night as an inline SVG: one row per bug, quota pauses as bands, kills and resumes as lines. */
-export function timeline(ledger: Ledger, facts: Facts): Html {
-  const span = nightSpan(ledger, facts);
+/** What the picture's marks and lines mean, with the parts this night has. */
+function caption(span: NightSpan, past: readonly Row[], couldNotRun: readonly Bug[]): Html {
+  const stops = span.stops.length === 0 ? "" : " The broken dark line is a stop on purpose, by a signal, at the time the night recorded.";
+  const unanswered = past.some((row) => row.mark === "?") ? ", ? means the scorer could not tell" : "";
+  const backtest =
+    past.length === 0
+      ? undefined
+      : html`\n<p class="small">In the backtest lane, ✓ matches the maintainers' tests, ≠ differs from them, × is stopped${unanswered}. The hidden scorer's own run, after a bug's last step, is not drawn.</p>`;
+  const n = couldNotRun.length;
+  const notDrawn =
+    n === 0
+      ? undefined
+      : html`\n<p class="small">${n} more past ${n === 1 ? "bug is" : "bugs are"} not drawn: the test suite could not run at the base commit, so no agent worked on ${n === 1 ? "it" : "them"}.</p>`;
+  return html`<p class="small">Times are UTC. A segment runs from one ledger record to the next, so waits inside a step count, and none is drawn thinner than 2 pixels. ✓ is ready for review, × is stopped. The ledger cannot see the moment of a kill: the red line is the last record before it, the dashed green line is the resume.${stops}</p>${backtest}${notDrawn}`;
+}
+
+/**
+ * The night as an inline SVG: one row per bug, then the past bugs the backtest lane worked on, with
+ * quota pauses as bands, and kills, stops on purpose and resumes as lines.
+ */
+export function timeline(ledger: Ledger, facts: Facts, span: NightSpan, lane: BacktestLane): Html {
   const pauses = listQuotaPauses(ledger, facts.night.id)
     .filter((pause) => !pause.endsNight)
     .map((pause) => ({ from: Date.parse(pause.at), to: Date.parse(pause.endedAt ?? pause.resumeAt), open: pause.endedAt === undefined }));
-  const rows = facts.bugs.map((bug) => rowOf(ledger, facts, bug, span.end));
+  const rows = facts.bugs.map((bug) => liveRow(ledger, facts, bug, span));
+  const past = lane.worked.map((bug) => pastRow(ledger, bug, span));
   const { start } = span;
   // An open pause may outlast the last record; an instant night still needs a width.
   const end = Math.max(span.end, start + MIN, ...pauses.map((pause) => pause.to));
-  if (rows.length === 0 && pauses.length + span.kills.length + span.restarts.length === 0) {
+  if (rows.length + past.length + lane.couldNotRun.length + pauses.length + span.kills.length + span.stops.length + span.restarts.length === 0) {
     return html`<p>No bug was worked on, so there is nothing to draw.</p>`;
   }
   const x = (at: number) => LEFT + ((at - start) / (end - start)) * (WIDTH - LEFT - RIGHT);
@@ -183,33 +250,41 @@ export function timeline(ledger: Ledger, facts: Facts): Html {
       { x: x(k.after), css: "l-kill", text: `✕ killed after ${clockTime(k.after)}` },
       { x: x(k.resumedAt), css: "l-resume", text: `▶ resumed ${clockTime(k.resumedAt)}` },
     ]),
+    ...span.stops.map((stop) => ({ x: x(stop.at), css: "l-stop", text: `■ ${stopWords(stop)}` })),
     ...span.restarts.map((at) => ({ x: x(at), css: "l-resume", text: `▶ resumed ${clockTime(at)}` })),
   ]);
   const top = Math.max(0, ...labels.map((label) => label.lane + 1)) * LANE + 8;
-  const bottom = top + rows.length * ROW + 6;
+  // The backtest lane's heading takes a row of its own.
+  const drawn: (Row | undefined)[] = past.length === 0 ? rows : [...rows, undefined, ...past];
+  const bottom = top + drawn.length * ROW + 6;
   const rowTop = (i: number) => top + i * ROW + (ROW - BAR) / 2;
   const line = (at: number, css: string) => html`<line class="${css}" x1="${n(x(at))}" x2="${n(x(at))}" y1="${top - 4}" y2="${bottom}"/>`;
 
+  const resumes = [...span.kills.map((k) => k.resumedAt), ...span.stops.flatMap((s) => s.resumedAt ?? []), ...span.restarts];
   const description =
-    `${clockTime(start)} to ${clockTime(end)} UTC, one row per bug (${rows.length}). Quota pauses: ${pauses.length}. ` +
-    `Kills: ${span.kills.length}. Resumes: ${span.kills.length + span.restarts.length}. The table below lists each bug's steps.`;
+    `${clockTime(start)} to ${clockTime(end)} UTC, one row per bug (${rows.length})${past.length === 0 ? "" : `, then the backtest lane's past bugs (${past.length})`}. ` +
+    `Quota pauses: ${pauses.length}. Kills: ${span.kills.length}. Stops on purpose: ${span.stops.length}. Resumes: ${resumes.length}. The table below lists each bug's steps.`;
   const svg = html`<svg class="night" viewBox="0 0 ${WIDTH} ${bottom + 22}" role="img" aria-labelledby="tl-title tl-desc">
 <title id="tl-title">Timeline of the night</title><desc id="tl-desc">${description}</desc>${PATTERNS}
 ${ticks(start, end).map((at) => html`<line class="grid" x1="${n(x(at))}" x2="${n(x(at))}" y1="${top - 4}" y2="${bottom}"/><text class="axis" x="${n(x(at))}" y="${bottom + 15}">${clockTime(at)}</text>`)}
 ${pauses.map((p) => html`<rect class="band" x="${n(x(p.from))}" y="${top - 4}" width="${n(Math.max(2, x(p.to) - x(p.from)))}" height="${bottom - top + 4}" fill="url(#p-pause)"/>`)}
-${rows.map(({ bug, segments }, i) => {
+${drawn.map((row, i) => {
+  if (row === undefined) {
+    return html`<text class="group-name" x="0" y="${rowTop(i) + 14}">${BACKTEST_HEADING}</text>\n`;
+  }
+  const { bug, segments } = row;
   const id = bug.id.length > 20 ? `${bug.id.slice(0, 19)}…` : bug.id;
   return html`<g><title>${bug.id}: ${oneLine(bug.title)}</title><text class="row" x="0" y="${rowTop(i) + 12}">${id}</text></g>${segments.map((s) => bar(s, x, rowTop(i)))}\n`;
 })}
-${span.kills.map((k) => html`${line(k.after, "kill")}${line(k.resumedAt, "resume")}`)}${span.restarts.map((at) => line(at, "resume"))}
-${rows.map(({ bug, segments }, i) => {
-  const last = segments.at(-1);
-  const [at, words] = last === undefined ? [LEFT + 4, "not reached"] : [Math.max(x(last.from) + 2, x(last.to)) + 3, END_WORDS[bug.state]];
+${span.kills.map((k) => line(k.after, "kill"))}${resumes.map((at) => line(at, "resume"))}${span.stops.map((s) => line(s.at, "stop"))}
+${drawn.map((row, i) => {
+  const last = row?.segments.at(-1);
+  const [at, words] = last === undefined ? [LEFT + 4, row?.none] : [Math.max(x(last.from) + 2, x(last.to)) + 3, row?.mark];
   return words === undefined ? undefined : html`<text class="row halo" x="${n(at)}" y="${rowTop(i) + 12}">${words}</text>`;
 })}
 ${labels.map((l) => html`<text class="${l.css}" x="${n(l.x)}" y="${l.lane * LANE + 13}">${l.text}</text>`)}
 </svg>`;
   return html`<div class="scroll">${svg}</div>${legend}
-<p class="small">Times are UTC. A segment runs from one ledger record to the next, so waits inside a step count, and none is drawn thinner than 2 pixels. ✓ is ready for review, × is stopped. The ledger cannot see the moment of a kill: the red line is the last record before it, the dashed green line is the resume.</p>
-${table(rows)}`;
+${caption(span, past, lane.couldNotRun)}
+${table(rows, past, lane.couldNotRun)}`;
 }

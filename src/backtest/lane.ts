@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import {
+  backtestTarget,
   closeLedger,
   countOutsideErrors,
   DEFAULT_LEDGER_PATH,
@@ -28,6 +29,7 @@ import { DEFAULT_JOURNAL_PATH, openJournal, type Journal } from "../omega/effect
 import { realSteps, type RealStepDeps } from "../roles/steps.js";
 import type { Reproduction } from "../roles/verifier.js";
 import { openRunLog, type RunLog, type RunLogOptions } from "../run-log.js";
+import { onStopSignal } from "../stop-signal.js";
 import { BaselineError, ensureBaseline } from "../target/baseline.js";
 import { repoName, type TargetConfig } from "../target/config.js";
 import { ensureEnvAt, type TargetEnv } from "../target/env.js";
@@ -46,8 +48,7 @@ export const BACKTEST_BASE = "history";
 /** After mining failed, the live night's filler waits this long before it mines again (D43). */
 export const MINE_AGAIN_MS = 5 * 60_000;
 
-/** The ledger target of a backtest night, kept apart from the live night of the same fork. */
-export const backtestTarget = (key: string) => `backtest:${key}`;
+export { backtestTarget };
 
 export interface BacktestContext {
   ledger: Ledger;
@@ -313,10 +314,15 @@ export interface BacktestOptions {
 export async function runBacktest(options: BacktestOptions): Promise<{ nightId: string; scorecard: string; finished: boolean }> {
   const ledger = openLedger(options.ledgerPath ?? DEFAULT_LEDGER_PATH, { now: options.log?.now });
   const journal = await openJournal(options.journalPath ?? DEFAULT_JOURNAL_PATH);
+  let stopListening: (() => void) | undefined;
   try {
     const { night, resumed } = openBacktestNight(ledger, options.deps.config.key, options.nightTag);
     const log = openRunLog(night.id, options.log);
     log(`${resumed ? "resuming" : "starting"} backtest night ${night.id} for ${options.deps.config.key}`);
+    stopListening = onStopSignal((signal) => {
+      recordNightEvent(ledger, night.id, "stopped", signal);
+      log(`stopped by ${signal}; the same command resumes the backtest`);
+    });
     const context = { ledger, journal, log };
     const stopRetryLog = onRetry((line) => log(line));
     try {
@@ -339,6 +345,7 @@ export async function runBacktest(options: BacktestOptions): Promise<{ nightId: 
     log(`backtest done; scorecard: ${scorecard}`);
     return { nightId: night.id, scorecard, finished };
   } finally {
+    stopListening?.();
     journal.close();
     closeLedger(ledger);
   }

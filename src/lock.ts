@@ -1,6 +1,7 @@
 import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeSync } from "node:fs";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
+import { tellStopSignal, type StopSignal } from "./stop-signal.js";
 
 /** The lock's file name, in the ledger's directory (D53). */
 export const LOCK_FILE = "night.lock";
@@ -187,13 +188,17 @@ export function takeLock(path: string, deps: LockDeps = realLockDeps()): LockRes
 
 /**
  * Releases the lock on normal exit, on `process.exit`, and on SIGINT and SIGTERM (then exits with
- * 128 + the signal number). Returns a function that releases the lock and removes the handlers.
+ * 128 + the signal number). On a signal the running night first records its stop (`onStopSignal`),
+ * while it still holds the lock. Returns a function that releases the lock and removes the handlers.
  */
 export function releaseOnExit(lock: HeldLock, proc: NodeJS.Process = process): () => void {
-  const codes: Record<string, number> = { SIGINT: 130, SIGTERM: 143 };
-  const onSignal = (signal: NodeJS.Signals) => {
+  const codes: Record<StopSignal, number> = { SIGINT: 130, SIGTERM: 143 };
+  const onSignal = (name: NodeJS.Signals) => {
+    // Registered below for these two signals only.
+    const signal = name as StopSignal;
+    tellStopSignal(signal);
     done();
-    proc.exit(codes[signal] ?? 1);
+    proc.exit(codes[signal]);
   };
   const done = () => {
     proc.off("exit", lock.release);
