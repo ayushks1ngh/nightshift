@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Morning report: 2026-12-22-ayushks1ngh-black</title>
+<style>
+:root{color-scheme:light dark;--bg:#faf8f3;--card:#ffffff;--ink:#22262b;--muted:#59616b;--line:#ddd8cb;--link:#1f5fbf;--good:#1a6b3c;--bad:#b3261e;--pause:#6b5300}
+@media screen and (prefers-color-scheme:dark){:root{--bg:#15181d;--card:#1d2127;--ink:#e8e6e1;--muted:#a9b0ba;--line:#3a414b;--link:#8ab8ff;--good:#7fd6a0;--bad:#ff9d94;--pause:#e3c46b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-wrap:anywhere}
+main{max-width:860px;margin:0 auto;padding:40px 20px 56px}
+h1{font-size:2rem;line-height:1.2;margin:0 0 8px}
+h2{font-size:1.35rem;margin:44px 0 10px;padding-top:18px;border-top:1px solid var(--line)}
+h3{font-size:1.08rem;line-height:1.4;margin:0 0 4px}
+p,ul,table{margin:0 0 12px}
+ul{padding-left:20px}
+li{margin:3px 0}
+a{color:var(--link)}
+code{font:.88em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.lead{font-size:1.15rem;margin-bottom:10px}
+.small,.sub{color:var(--muted);font-size:.88rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin:0 0 16px}
+.checks{list-style:none;padding:0;margin:12px 0}
+.checks li{display:grid;grid-template-columns:5.2em 1fr;gap:10px;padding:7px 0;border-top:1px solid var(--line);margin:0}
+.checks .sub{display:block}
+.mark{font-weight:650;white-space:nowrap}
+.yes{color:var(--good)}
+.no{color:var(--bad)}
+.not_run{color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{text-align:left;vertical-align:top;padding:6px 10px 6px 0;border-bottom:1px solid var(--line)}
+th{white-space:nowrap}
+th.count{min-width:4.5em}
+th.group{white-space:normal;padding-top:14px}
+summary{cursor:pointer;color:var(--link)}
+details{margin:0 0 12px}
+.scroll{overflow-x:auto}
+svg.night{display:block;width:100%;min-width:680px;height:auto;font:12px system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+.row{fill:var(--ink)}
+.halo{paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.axis{fill:var(--muted);text-anchor:middle}
+.on-bar{fill:#fff;font:600 11px system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;text-anchor:middle}
+.grid{stroke:var(--line)}
+.hatch{stroke:var(--pause);stroke-width:1;stroke-opacity:.55;fill:none}
+.band{stroke:var(--pause)}
+.kill{stroke:var(--bad);stroke-width:2.5}
+.stop{stroke:var(--ink);stroke-width:2.5;stroke-dasharray:5 2}
+.resume{stroke:var(--good);stroke-width:2.5;stroke-dasharray:6 3}
+.l-pause{fill:var(--pause)}
+.l-kill{fill:var(--bad);font-weight:600}
+.l-stop,.group-name{fill:var(--ink);font-weight:600}
+.l-resume{fill:var(--good);font-weight:600}
+.legend{list-style:none;display:flex;flex-wrap:wrap;gap:4px 16px;padding:0;font-size:.88rem}
+.legend svg{vertical-align:-3px}
+footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:.88rem}
+@media print{
+:root{color-scheme:light;--bg:#ffffff}
+body{font-size:11pt}
+main{max-width:none;padding:0}
+.card,tr,.checks li,svg.night{break-inside:avoid}
+h2,h3{break-after:avoid}
+.scroll{overflow:visible}
+svg.night{min-width:0}
+svg{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+details::details-content{content-visibility:visible;height:auto}
+}
+</style>
+</head>
+<body>
+<main>
+<header id="night">
+<h1>While you slept</h1>
+<p class="lead">4h 47m · 0 bugs read · 0 fixes waiting for you · 0 already fixed upstream · 17 past bugs scored</p>
+<p class="small">ayushks1ngh/black, base <code>27ded0d7558a</code>. Started 2026-12-22T15:24:00.674Z, ended 2026-12-22T20:11:43.934Z. Night 2026-12-22-ayushks1ngh-black.</p>
+</header>
+<section id="wrong">
+<h2>What went wrong</h2>
+<p>No bug was stopped.</p><ul><li>Outside errors (GitHub, SonarQube, the network, a base&#39;s own suite): none.</li><li>Kills: none.</li><li>Model quota pauses: none.</li><li>Skeptic regressions: none, in 0 fixes challenged.</li><li>Gate failures: none.</li></ul>
+</section>
+<section id="needs-you">
+<h2>Needs you</h2>
+<p>Nothing tonight: no pull request was opened.</p><h3>Pull requests from earlier nights</h3><ul><li><a href="https://github.com/ayushks1ngh/black/pull/1">PR #1</a> for black-5691, --line-ranges selects the wrong source line with --skip-source-first-line: fork PR #1 waiting for a person at ready_for_review from night 2026-12-20-ayushks1ngh-black-5</li><li><a href="https://github.com/ayushks1ngh/black/pull/2">PR #2</a> for black-5656, Odd behavior from &#96;black&#96; when handling long &#96;lambda&#96; functions: fork PR #2 waiting for a person at ready_for_review from night 2026-12-20-ayushks1ngh-black-5</li><li><a href="https://github.com/ayushks1ngh/black/pull/3">PR #3</a> for black-3802, string_processing: makes it impossible to use a comment to ignore a static type violation: fork PR #3 waiting for a person at ready_for_review from night 2026-12-21-ayushks1ngh-black</li><li><a href="https://github.com/ayushks1ngh/black/pull/4">PR #4</a> for black-2893, Line too long: Keyword argument: fork PR #4 waiting for a person at ready_for_review from night 2026-12-21-ayushks1ngh-black-2</li></ul>
+</section>
+<section id="fixed-upstream">
+<h2>Already fixed upstream: candidates to close</h2>
+<p>The bug bank reran 5 of its 5 tests at upstream's <code>c85984d35580</code>: 5 still broken, 0 fixed upstream, 0 failing in another way, 0 could not tell.</p><p>None tonight: no banked test passes there.</p>
+</section>
+<section id="lessons">
+<h2>Lessons learned tonight</h2>
+<p>No lesson was recorded this night.</p>
+</section>
+<section id="lessons-used">
+<h2>Lessons used</h2>
+<p>No prompt got a lesson this night.</p>
+</section>
+<section id="picture">
+<h2>The night as a picture</h2>
+<div class="scroll"><svg class="night" viewBox="0 0 860 530" role="img" aria-labelledby="tl-title tl-desc">
+<title id="tl-title">Timeline of the night</title><desc id="tl-desc">15:24 to 20:11 UTC, one row per bug (0), then the backtest lane&#39;s past bugs (18). Quota pauses: 0. Kills: 0. Stops on purpose: 0. Resumes: 0. The table below lists each bug&#39;s steps.</desc><defs><pattern id="p-reproduce" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0 0L8 8" stroke="#ffffff" stroke-opacity="0.45" stroke-width="1.5"/></pattern><pattern id="p-verify" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M4 0V8" stroke="#ffffff" stroke-opacity="0.45" stroke-width="1.5"/></pattern><pattern id="p-locate" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0 4H8" stroke="#ffffff" stroke-opacity="0.45" stroke-width="1.5"/></pattern><pattern id="p-fix" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0 8L8 0" stroke="#ffffff" stroke-opacity="0.45" stroke-width="1.5"/></pattern><pattern id="p-publish" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M4 0V8M0 4H8" stroke="#ffffff" stroke-opacity="0.45" stroke-width="1.5"/></pattern><pattern id="p-gate" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0 0L8 8M0 8L8 0" stroke="#ffffff" stroke-opacity="0.45" stroke-width="1.5"/></pattern><pattern id="p-pause" width="7" height="7" patternUnits="userSpaceOnUse"><path class="hatch" d="M0 7L7 0"/></pattern></defs>
+<line class="grid" x1="235.8" x2="235.8" y1="4" y2="508"/><text class="axis" x="235.8" y="523">16:00</text><line class="grid" x1="378.9" x2="378.9" y1="4" y2="508"/><text class="axis" x="378.9" y="523">17:00</text><line class="grid" x1="521.9" x2="521.9" y1="4" y2="508"/><text class="axis" x="521.9" y="523">18:00</text><line class="grid" x1="665" x2="665" y1="4" y2="508"/><text class="axis" x="665" y="523">19:00</text><line class="grid" x1="808" x2="808" y1="4" y2="508"/><text class="axis" x="808" y="523">20:00</text>
+
+<text class="group-name" x="0" y="27">Backtest lane (past bugs, hidden scorer)</text>
+<g><title>bt-black-4026: Single line with binary operator in commented list causes additional line breaks</title><text class="row" x="0" y="51">bt-black-4026</text></g><g><title>triage, 15:24 to 15:25 UTC (1m 02s)</title><rect x="150.2" y="39" width="2" height="16" fill="#2563eb"/></g><g><title>reproduce, 15:25 to 15:25 UTC (32s)</title><rect x="152.6" y="39" width="2" height="16" fill="#7c4dbe"/><rect x="152.6" y="39" width="2" height="16" fill="url(#p-reproduce)"/></g><g><title>verify, 15:25 to 15:25 UTC (1s)</title><rect x="153.9" y="39" width="2" height="16" fill="#0f766e"/><rect x="153.9" y="39" width="2" height="16" fill="url(#p-verify)"/></g><g><title>fix, 15:25 to 15:28 UTC (2m 50s)</title><rect x="153.9" y="39" width="5.8" height="16" fill="#b04a10"/><rect x="153.9" y="39" width="5.8" height="16" fill="url(#p-fix)"/></g>
+<g><title>bt-black-1951: black performance scales non-linearly with the number of files to process</title><text class="row" x="0" y="77">bt-black-1951</text></g><g><title>triage, 15:30 to 15:32 UTC (2m 33s)</title><rect x="165" y="65" width="5.1" height="16" fill="#2563eb"/></g>
+<g><title>bt-black-3665: string_processing: duplicates comments when reformatting a multi-line call with comments in the middle</title><text class="row" x="0" y="103">bt-black-3665</text></g><g><title>triage, 15:32 to 15:34 UTC (1m 16s)</title><rect x="171.2" y="91" width="2" height="16" fill="#2563eb"/></g><g><title>reproduce, 15:34 to 15:34 UTC (42s)</title><rect x="174.2" y="91" width="2" height="16" fill="#7c4dbe"/><rect x="174.2" y="91" width="2" height="16" fill="url(#p-reproduce)"/></g><g><title>verify, 15:34 to 15:34 UTC (1s)</title><rect x="175.9" y="91" width="2" height="16" fill="#0f766e"/><rect x="175.9" y="91" width="2" height="16" fill="url(#p-verify)"/></g><g><title>fix, 15:34 to 15:36 UTC (1m 58s)</title><rect x="175.9" y="91" width="3.7" height="16" fill="#b04a10"/><rect x="175.9" y="91" width="3.7" height="16" fill="url(#p-fix)"/></g>
+<g><title>bt-black-3855: string_processing: Error when re-flowing implicitly concatenated r-strings</title><text class="row" x="0" y="129">bt-black-3855</text></g><g><title>triage, 15:38 to 15:39 UTC (1m 17s)</title><rect x="184" y="117" width="2.1" height="16" fill="#2563eb"/></g><g><title>reproduce, 15:39 to 15:40 UTC (41s)</title><rect x="187" y="117" width="2" height="16" fill="#7c4dbe"/><rect x="187" y="117" width="2" height="16" fill="url(#p-reproduce)"/></g><g><title>verify, 15:40 to 15:40 UTC (1s)</title><rect x="188.7" y="117" width="2" height="16" fill="#0f766e"/><rect x="188.7" y="117" width="2" height="16" fill="url(#p-verify)"/></g><g><title>fix, 15:40 to 15:42 UTC (2m 08s)</title><rect x="188.7" y="117" width="4.1" height="16" fill="#b04a10"/><rect x="188.7" y="117" width="4.1" height="16" fill="url(#p-fix)"/></g>
+<g><title>bt-black-3268: Trailing comma gives newline on wrong expressions</title><text class="row" x="0" y="155">bt-black-3268</text></g><g><title>triage, 15:43 to 15:46 UTC (2m 35s)</title><rect x="196.9" y="143" width="5.2" height="16" fill="#2563eb"/></g><g><title>reproduce, 15:46 to 15:46 UTC (37s)</title><rect x="203.1" y="143" width="2" height="16" fill="#7c4dbe"/><rect x="203.1" y="143" width="2" height="16" fill="url(#p-reproduce)"/></g><g><title>verify, 15:46 to 15:46 UTC (1s)</title><rect x="204.6" y="143" width="2" height="16" fill="#0f766e"/><rect x="204.6" y="143" width="2" height="16" fill="url(#p-verify)"/></g><g><title>fix, 15:46 to 15:50 UTC (3m 14s)</title><rect x="204.6" y="143" width="6.7" height="16" fill="#b04a10"/><rect x="204.6" y="143" width="6.7" height="16" fill="url(#p-fix)"/></g>
+<g><title>bt-black-3505: &quot;unindent does not match any outer indentation level&quot; for valid Python syntax</title><text class="row" x="0" y="181">bt-black-3505</text></g><g><title>triage, 15:51 to 15:54 UTC (2m 34s)</title><rect x="215.6" y="169" width="5.1" height="16" fill="#2563eb"/></g><g><title>reproduce, 15:54 to 15:54 UTC (38s)</title><rect x="221.7" y="169" width="2" height="16" fill="#7c4dbe"/><rect x="221.7" y="169" width="2" height="16" fill="url(#p-reproduce)"/></g><g><title>verify, 15:54 to 15:54 UTC (1s)</title><rect x="223.2" y="169" width="2" height="16" fill="#0f766e"/><rect x="223.2" y="169" width="2" height="16" fill="url(#p-verify)"/></g><g><title>fix, 15:54 to 16:00 UTC (5m 24s)</title><rect x="223.2" y="169" width="11.9" height="16" fill="#b04a10"/><rect x="223.2" y="169" width="11.9" height="16" fill="url(#p-fix)"/></g>
+<g><title>bt-black-5379: &#96;find_project_root&#96; raises &#96;ValueError&#96; for sources on different Windows drives</title><text class="row" x="0" y="207">bt-black-5379</text></g><g><title>triage, 16:00 to 16:01 UTC (1m 04s)</title><rect x="236.5" y="195" width="2" height="16" fill="#2563eb"/></g>
+<g><title>bt-black-3869: Failure to consistently format inline type comments on a multi-line attribute access</title><text class="row" x="0" y="233">bt-black-3869</text></g><g><title>triage, 16:01 to 16:02 UTC (1m 15s)</title><rect x="239.2" y="221" width="2" height="16" fill="#2563eb"/></g><g><title>reproduce, 16:02 to 16:03 UTC (41s)</title><rect x="242.2" y="221" width="2" height="16" fill="#7c4dbe"/><rect x="242.2" y="221" width="2" height="16" fill="url(#p-reproduce)"/></g><g><title>verify, 16:03 to 16:03 UTC (1s)</title><rect x="243.8" y="221" width="2" height="16" fill="#0f766e"/><rect x="243.8" y="221" width="2" height="16" fill="url(#p-verify)"/></g><g><title>fix, 16:03 to 16:08 UTC (4m 43s)</title><rect x="243.9" y="221" width="10.3" height="16" fill="#b04a10"/><rect x="243.9" y="221" width="10.3" height="16" fill="url(#p-fix)"/></g>
+<g><title>bt-black-3926: Long string in return annotation does not get split if there&#39;s parameters</title><text class="row" x="0" y="259">bt-black-3926</text></g><g><title>triage, 16:09 to 16:10 UTC (1m 03s)</title><rect x="258.5" y="247" width="2" height="16" fill="#2563eb"/></g><g><title>reproduce, 16:10 to 16:11 UTC (47s)</title><rect x="261" y="247" width="2" height="16" fill="#7c4dbe"/><rect x="261" y="247" width="2" height="16" fill="url(#p-reproduce)"/></g><g><title>verify, 16:11 to 16:11 UTC (1s)</title><rect x="262.8" y="247" width="2" height="16" fill="#0f766e"/><rect x="262.8" y="247" width="2" height="16" fill="url(#p-verify)"/></g><g><title>fix, 16:11 to 16:15 UTC (4m 18s)</title><rect x="262.9" y="247" width="9.3" height="16" fill="#b04a10"/><rect x="262.9" y="247" width="9.3" height="16" fill="url(#p-fix)"/></g>
+<g><title>bt-black-5328: Formatting a dictionary with a long string and type ignore fails on --unstable</title><text class="row" x="0" y="285">bt-black-5328</text></g><g><title>triage, 16:17 to 16:18 UTC (1m 17s)</title><rect x="276.5" y="273" width="2.1" height="16" fill="#2563eb"/></g><g><title>reproduce, 16:18 to 16:18 UTC (33s)</title><rect x="279.5" y="273" width="2" height="16" fill="#7c4dbe"/><rect x="279.5" y="273" width="2" height="16" fill="url(#p-reproduce)"/></g><g><title>verify, 16:18 to 16:18 UTC (1s)</title><rect x="280.9" y="273" width="2" height="16" fill="#0f766e"/><rect x="280.9" y="273" width="2" height="16" fill="url(#p-verify)"/></g><g><title>fix, 16:18 to 16:21 UTC (2m 53s)</title><rect x="280.9" y="273" width="5.9" height="16" fill="#b04a10"/><rect x="280.9" y="273" width="5.9" height="16" fill="url(#p-fix)"/></g>
+<g><title>bt-black-3741: Black moves same-block trailing comment inside expression wrapped with parentheses</title><text class="row" x="0" y="311">bt-black-3741</text></g><g><title>triage, 16:23 to 16:24 UTC (1m 11s)</title><rect x="291.1" y="299" width="2" height="16" fill="#2563eb"/></g><g><title>reproduce, 16:24 to 16:24 UTC (31s)</title><rect x="293.9" y="299" width="2" height="16" fill="#7c4dbe"/><rect x="293.9" y="299" width="2" height="16" fill="url(#p-reproduce)"/></g><g><title>verify, 16:24 to 16:24 UTC (1s)</title><rect x="295.2" y="299" width="2" height="16" fill="#0f766e"/><rect x="295.2" y="299" width="2" height="16" fill="url(#p-verify)"/></g><g><title>fix, 16:24 to 16:28 UTC (4m 02s)</title><rect x="295.2" y="299" width="8.6" height="16" fill="#b04a10"/><rect x="295.2" y="299" width="8.6" height="16" fill="url(#p-fix)"/></g>
+<g><title>bt-black-2516: Running in Jupyter Notebook raises &#39;OutStream&#39; object has no attribute &#39;buffer&#39;</title><text class="row" x="0" y="337">bt-black-2516</text></g><g><title>triage, 16:30 to 16:31 UTC (1m 00s)</title><rect x="308.2" y="325" width="2" height="16" fill="#2563eb"/></g>
+<g><title>bt-black-5214: Leaf.bracket_depth not initialized</title><text class="row" x="0" y="363">bt-black-5214</text></g><g><title>triage, 16:31 to 16:32 UTC (1m 07s)</title><rect x="310.8" y="351" width="2" height="16" fill="#2563eb"/></g>
+<g><title>bt-black-4430: &#96;--line-ranges&#96; formats lines outside of range</title><text class="row" x="0" y="389">bt-black-4430</text></g><g><title>triage, 16:33 to 16:34 UTC (1m 22s)</title><rect x="315" y="377" width="2.3" height="16" fill="#2563eb"/></g><g><title>reproduce, 16:34 to 16:35 UTC (46s)</title><rect x="318.3" y="377" width="2" height="16" fill="#7c4dbe"/><rect x="318.3" y="377" width="2" height="16" fill="url(#p-reproduce)"/></g><g><title>verify, 16:35 to 16:35 UTC (1s)</title><rect x="320.1" y="377" width="2" height="16" fill="#0f766e"/><rect x="320.1" y="377" width="2" height="16" fill="url(#p-verify)"/></g><g><title>fix, 16:35 to 16:42 UTC (7m 09s)</title><rect x="320.2" y="377" width="16.1" height="16" fill="#b04a10"/><rect x="320.2" y="377" width="16.1" height="16" fill="url(#p-fix)"/><rect x="322.2" y="377" width="12" height="16" fill="#b04a10"/><text class="on-bar" x="328.2" y="389">F</text></g>
+<g><title>bt-black-5378: Notebook assignment magics fail to parse when preceded by non-ASCII characters</title><text class="row" x="0" y="415">bt-black-5378</text></g><g><title>triage, 16:43 to 16:44 UTC (59s)</title><rect x="340.6" y="403" width="2" height="16" fill="#2563eb"/></g><g><title>reproduce, 16:44 to 16:45 UTC (1m 03s)</title><rect x="343" y="403" width="2" height="16" fill="#7c4dbe"/><rect x="343" y="403" width="2" height="16" fill="url(#p-reproduce)"/></g><g><title>verify, 16:45 to 16:46 UTC (1s)</title><rect x="345.5" y="403" width="2" height="16" fill="#0f766e"/><rect x="345.5" y="403" width="2" height="16" fill="url(#p-verify)"/></g><g><title>fix, 16:46 to 16:47 UTC (1m 26s)</title><rect x="345.5" y="403" width="2.4" height="16" fill="#b04a10"/><rect x="345.5" y="403" width="2.4" height="16" fill="url(#p-fix)"/></g>
+<g><title>bt-black-5307: Crash on &#96;async def&#96;/&#96;with&#96; and a semicolon on the same line</title><text class="row" x="0" y="441">bt-black-5307</text></g><g><title>triage, 16:47 to 16:48 UTC (1m 24s)</title><rect x="349" y="429" width="2.3" height="16" fill="#2563eb"/></g><g><title>reproduce, 16:48 to 16:49 UTC (56s)</title><rect x="352.3" y="429" width="2" height="16" fill="#7c4dbe"/><rect x="352.3" y="429" width="2" height="16" fill="url(#p-reproduce)"/></g><g><title>verify, 16:49 to 16:49 UTC (1s)</title><rect x="354.5" y="429" width="2" height="16" fill="#0f766e"/><rect x="354.5" y="429" width="2" height="16" fill="url(#p-verify)"/></g><g><title>fix, 16:49 to 16:53 UTC (3m 14s)</title><rect x="354.5" y="429" width="6.7" height="16" fill="#b04a10"/><rect x="354.5" y="429" width="6.7" height="16" fill="url(#p-fix)"/></g>
+<g><title>bt-black-5285: Empty new line added after docstring when using &#96;--line-ranges&#96;</title><text class="row" x="0" y="467">bt-black-5285</text></g><g><title>triage, 16:54 to 16:55 UTC (1m 25s)</title><rect x="365.6" y="455" width="2.4" height="16" fill="#2563eb"/></g><g><title>reproduce, 16:55 to 16:56 UTC (36s)</title><rect x="369" y="455" width="2" height="16" fill="#7c4dbe"/><rect x="369" y="455" width="2" height="16" fill="url(#p-reproduce)"/></g><g><title>verify, 16:56 to 16:56 UTC (1s)</title><rect x="370.4" y="455" width="2" height="16" fill="#0f766e"/><rect x="370.4" y="455" width="2" height="16" fill="url(#p-verify)"/></g><g><title>fix, 16:56 to 16:58 UTC (2m 07s)</title><rect x="370.5" y="455" width="4.1" height="16" fill="#b04a10"/><rect x="370.5" y="455" width="4.1" height="16" fill="url(#p-fix)"/></g>
+<g><title>bt-black-4036: hug_parens_with_braces_and_square_brackets: &quot;Black produced code that is not equivalent to the source&quot; error in preview mode on function call with two &#96;type:ignore&#96; comments</title><text class="row" x="0" y="493">bt-black-4036</text></g><g><title>triage, 17:00 to 17:01 UTC (1m 10s)</title><rect x="378.9" y="481" width="2" height="16" fill="#2563eb"/></g><g><title>reproduce, 17:01 to 17:02 UTC (1m 25s)</title><rect x="381.7" y="481" width="2.4" height="16" fill="#7c4dbe"/><rect x="381.7" y="481" width="2.4" height="16" fill="url(#p-reproduce)"/></g><g><title>verify, 17:02 to 17:02 UTC (1s)</title><rect x="385.1" y="481" width="2" height="16" fill="#0f766e"/><rect x="385.1" y="481" width="2" height="16" fill="url(#p-verify)"/></g><g><title>fix, 17:02 to 17:04 UTC (1m 47s)</title><rect x="385.1" y="481" width="3.3" height="16" fill="#b04a10"/><rect x="385.1" y="481" width="3.3" height="16" fill="url(#p-fix)"/></g>
+
+
+<text class="row halo" x="163.7" y="51">✓</text><text class="row halo" x="174.1" y="77">×</text><text class="row halo" x="183.6" y="103">≠</text><text class="row halo" x="196.8" y="129">≠</text><text class="row halo" x="215.3" y="155">✓</text><text class="row halo" x="239.1" y="181">≠</text><text class="row halo" x="242" y="207">×</text><text class="row halo" x="258.1" y="233">✓</text><text class="row halo" x="276.1" y="259">≠</text><text class="row halo" x="290.8" y="285">✓</text><text class="row halo" x="307.8" y="311">≠</text><text class="row halo" x="313.6" y="337">×</text><text class="row halo" x="316.4" y="363">×</text><text class="row halo" x="340.2" y="389">≠</text><text class="row halo" x="351.9" y="415">?</text><text class="row halo" x="365.3" y="441">✓</text><text class="row halo" x="378.5" y="467">✓</text><text class="row halo" x="392.4" y="493">✓</text>
+
+</svg></div><ul class="legend"><li><svg width="22" height="16" aria-hidden="true"><rect x="0" y="0" width="22" height="16" fill="#2563eb"/><rect x="5" y="0" width="12" height="16" fill="#2563eb"/><text class="on-bar" x="11" y="12">T</text></svg> Triage</li><li><svg width="22" height="16" aria-hidden="true"><rect x="0" y="0" width="22" height="16" fill="#7c4dbe"/><rect x="0" y="0" width="22" height="16" fill="url(#p-reproduce)"/><rect x="5" y="0" width="12" height="16" fill="#7c4dbe"/><text class="on-bar" x="11" y="12">R</text></svg> Reproduce</li><li><svg width="22" height="16" aria-hidden="true"><rect x="0" y="0" width="22" height="16" fill="#0f766e"/><rect x="0" y="0" width="22" height="16" fill="url(#p-verify)"/><rect x="5" y="0" width="12" height="16" fill="#0f766e"/><text class="on-bar" x="11" y="12">V</text></svg> Verify</li><li><svg width="22" height="16" aria-hidden="true"><rect x="0" y="0" width="22" height="16" fill="#8f5e00"/><rect x="0" y="0" width="22" height="16" fill="url(#p-locate)"/><rect x="5" y="0" width="12" height="16" fill="#8f5e00"/><text class="on-bar" x="11" y="12">L</text></svg> Locate</li><li><svg width="22" height="16" aria-hidden="true"><rect x="0" y="0" width="22" height="16" fill="#b04a10"/><rect x="0" y="0" width="22" height="16" fill="url(#p-fix)"/><rect x="5" y="0" width="12" height="16" fill="#b04a10"/><text class="on-bar" x="11" y="12">F</text></svg> Fix</li><li><svg width="22" height="16" aria-hidden="true"><rect x="0" y="0" width="22" height="16" fill="#c0267e"/><rect x="0" y="0" width="22" height="16" fill="url(#p-publish)"/><rect x="5" y="0" width="12" height="16" fill="#c0267e"/><text class="on-bar" x="11" y="12">C</text></svg> Challenge and publish</li><li><svg width="22" height="16" aria-hidden="true"><rect x="0" y="0" width="22" height="16" fill="#5f6b7a"/><rect x="0" y="0" width="22" height="16" fill="url(#p-gate)"/><rect x="5" y="0" width="12" height="16" fill="#5f6b7a"/><text class="on-bar" x="11" y="12">G</text></svg> CI and gate</li></ul>
+<p class="small">Times are UTC. A segment runs from one ledger record to the next, so waits inside a step count, and none is drawn thinner than 2 pixels. ✓ is ready for review, × is stopped. The ledger cannot see the moment of a kill: the red line is the last record before it, the dashed green line is the resume.</p>
+<p class="small">In the backtest lane, ✓ matches the maintainers' tests, ≠ differs from them, × is stopped, ? means the scorer could not tell. The hidden scorer's own run, after a bug's last step, is not drawn.</p>
+<details><summary>The same picture as a table</summary><table><thead><tr><th>Bug</th><th>Steps (UTC)</th><th>State now</th></tr></thead><tbody></tbody><tbody><tr><th class="group" colspan="3" scope="rowgroup">Backtest lane (past bugs, hidden scorer)</th></tr><tr><th scope="row">bt-black-4026</th><td>triage 15:24–15:25, reproduce 15:25–15:25, verify 15:25–15:25, fix 15:25–15:28</td><td>✓ matches maintainers</td></tr><tr><th scope="row">bt-black-1951</th><td>triage 15:30–15:32</td><td>× stopped</td></tr><tr><th scope="row">bt-black-3665</th><td>triage 15:32–15:34, reproduce 15:34–15:34, verify 15:34–15:34, fix 15:34–15:36</td><td>≠ differs</td></tr><tr><th scope="row">bt-black-3855</th><td>triage 15:38–15:39, reproduce 15:39–15:40, verify 15:40–15:40, fix 15:40–15:42</td><td>≠ differs</td></tr><tr><th scope="row">bt-black-3268</th><td>triage 15:43–15:46, reproduce 15:46–15:46, verify 15:46–15:46, fix 15:46–15:50</td><td>✓ matches maintainers</td></tr><tr><th scope="row">bt-black-3505</th><td>triage 15:51–15:54, reproduce 15:54–15:54, verify 15:54–15:54, fix 15:54–16:00</td><td>≠ differs</td></tr><tr><th scope="row">bt-black-5379</th><td>triage 16:00–16:01</td><td>× stopped</td></tr><tr><th scope="row">bt-black-3869</th><td>triage 16:01–16:02, reproduce 16:02–16:03, verify 16:03–16:03, fix 16:03–16:08</td><td>✓ matches maintainers</td></tr><tr><th scope="row">bt-black-3926</th><td>triage 16:09–16:10, reproduce 16:10–16:11, verify 16:11–16:11, fix 16:11–16:15</td><td>≠ differs</td></tr><tr><th scope="row">bt-black-5328</th><td>triage 16:17–16:18, reproduce 16:18–16:18, verify 16:18–16:18, fix 16:18–16:21</td><td>✓ matches maintainers</td></tr><tr><th scope="row">bt-black-3741</th><td>triage 16:23–16:24, reproduce 16:24–16:24, verify 16:24–16:24, fix 16:24–16:28</td><td>≠ differs</td></tr><tr><th scope="row">bt-black-2516</th><td>triage 16:30–16:31</td><td>× stopped</td></tr><tr><th scope="row">bt-black-5214</th><td>triage 16:31–16:32</td><td>× stopped</td></tr><tr><th scope="row">bt-black-4430</th><td>triage 16:33–16:34, reproduce 16:34–16:35, verify 16:35–16:35, fix 16:35–16:42</td><td>≠ differs</td></tr><tr><th scope="row">bt-black-5378</th><td>triage 16:43–16:44, reproduce 16:44–16:45, verify 16:45–16:46, fix 16:46–16:47</td><td>? no answer from the scorer: cannot score</td></tr><tr><th scope="row">bt-black-5307</th><td>triage 16:47–16:48, reproduce 16:48–16:49, verify 16:49–16:49, fix 16:49–16:53</td><td>✓ matches maintainers</td></tr><tr><th scope="row">bt-black-5285</th><td>triage 16:54–16:55, reproduce 16:55–16:56, verify 16:56–16:56, fix 16:56–16:58</td><td>✓ matches maintainers</td></tr><tr><th scope="row">bt-black-4036</th><td>triage 17:00–17:01, reproduce 17:01–17:02, verify 17:02–17:02, fix 17:02–17:04</td><td>✓ matches maintainers</td></tr></tbody></table></details>
+</section>
+<section id="trust">
+<h2>How far to trust this</h2>
+<p>On 30 past bugs the maintainers had already fixed with 29 distinct fixes, our fix matches the maintainers' hidden tests in <strong>9 of 18</strong> distinct fixes, and our test passes on their fix in <strong>21 of 23</strong> bugs.</p>
+<p>Some of these bugs share one maintainers' fix, and so the same hidden tests. Each fix counts once, as a match only when every graded bug of it matches; per bug, it is 10 of 19.</p>
+<p class="small"><a href="../backtest-2026-12-21-4/scorecard.md">The full scorecard</a>, from 2026-12-21. Small numbers swing a lot, and the model may have seen some of those fixes in training.</p>
+</section>
+<section id="cost">
+<h2>What it cost</h2>
+<ul>
+<li>Tirion runs: 0</li>
+<li>Total estimated cost: $0.0000</li>
+<li>Cost per fixed bug, where the fix passed our own checks: no bug was fixed</li>
+<li>Cost per fix waiting for you, past CI and SonarQube: none got there</li>
+</ul>
+<p class="small">Costs are Tirion&#39;s own local estimates of each run&#39;s model use, not a bill: the model use is covered by the subscription.</p>
+</section>
+<footer>Code built this page from the night ledger, and code decided every number and status in it; no model wrote any of it. Titles are quoted from the bug reports. Stop reasons, symptoms and open questions are quoted from the crew's records, where some of the words are a model's. The same night in Markdown, with each case file: <a href="morning-report.md">morning-report.md</a>. Night status: finished.</footer>
+</main>
+</body>
+</html>

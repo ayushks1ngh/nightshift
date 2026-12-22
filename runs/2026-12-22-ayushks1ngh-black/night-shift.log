@@ -1,0 +1,451 @@
+2026-12-22T15:24:00.681Z [night] starting night 2026-12-22-ayushks1ngh-black for ayushks1ngh/black at base 27ded0d7558a028361aa00c0417f0f6520816dd5
+2026-12-22T15:24:00.681Z [night] log file: runs/2026-12-22-ayushks1ngh-black/night-shift.log
+2026-12-22T15:24:00.688Z [night] crew memory: purged 0 expired lesson(s)
+2026-12-22T15:24:00.689Z [black-5691] bug bank: not banked from night 2026-12-20-ayushks1ngh-black-4: no reproduction note
+2026-12-22T15:24:00.707Z [night] bug bank: filled from earlier nights: 5 bug(s) banked, 1 skipped
+2026-12-22T15:24:01.572Z [night] bug bank: rerunning 5 banked test(s) at psf/black main c85984d35580
+2026-12-22T15:24:02.269Z [black-5656] bug bank: upstream issue 5656 still broken (AssertionError: lines longer than 88 characters in output:)
+2026-12-22T15:24:02.836Z [black-5691] bug bank: upstream issue 5691 still broken (AssertionError: assert 'not a Python...nx=1\ny = 2\n' == 'not a Python...nx = 1\ny=2\n')
+2026-12-22T15:24:03.385Z [black-3802] bug bank: upstream issue 3802 still broken (AssertionError: class A:)
+2026-12-22T15:24:03.921Z [black-2893] bug bank: upstream issue 2893 still broken (AssertionError: lines longer than 88: [' long_long_long_long_long_long_long_long_long_long_long_arg=long_long_long_long_long_class.long_long_long_long_attr'])
+2026-12-22T15:24:04.466Z [black-3581] bug bank: upstream issue 3581 still broken (assert [<TargetVersi...sion.PY39: 9>] == [<TargetVersi...sion.PY39: 9>])
+2026-12-22T15:24:04.480Z [night] bug bank: 5 still broken, 0 fixed upstream, 0 changed, 0 can't tell (of 5 banked)
+2026-12-22T15:24:04.480Z [night] queued 0 new bug(s)
+2026-12-22T15:24:04.480Z [black-5691] not queued: fork PR #1 waiting for a person at ready_for_review from night 2026-12-20-ayushks1ngh-black-5
+2026-12-22T15:24:04.480Z [black-5656] not queued: fork PR #2 waiting for a person at ready_for_review from night 2026-12-20-ayushks1ngh-black-5
+2026-12-22T15:24:04.480Z [black-4411] not queued: triaged as not_bug in night 2026-12-20-ayushks1ngh-black-5 at 2026-12-21T01:43:10.959Z; the upstream issue has not changed since
+2026-12-22T15:24:04.480Z [black-4208] not queued: triaged as out_of_scope in night 2026-12-20-ayushks1ngh-black-4 at 2026-12-20T15:44:48.193Z; the upstream issue has not changed since
+2026-12-22T15:24:04.480Z [black-4196] not queued: triaged as out_of_scope in night 2026-12-20-ayushks1ngh-black-4 at 2026-12-20T15:45:03.982Z; the upstream issue has not changed since
+2026-12-22T15:24:04.480Z [black-4177] not queued: triaged as not_bug in night 2026-12-21-ayushks1ngh-black at 2026-12-21T02:08:43.681Z; the upstream issue has not changed since
+2026-12-22T15:24:04.480Z [black-4156] not queued: triaged as out_of_scope in night 2026-12-21-ayushks1ngh-black at 2026-12-21T02:09:01.085Z; the upstream issue has not changed since
+2026-12-22T15:24:04.480Z [black-4001] not queued: triaged as not_bug in night 2026-12-21-ayushks1ngh-black at 2026-12-21T02:09:40.056Z; the upstream issue has not changed since
+2026-12-22T15:24:04.480Z [black-3955] not queued: triaged as out_of_scope in night 2026-12-21-ayushks1ngh-black at 2026-12-21T02:10:00.179Z; the upstream issue has not changed since
+2026-12-22T15:24:04.480Z [black-3946] not queued: triaged as not_bug in night 2026-12-21-ayushks1ngh-black at 2026-12-21T02:10:28.503Z; the upstream issue has not changed since
+2026-12-22T15:24:04.480Z [black-3802] not queued: fork PR #3 waiting for a person at ready_for_review from night 2026-12-21-ayushks1ngh-black
+2026-12-22T15:24:04.480Z [black-3694] not queued: triaged as out_of_scope in night 2026-12-21-ayushks1ngh-black at 2026-12-21T02:14:06.947Z; the upstream issue has not changed since
+2026-12-22T15:24:04.480Z [black-3666] not queued: triaged as out_of_scope in night 2026-12-21-ayushks1ngh-black at 2026-12-21T02:14:29.484Z; the upstream issue has not changed since
+2026-12-22T15:24:04.481Z [black-3627] not queued: triaged as needs_info in night 2026-12-21-ayushks1ngh-black-2 at 2026-12-21T12:39:14.874Z; the upstream issue has not changed since
+2026-12-22T15:24:04.481Z [black-3576] not queued: triaged as not_bug in night 2026-12-21-ayushks1ngh-black-2 at 2026-12-21T12:45:23.476Z; the upstream issue has not changed since
+2026-12-22T15:24:04.481Z [black-3571] not queued: triaged as out_of_scope in night 2026-12-21-ayushks1ngh-black-2 at 2026-12-21T12:45:40.197Z; the upstream issue has not changed since
+2026-12-22T15:24:04.481Z [black-3552] not queued: triaged as not_bug in night 2026-12-21-ayushks1ngh-black-2 at 2026-12-21T12:45:56.915Z; the upstream issue has not changed since
+2026-12-22T15:24:04.481Z [black-3410] not queued: triaged as out_of_scope in night 2026-12-21-ayushks1ngh-black-2 at 2026-12-21T12:46:42.282Z; the upstream issue has not changed since
+2026-12-22T15:24:04.481Z [black-3179] not queued: triaged as not_bug in night 2026-12-21-ayushks1ngh-black-2 at 2026-12-21T12:47:03.905Z; the upstream issue has not changed since
+2026-12-22T15:24:04.481Z [black-3040] not queued: triaged as not_bug in night 2026-12-21-ayushks1ngh-black-2 at 2026-12-21T12:47:31.380Z; the upstream issue has not changed since
+2026-12-22T15:24:04.481Z [black-2893] not queued: fork PR #4 waiting for a person at ready_for_review from night 2026-12-21-ayushks1ngh-black-2
+2026-12-22T15:24:04.481Z [black-2843] not queued: triaged as not_bug in night 2026-12-21-ayushks1ngh-black-2 at 2026-12-21T12:53:50.302Z; the upstream issue has not changed since
+2026-12-22T15:24:04.481Z [black-2542] not queued: triaged as out_of_scope in night 2026-12-21-ayushks1ngh-black-3 at 2026-12-21T16:01:07.559Z; the upstream issue has not changed since
+2026-12-22T15:24:04.481Z [black-2491] not queued: triaged as out_of_scope in night 2026-12-21-ayushks1ngh-black-3 at 2026-12-21T16:01:51.969Z; the upstream issue has not changed since
+2026-12-22T15:24:04.481Z [black-2479] not queued: triaged as out_of_scope in night 2026-12-21-ayushks1ngh-black-3 at 2026-12-21T16:02:08.282Z; the upstream issue has not changed since
+2026-12-22T15:24:04.481Z [black-2407] not queued: triaged as not_bug in night 2026-12-21-ayushks1ngh-black-3 at 2026-12-21T16:02:24.456Z; the upstream issue has not changed since
+2026-12-22T15:24:04.481Z [black-2048] not queued: triaged as out_of_scope in night 2026-12-21-ayushks1ngh-black-3 at 2026-12-21T16:02:40.955Z; the upstream issue has not changed since
+2026-12-22T15:24:04.481Z [black-1767] not queued: triaged as out_of_scope in night 2026-12-21-ayushks1ngh-black-3 at 2026-12-21T16:02:56.385Z; the upstream issue has not changed since
+2026-12-22T15:24:04.481Z [black-1657] not queued: triaged as not_bug in night 2026-12-21-ayushks1ngh-black-3 at 2026-12-21T16:03:20.645Z; the upstream issue has not changed since
+2026-12-22T15:24:04.481Z [black-1581] not queued: triaged as needs_info in night 2026-12-21-ayushks1ngh-black-3 at 2026-12-21T16:03:38.539Z; the upstream issue has not changed since
+2026-12-22T15:24:04.485Z [night] carried over 30 bug(s) from earlier nights
+2026-12-22T15:24:04.488Z [night] deadline 2026-12-22T19:24:00.671Z; no new work after 2026-12-22T19:04:00.671Z
+2026-12-22T15:24:04.492Z [night] resuming backtest night 2026-12-21-backtest-ayushks1ngh-black-4 to fill the time
+2026-12-22T15:24:04.496Z [bt-black-4026] backtest: base e74a32413083, maintainers' fix in upstream PR 5455 (hidden)
+2026-12-22T15:24:04.506Z [bt-black-4026] reusing the baseline at e74a32413083: 527 passed, 0 failed, 3 skipped
+2026-12-22T15:24:04.733Z [bt-black-4026] triage started
+2026-12-22T15:25:06.650Z [bt-black-4026] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-4026-triage: success, 0 permission decision(s), est. $0.4362
+2026-12-22T15:25:06.672Z [bt-black-4026] triage done, now triaged
+2026-12-22T15:25:06.676Z [bt-black-4026] reproduce started
+2026-12-22T15:25:38.977Z [bt-black-4026] tirion reproduce session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-4026: incomplete, 0 permission decision(s), est. $0.2297
+2026-12-22T15:25:38.991Z [bt-black-4026] tirion session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-4026 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-22T15:25:38.994Z [bt-black-4026] reproduce done, now reproduced
+2026-12-22T15:25:38.999Z [bt-black-4026] verify started
+2026-12-22T15:25:39.647Z [bt-black-4026] reproduction accepted and frozen: tests/hindsight/test_bt_black_4026.py sha256 8661ef5b9f37, commit 4a387e743052
+2026-12-22T15:25:39.655Z [bt-black-4026] verify done, now verified
+2026-12-22T15:25:39.659Z [bt-black-4026] locate started
+2026-12-22T15:25:39.662Z [bt-black-4026] locate skipped
+2026-12-22T15:25:39.665Z [bt-black-4026] fix started
+2026-12-22T15:27:34.209Z [bt-black-4026] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-4026: success, 0 permission decision(s), est. $0.8194
+2026-12-22T15:28:29.790Z [bt-black-4026] fix accepted and committed: 574497763a8d
+2026-12-22T15:28:29.797Z [bt-black-4026] fix done, now fixed
+2026-12-22T15:28:29.808Z [bt-black-4026] challenge started
+2026-12-22T15:28:29.808Z [bt-black-4026] challenge skipped
+2026-12-22T15:28:29.815Z [bt-black-4026] publish started
+2026-12-22T15:28:29.815Z [bt-black-4026] publish skipped
+2026-12-22T15:28:29.846Z [bt-black-4026] reusing the baseline at e74a32413083: 527 passed, 0 failed, 3 skipped
+2026-12-22T15:30:18.821Z [bt-black-4026] backtest: fixed; hidden scorer: matches maintainers (with our fix, 1 maintainers' test(s) that failed at the base pass); our test agrees with the real fix: yes
+2026-12-22T15:30:18.833Z [bt-black-1951] backtest: base d078e8eee282, maintainers' fix in upstream PR 5450 (hidden)
+2026-12-22T15:30:18.841Z [bt-black-1951] running the full suite at the base d078e8eee282 for the baseline
+2026-12-22T15:31:19.429Z [bt-black-1951] baseline at d078e8eee282: 513 passed, 0 failed, 3 skipped
+2026-12-22T15:31:19.660Z [bt-black-1951] triage started
+2026-12-22T15:32:52.120Z [bt-black-1951] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-1951-triage: success, 0 permission decision(s), est. $0.2373
+2026-12-22T15:32:52.132Z [bt-black-1951] stopped at triage: triage: out_of_scope: This is a performance/timing problem in the parallel scheduler, not a formatting, parsing, file-discovery or configuration defect that a test with temporary files can show. The cache is already written once per run; the likely cause is `schedule_formatting` in `src/black/concurrency.py`, which repeatedly calls `asyncio.wait(pending, FIRST_COMPLETED)` over all pending futures, giving quadratic scaling.
+2026-12-22T15:32:52.145Z [bt-black-1951] reusing the baseline at d078e8eee282: 513 passed, 0 failed, 3 skipped
+2026-12-22T15:32:53.073Z [bt-black-1951] backtest: stopped; hidden scorer: invalid oracle (the maintainers' tests do not fail at the base); our test agrees with the real fix: n/a
+2026-12-22T15:32:53.080Z [bt-black-3665] backtest: base 5fe7881e6e40, maintainers' fix in upstream PR 5449 (hidden)
+2026-12-22T15:32:53.089Z [bt-black-3665] running the full suite at the base 5fe7881e6e40 for the baseline
+2026-12-22T15:33:34.718Z [bt-black-3665] baseline at 5fe7881e6e40: 508 passed, 0 failed, 3 skipped
+2026-12-22T15:33:34.931Z [bt-black-3665] triage started
+2026-12-22T15:34:09.555Z [bt-black-3665] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3665-triage: success, 0 permission decision(s), est. $0.2279
+2026-12-22T15:34:09.574Z [bt-black-3665] triage done, now triaged
+2026-12-22T15:34:09.578Z [bt-black-3665] reproduce started
+2026-12-22T15:34:10.987Z [night] heartbeat: no bugs; 230 min to the deadline
+2026-12-22T15:34:52.052Z [bt-black-3665] tirion reproduce session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3665: incomplete, 0 permission decision(s), est. $0.2031
+2026-12-22T15:34:52.062Z [bt-black-3665] tirion session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3665 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-22T15:34:52.065Z [bt-black-3665] reproduce done, now reproduced
+2026-12-22T15:34:52.068Z [bt-black-3665] verify started
+2026-12-22T15:34:52.716Z [bt-black-3665] reproduction accepted and frozen: tests/hindsight/test_bt_black_3665.py sha256 ba87f57b3c41, commit 2c0946432743
+2026-12-22T15:34:52.721Z [bt-black-3665] verify done, now verified
+2026-12-22T15:34:52.724Z [bt-black-3665] locate started
+2026-12-22T15:34:52.726Z [bt-black-3665] locate skipped
+2026-12-22T15:34:52.729Z [bt-black-3665] fix started
+2026-12-22T15:36:08.765Z [bt-black-3665] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3665: success, 0 permission decision(s), est. $0.3771
+2026-12-22T15:36:50.972Z [bt-black-3665] fix accepted and committed: 329c7a1f29c4
+2026-12-22T15:36:50.975Z [bt-black-3665] fix done, now fixed
+2026-12-22T15:36:50.978Z [bt-black-3665] challenge started
+2026-12-22T15:36:50.978Z [bt-black-3665] challenge skipped
+2026-12-22T15:36:50.981Z [bt-black-3665] publish started
+2026-12-22T15:36:50.981Z [bt-black-3665] publish skipped
+2026-12-22T15:36:50.992Z [bt-black-3665] reusing the baseline at 5fe7881e6e40: 508 passed, 0 failed, 3 skipped
+2026-12-22T15:38:15.136Z [bt-black-3665] backtest: fixed; hidden scorer: differs (with our fix, 1 of the maintainers' tests fail: tests.test_format::test_simple_format[preview_long_strings__duplicate_comments]); our test agrees with the real fix: yes
+2026-12-22T15:38:15.149Z [bt-black-3855] backtest: base 52ab313a6c50, maintainers' fix in upstream PR 5434 (hidden)
+2026-12-22T15:38:15.158Z [bt-black-3855] running the full suite at the base 52ab313a6c50 for the baseline
+2026-12-22T15:38:56.475Z [bt-black-3855] baseline at 52ab313a6c50: 507 passed, 0 failed, 3 skipped
+2026-12-22T15:38:56.690Z [bt-black-3855] triage started
+2026-12-22T15:39:32.331Z [bt-black-3855] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3855-triage: success, 0 permission decision(s), est. $0.1501
+2026-12-22T15:39:32.346Z [bt-black-3855] triage done, now triaged
+2026-12-22T15:39:32.349Z [bt-black-3855] reproduce started
+2026-12-22T15:40:13.355Z [bt-black-3855] tirion reproduce session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3855: incomplete, 0 permission decision(s), est. $0.2173
+2026-12-22T15:40:13.365Z [bt-black-3855] tirion session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3855 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-22T15:40:13.368Z [bt-black-3855] reproduce done, now reproduced
+2026-12-22T15:40:13.371Z [bt-black-3855] verify started
+2026-12-22T15:40:14.025Z [bt-black-3855] reproduction accepted and frozen: tests/hindsight/test_bt_black_3855.py sha256 5abc7d2df9d5, commit cd07a8d44231
+2026-12-22T15:40:14.031Z [bt-black-3855] verify done, now verified
+2026-12-22T15:40:14.034Z [bt-black-3855] locate started
+2026-12-22T15:40:14.036Z [bt-black-3855] locate skipped
+2026-12-22T15:40:14.039Z [bt-black-3855] fix started
+2026-12-22T15:41:40.405Z [bt-black-3855] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3855: success, 0 permission decision(s), est. $0.4220
+2026-12-22T15:42:21.830Z [bt-black-3855] fix accepted and committed: 054e37eb31be
+2026-12-22T15:42:21.833Z [bt-black-3855] fix done, now fixed
+2026-12-22T15:42:21.836Z [bt-black-3855] challenge started
+2026-12-22T15:42:21.836Z [bt-black-3855] challenge skipped
+2026-12-22T15:42:21.839Z [bt-black-3855] publish started
+2026-12-22T15:42:21.839Z [bt-black-3855] publish skipped
+2026-12-22T15:42:21.851Z [bt-black-3855] reusing the baseline at 52ab313a6c50: 507 passed, 0 failed, 3 skipped
+2026-12-22T15:43:41.993Z [bt-black-3855] backtest: fixed; hidden scorer: differs (with our fix, 1 of the maintainers' tests fail: tests.test_format::test_simple_format[preview_long_strings__regression]); our test agrees with the real fix: yes
+2026-12-22T15:43:42.000Z [bt-black-3268] backtest: base f65a19b46a35, maintainers' fix in upstream PR 5448 (hidden)
+2026-12-22T15:43:42.007Z [bt-black-3268] running the full suite at the base f65a19b46a35 for the baseline
+2026-12-22T15:44:15.660Z [night] heartbeat: no bugs; 220 min to the deadline
+2026-12-22T15:44:23.029Z [bt-black-3268] baseline at f65a19b46a35: 505 passed, 0 failed, 3 skipped
+2026-12-22T15:44:23.236Z [bt-black-3268] triage started
+2026-12-22T15:46:17.370Z [bt-black-3268] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3268-triage: success, 0 permission decision(s), est. $0.6005
+2026-12-22T15:46:17.384Z [bt-black-3268] triage done, now triaged
+2026-12-22T15:46:17.387Z [bt-black-3268] reproduce started
+2026-12-22T15:46:54.299Z [bt-black-3268] tirion reproduce session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3268: incomplete, 0 permission decision(s), est. $0.1682
+2026-12-22T15:46:54.308Z [bt-black-3268] tirion session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3268 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-22T15:46:54.310Z [bt-black-3268] reproduce done, now reproduced
+2026-12-22T15:46:54.313Z [bt-black-3268] verify started
+2026-12-22T15:46:54.996Z [bt-black-3268] reproduction accepted and frozen: tests/hindsight/test_bt_black_3268.py sha256 a7057ee96964, commit f05caf5de510
+2026-12-22T15:46:55.001Z [bt-black-3268] verify done, now verified
+2026-12-22T15:46:55.004Z [bt-black-3268] locate started
+2026-12-22T15:46:55.007Z [bt-black-3268] locate skipped
+2026-12-22T15:46:55.009Z [bt-black-3268] fix started
+2026-12-22T15:49:27.938Z [bt-black-3268] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3268: success, 0 permission decision(s), est. $0.6235
+2026-12-22T15:50:09.083Z [bt-black-3268] fix accepted and committed: bd550062b654
+2026-12-22T15:50:09.086Z [bt-black-3268] fix done, now fixed
+2026-12-22T15:50:09.089Z [bt-black-3268] challenge started
+2026-12-22T15:50:09.089Z [bt-black-3268] challenge skipped
+2026-12-22T15:50:09.092Z [bt-black-3268] publish started
+2026-12-22T15:50:09.092Z [bt-black-3268] publish skipped
+2026-12-22T15:50:09.102Z [bt-black-3268] reusing the baseline at f65a19b46a35: 505 passed, 0 failed, 3 skipped
+2026-12-22T15:51:31.572Z [bt-black-3268] backtest: fixed; hidden scorer: matches maintainers (with our fix, 1 maintainers' test(s) that failed at the base pass); our test agrees with the real fix: yes
+2026-12-22T15:51:31.578Z [bt-black-3505] backtest: base 85f2ccaf7281, maintainers' fix in upstream PR 5383 (hidden)
+2026-12-22T15:51:31.586Z [bt-black-3505] running the full suite at the base 85f2ccaf7281 for the baseline
+2026-12-22T15:52:14.665Z [bt-black-3505] baseline at 85f2ccaf7281: 504 passed, 0 failed, 3 skipped
+2026-12-22T15:52:14.872Z [bt-black-3505] triage started
+2026-12-22T15:54:05.186Z [bt-black-3505] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3505-triage: success, 0 permission decision(s), est. $0.5227
+2026-12-22T15:54:05.199Z [bt-black-3505] triage done, now triaged
+2026-12-22T15:54:05.202Z [bt-black-3505] reproduce started
+2026-12-22T15:54:22.514Z [night] heartbeat: no bugs; 210 min to the deadline
+2026-12-22T15:54:43.330Z [bt-black-3505] tirion reproduce session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3505: incomplete, 0 permission decision(s), est. $0.1758
+2026-12-22T15:54:43.338Z [bt-black-3505] tirion session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3505 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-22T15:54:43.341Z [bt-black-3505] reproduce done, now reproduced
+2026-12-22T15:54:43.343Z [bt-black-3505] verify started
+2026-12-22T15:54:44.008Z [bt-black-3505] reproduction accepted and frozen: tests/hindsight/test_bt_black_3505.py sha256 c791399826bf, commit 588f66fe9b51
+2026-12-22T15:54:44.013Z [bt-black-3505] verify done, now verified
+2026-12-22T15:54:44.016Z [bt-black-3505] locate started
+2026-12-22T15:54:44.018Z [bt-black-3505] locate skipped
+2026-12-22T15:54:44.021Z [bt-black-3505] fix started
+2026-12-22T15:59:24.611Z [bt-black-3505] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3505: success, 0 permission decision(s), est. $1.2045
+2026-12-22T16:00:07.862Z [bt-black-3505] fix accepted and committed: 8a30ed88676a
+2026-12-22T16:00:07.865Z [bt-black-3505] fix done, now fixed
+2026-12-22T16:00:07.868Z [bt-black-3505] challenge started
+2026-12-22T16:00:07.868Z [bt-black-3505] challenge skipped
+2026-12-22T16:00:07.871Z [bt-black-3505] publish started
+2026-12-22T16:00:07.871Z [bt-black-3505] publish skipped
+2026-12-22T16:00:07.882Z [bt-black-3505] reusing the baseline at 85f2ccaf7281: 504 passed, 0 failed, 3 skipped
+2026-12-22T16:00:17.346Z [bt-black-3505] backtest: fixed; hidden scorer: differs (with our fix, 1 of the maintainers' tests fail: tests.test_black::test_fmt_off_reindent_reports_black_not_the_user); our test agrees with the real fix: no
+2026-12-22T16:00:17.355Z [bt-black-5379] backtest: base 56d208d35c17, maintainers' fix in upstream PR 5386 (hidden)
+2026-12-22T16:00:17.363Z [bt-black-5379] running the full suite at the base 56d208d35c17 for the baseline
+2026-12-22T16:01:00.489Z [bt-black-5379] baseline at 56d208d35c17: 498 passed, 0 failed, 3 skipped
+2026-12-22T16:01:00.705Z [bt-black-5379] triage started
+2026-12-22T16:01:21.147Z [bt-black-5379] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-5379-triage: success, 0 permission decision(s), est. $0.1142
+2026-12-22T16:01:21.160Z [bt-black-5379] stopped at triage: triage: out_of_scope: The ValueError comes from the unguarded max() over the common parents in _find_project_root_cached (src/black/files.py), but the parents can only have nothing in common for sources on different Windows drives. On POSIX every resolved absolute path shares '/', so the failure depends on Windows and a test with temporary files cannot show it.
+2026-12-22T16:01:21.172Z [bt-black-5379] reusing the baseline at 56d208d35c17: 498 passed, 0 failed, 3 skipped
+2026-12-22T16:01:25.830Z [bt-black-5379] backtest: stopped; hidden scorer: no fix (our checks accepted no fix); our test agrees with the real fix: n/a
+2026-12-22T16:01:25.835Z [bt-black-3869] backtest: base 42047e102f6d, maintainers' fix in upstream PR 5297 (hidden)
+2026-12-22T16:01:25.843Z [bt-black-3869] running the full suite at the base 42047e102f6d for the baseline
+2026-12-22T16:02:08.532Z [bt-black-3869] baseline at 42047e102f6d: 495 passed, 0 failed, 3 skipped
+2026-12-22T16:02:08.750Z [bt-black-3869] triage started
+2026-12-22T16:02:40.381Z [bt-black-3869] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3869-triage: success, 0 permission decision(s), est. $0.1330
+2026-12-22T16:02:40.397Z [bt-black-3869] triage done, now triaged
+2026-12-22T16:02:40.400Z [bt-black-3869] reproduce started
+2026-12-22T16:03:21.788Z [bt-black-3869] tirion reproduce session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3869: incomplete, 0 permission decision(s), est. $0.1547
+2026-12-22T16:03:21.797Z [bt-black-3869] tirion session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3869 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-22T16:03:21.800Z [bt-black-3869] reproduce done, now reproduced
+2026-12-22T16:03:21.802Z [bt-black-3869] verify started
+2026-12-22T16:03:22.451Z [bt-black-3869] reproduction accepted and frozen: tests/hindsight/test_bt_black_3869.py sha256 1a571471b035, commit 35406e0fb8ff
+2026-12-22T16:03:22.456Z [bt-black-3869] verify done, now verified
+2026-12-22T16:03:22.459Z [bt-black-3869] locate started
+2026-12-22T16:03:22.461Z [bt-black-3869] locate skipped
+2026-12-22T16:03:22.464Z [bt-black-3869] fix started
+2026-12-22T16:04:27.716Z [night] heartbeat: no bugs; 200 min to the deadline
+2026-12-22T16:07:24.925Z [bt-black-3869] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3869: success, 0 permission decision(s), est. $1.2421
+2026-12-22T16:08:05.946Z [bt-black-3869] fix accepted and committed: f73a656f3880
+2026-12-22T16:08:05.948Z [bt-black-3869] fix done, now fixed
+2026-12-22T16:08:05.952Z [bt-black-3869] challenge started
+2026-12-22T16:08:05.952Z [bt-black-3869] challenge skipped
+2026-12-22T16:08:05.954Z [bt-black-3869] publish started
+2026-12-22T16:08:05.954Z [bt-black-3869] publish skipped
+2026-12-22T16:08:05.970Z [bt-black-3869] reusing the baseline at 42047e102f6d: 495 passed, 0 failed, 3 skipped
+2026-12-22T16:09:31.174Z [bt-black-3869] backtest: fixed; hidden scorer: matches maintainers (with our fix, 2 maintainers' test(s) that failed at the base pass); our test agrees with the real fix: yes
+2026-12-22T16:09:31.183Z [bt-black-3926] backtest: base 5f4516d267e7, maintainers' fix in upstream PR 5427 (hidden)
+2026-12-22T16:09:31.192Z [bt-black-3926] running the full suite at the base 5f4516d267e7 for the baseline
+2026-12-22T16:10:12.935Z [bt-black-3926] baseline at 5f4516d267e7: 495 passed, 0 failed, 3 skipped
+2026-12-22T16:10:13.142Z [bt-black-3926] triage started
+2026-12-22T16:10:33.944Z [bt-black-3926] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3926-triage: success, 0 permission decision(s), est. $0.1231
+2026-12-22T16:10:33.957Z [bt-black-3926] triage done, now triaged
+2026-12-22T16:10:33.960Z [bt-black-3926] reproduce started
+2026-12-22T16:11:20.543Z [bt-black-3926] tirion reproduce session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3926: incomplete, 0 permission decision(s), est. $0.2169
+2026-12-22T16:11:20.552Z [bt-black-3926] tirion session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3926 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-22T16:11:20.555Z [bt-black-3926] reproduce done, now reproduced
+2026-12-22T16:11:20.558Z [bt-black-3926] verify started
+2026-12-22T16:11:21.189Z [bt-black-3926] reproduction accepted and frozen: tests/hindsight/test_bt_black_3926.py sha256 c0f6c90b5a07, commit 91272a633f7f
+2026-12-22T16:11:21.193Z [bt-black-3926] verify done, now verified
+2026-12-22T16:11:21.196Z [bt-black-3926] locate started
+2026-12-22T16:11:21.198Z [bt-black-3926] locate skipped
+2026-12-22T16:11:21.201Z [bt-black-3926] fix started
+2026-12-22T16:13:10.210Z [bt-black-3926] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3926: success, 0 permission decision(s), est. $0.5357
+2026-12-22T16:13:50.246Z [bt-black-3926] fix rejected: the full suite has 1 failure(s) it did not have before: tests.test_format::test_simple_format[preview_return_annotation_brackets_string]
+2026-12-22T16:13:50.247Z [bt-black-3926] asking Tirion to fix it again (try 2 of 3)
+2026-12-22T16:14:33.742Z [night] heartbeat: no bugs; 189 min to the deadline
+2026-12-22T16:14:59.233Z [bt-black-3926] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3926: success, 0 permission decision(s), est. $0.5000
+2026-12-22T16:15:39.641Z [bt-black-3926] fix accepted and committed: 535f2b4f1616
+2026-12-22T16:15:39.644Z [bt-black-3926] fix done, now fixed
+2026-12-22T16:15:39.647Z [bt-black-3926] challenge started
+2026-12-22T16:15:39.647Z [bt-black-3926] challenge skipped
+2026-12-22T16:15:39.650Z [bt-black-3926] publish started
+2026-12-22T16:15:39.650Z [bt-black-3926] publish skipped
+2026-12-22T16:15:39.661Z [bt-black-3926] reusing the baseline at 5f4516d267e7: 495 passed, 0 failed, 3 skipped
+2026-12-22T16:17:03.934Z [bt-black-3926] backtest: fixed; hidden scorer: differs (with our fix, 1 of the maintainers' tests fail: tests.test_format::test_simple_format[preview_return_annotation_brackets_string]); our test agrees with the real fix: yes
+2026-12-22T16:17:03.944Z [bt-black-5328] backtest: base 61cafcb8745d, maintainers' fix in upstream PR 5329 (hidden)
+2026-12-22T16:17:03.952Z [bt-black-5328] running the full suite at the base 61cafcb8745d for the baseline
+2026-12-22T16:17:45.822Z [bt-black-5328] baseline at 61cafcb8745d: 494 passed, 0 failed, 3 skipped
+2026-12-22T16:17:46.031Z [bt-black-5328] triage started
+2026-12-22T16:18:20.780Z [bt-black-5328] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-5328-triage: success, 0 permission decision(s), est. $0.1187
+2026-12-22T16:18:20.794Z [bt-black-5328] triage done, now triaged
+2026-12-22T16:18:20.797Z [bt-black-5328] reproduce started
+2026-12-22T16:18:53.843Z [bt-black-5328] tirion reproduce session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-5328: incomplete, 0 permission decision(s), est. $0.1528
+2026-12-22T16:18:53.852Z [bt-black-5328] tirion session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-5328 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-22T16:18:53.854Z [bt-black-5328] reproduce done, now reproduced
+2026-12-22T16:18:53.857Z [bt-black-5328] verify started
+2026-12-22T16:18:54.496Z [bt-black-5328] reproduction accepted and frozen: tests/hindsight/test_bt_black_5328.py sha256 dcdc40fefa9c, commit 46fc65abe55f
+2026-12-22T16:18:54.501Z [bt-black-5328] verify done, now verified
+2026-12-22T16:18:54.504Z [bt-black-5328] locate started
+2026-12-22T16:18:54.507Z [bt-black-5328] locate skipped
+2026-12-22T16:18:54.509Z [bt-black-5328] fix started
+2026-12-22T16:21:07.657Z [bt-black-5328] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-5328: success, 0 permission decision(s), est. $0.6254
+2026-12-22T16:21:47.643Z [bt-black-5328] fix accepted and committed: 783b19eaa010
+2026-12-22T16:21:47.646Z [bt-black-5328] fix done, now fixed
+2026-12-22T16:21:47.649Z [bt-black-5328] challenge started
+2026-12-22T16:21:47.649Z [bt-black-5328] challenge skipped
+2026-12-22T16:21:47.652Z [bt-black-5328] publish started
+2026-12-22T16:21:47.652Z [bt-black-5328] publish skipped
+2026-12-22T16:21:47.662Z [bt-black-5328] reusing the baseline at 61cafcb8745d: 494 passed, 0 failed, 3 skipped
+2026-12-22T16:23:12.355Z [bt-black-5328] backtest: fixed; hidden scorer: matches maintainers (with our fix, 1 maintainers' test(s) that failed at the base pass); our test agrees with the real fix: yes
+2026-12-22T16:23:12.361Z [bt-black-3741] backtest: base 0b50123abb27, maintainers' fix in upstream PR 5395 (hidden)
+2026-12-22T16:23:12.369Z [bt-black-3741] running the full suite at the base 0b50123abb27 for the baseline
+2026-12-22T16:23:53.893Z [bt-black-3741] baseline at 0b50123abb27: 492 passed, 0 failed, 3 skipped
+2026-12-22T16:23:54.102Z [bt-black-3741] triage started
+2026-12-22T16:24:23.166Z [bt-black-3741] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3741-triage: success, 0 permission decision(s), est. $0.1331
+2026-12-22T16:24:23.181Z [bt-black-3741] triage done, now triaged
+2026-12-22T16:24:23.184Z [bt-black-3741] reproduce started
+2026-12-22T16:24:35.737Z [night] heartbeat: no bugs; 179 min to the deadline
+2026-12-22T16:24:54.643Z [bt-black-3741] tirion reproduce session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3741: incomplete, 0 permission decision(s), est. $0.1617
+2026-12-22T16:24:54.652Z [bt-black-3741] tirion session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3741 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-22T16:24:54.655Z [bt-black-3741] reproduce done, now reproduced
+2026-12-22T16:24:54.658Z [bt-black-3741] verify started
+2026-12-22T16:24:55.221Z [bt-black-3741] reproduction accepted and frozen: tests/hindsight/test_bt_black_3741.py sha256 62ca9b2e09cd, commit 6ceaa038f507
+2026-12-22T16:24:55.226Z [bt-black-3741] verify done, now verified
+2026-12-22T16:24:55.229Z [bt-black-3741] locate started
+2026-12-22T16:24:55.231Z [bt-black-3741] locate skipped
+2026-12-22T16:24:55.234Z [bt-black-3741] fix started
+2026-12-22T16:28:16.612Z [bt-black-3741] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3741: success, 0 permission decision(s), est. $0.8362
+2026-12-22T16:28:57.226Z [bt-black-3741] fix accepted and committed: abcfff78afc0
+2026-12-22T16:28:57.229Z [bt-black-3741] fix done, now fixed
+2026-12-22T16:28:57.233Z [bt-black-3741] challenge started
+2026-12-22T16:28:57.233Z [bt-black-3741] challenge skipped
+2026-12-22T16:28:57.235Z [bt-black-3741] publish started
+2026-12-22T16:28:57.236Z [bt-black-3741] publish skipped
+2026-12-22T16:28:57.246Z [bt-black-3741] reusing the baseline at 0b50123abb27: 492 passed, 0 failed, 3 skipped
+2026-12-22T16:30:21.162Z [bt-black-3741] backtest: fixed; hidden scorer: differs (with our fix, 1 of the maintainers' tests fail: tests.test_format::test_simple_format[trailing_comment_after_optional_parens]); our test agrees with the real fix: yes
+2026-12-22T16:30:21.169Z [bt-black-2516] backtest: base debb3169c698, maintainers' fix in upstream PR 5411 (hidden)
+2026-12-22T16:30:21.177Z [bt-black-2516] running the full suite at the base debb3169c698 for the baseline
+2026-12-22T16:31:02.435Z [bt-black-2516] baseline at debb3169c698: 485 passed, 0 failed, 3 skipped
+2026-12-22T16:31:02.649Z [bt-black-2516] triage started
+2026-12-22T16:31:21.504Z [bt-black-2516] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-2516-triage: success, 0 permission decision(s), est. $0.1034
+2026-12-22T16:31:21.516Z [bt-black-2516] stopped at triage: triage: out_of_scope: The AttributeError comes from format_stdin_to_stdout (and format_file_in_place) in src/black/__init__.py wrapping sys.stdout.buffer, which Jupyter/IPython's replacement OutStream lacks. That is an editor/runtime-environment issue reached through the internal CLI helper reformat_code, not a formatting or parsing defect; black.format_str works in notebooks.
+2026-12-22T16:31:21.526Z [bt-black-2516] reusing the baseline at debb3169c698: 485 passed, 0 failed, 3 skipped
+2026-12-22T16:31:26.226Z [bt-black-2516] backtest: stopped; hidden scorer: no fix (our checks accepted no fix); our test agrees with the real fix: n/a
+2026-12-22T16:31:26.236Z [bt-black-5214] backtest: base 1e28c83d5bb6, maintainers' fix in upstream PR 5414 (hidden)
+2026-12-22T16:31:26.244Z [bt-black-5214] running the full suite at the base 1e28c83d5bb6 for the baseline
+2026-12-22T16:32:07.488Z [bt-black-5214] baseline at 1e28c83d5bb6: 484 passed, 0 failed, 3 skipped
+2026-12-22T16:32:07.695Z [bt-black-5214] triage started
+2026-12-22T16:32:33.077Z [bt-black-5214] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-5214-triage: success, 0 permission decision(s), est. $0.1279
+2026-12-22T16:32:33.089Z [bt-black-5214] stopped at triage: triage: needs_info: The AttributeError in black.lines.is_line_short_enough (multiline-string path) means some leaf never passed through BracketTracker.mark in src/black/brackets.py, the only place bracket_depth is set. The report gives no input source or full options, so the crash cannot be reproduced. (ask: Could you share a minimal snippet (ideally the content of tests/test_registry_config.py, or the smallest part of it that still crashes) along with the exact Black command and configuration (e.g. pyproject.toml options, line length, --preview/--unstable) that triggers the 'Leaf' object has no attribute 'bracket_depth' error?)
+2026-12-22T16:32:33.101Z [bt-black-5214] reusing the baseline at 1e28c83d5bb6: 484 passed, 0 failed, 3 skipped
+2026-12-22T16:33:14.125Z [bt-black-5214] backtest: stopped; hidden scorer: invalid oracle (the maintainers' tests do not fail at the base); our test agrees with the real fix: n/a
+2026-12-22T16:33:14.131Z [bt-black-4430] backtest: base acd6198877ce, maintainers' fix in upstream PR 5175 (hidden)
+2026-12-22T16:33:14.140Z [bt-black-4430] running the full suite at the base acd6198877ce for the baseline
+2026-12-22T16:33:56.217Z [bt-black-4430] baseline at acd6198877ce: 481 passed, 0 failed, 3 skipped
+2026-12-22T16:33:56.439Z [bt-black-4430] triage started
+2026-12-22T16:34:36.198Z [bt-black-4430] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-4430-triage: success, 0 permission decision(s), est. $0.2026
+2026-12-22T16:34:36.212Z [bt-black-4430] triage done, now triaged
+2026-12-22T16:34:36.215Z [bt-black-4430] reproduce started
+2026-12-22T16:34:40.243Z [night] heartbeat: no bugs; 169 min to the deadline
+2026-12-22T16:35:22.217Z [bt-black-4430] tirion reproduce session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-4430: incomplete, 0 permission decision(s), est. $0.2121
+2026-12-22T16:35:22.226Z [bt-black-4430] tirion session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-4430 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-22T16:35:22.228Z [bt-black-4430] reproduce done, now reproduced
+2026-12-22T16:35:22.231Z [bt-black-4430] verify started
+2026-12-22T16:35:22.872Z [bt-black-4430] reproduction accepted and frozen: tests/hindsight/test_bt_black_4430.py sha256 d91fec2a6459, commit e1933f9157f2
+2026-12-22T16:35:22.877Z [bt-black-4430] verify done, now verified
+2026-12-22T16:35:22.881Z [bt-black-4430] locate started
+2026-12-22T16:35:22.883Z [bt-black-4430] locate skipped
+2026-12-22T16:35:22.886Z [bt-black-4430] fix started
+2026-12-22T16:41:49.609Z [bt-black-4430] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-4430: success, 0 permission decision(s), est. $1.7567
+2026-12-22T16:42:32.366Z [bt-black-4430] fix accepted and committed: aeda931aab22
+2026-12-22T16:42:32.368Z [bt-black-4430] fix done, now fixed
+2026-12-22T16:42:32.372Z [bt-black-4430] challenge started
+2026-12-22T16:42:32.372Z [bt-black-4430] challenge skipped
+2026-12-22T16:42:32.374Z [bt-black-4430] publish started
+2026-12-22T16:42:32.374Z [bt-black-4430] publish skipped
+2026-12-22T16:42:32.389Z [bt-black-4430] reusing the baseline at acd6198877ce: 481 passed, 0 failed, 3 skipped
+2026-12-22T16:43:57.915Z [bt-black-4430] backtest: fixed; hidden scorer: differs (with our fix, 2 of the maintainers' tests fail: tests.test_black.BlackTestCase::test_line_ranges_preserves_unselected_prefix_trailing_whitespace, tests.test_format::test_simple_format[line_ranges_preserve_outside_prefix]); our test agrees with the real fix: yes
+2026-12-22T16:43:57.924Z [bt-black-5378] backtest: base 59f16b5bd900, maintainers' fix in upstream PR 5381 (hidden)
+2026-12-22T16:43:57.933Z [bt-black-5378] running the full suite at the base 59f16b5bd900 for the baseline
+2026-12-22T16:44:39.978Z [bt-black-5378] baseline at 59f16b5bd900: 481 passed, 0 failed, 3 skipped
+2026-12-22T16:44:40.183Z [bt-black-5378] triage started
+2026-12-22T16:44:42.698Z [night] heartbeat: no bugs; 159 min to the deadline
+2026-12-22T16:44:56.960Z [bt-black-5378] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-5378-triage: success, 0 permission decision(s), est. $0.1083
+2026-12-22T16:44:56.978Z [bt-black-5378] triage done, now triaged
+2026-12-22T16:44:56.981Z [bt-black-5378] reproduce started
+2026-12-22T16:45:59.838Z [bt-black-5378] tirion reproduce session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-5378: incomplete, 0 permission decision(s), est. $0.3446
+2026-12-22T16:45:59.848Z [bt-black-5378] tirion session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-5378 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-22T16:45:59.851Z [bt-black-5378] reproduce done, now reproduced
+2026-12-22T16:45:59.854Z [bt-black-5378] verify started
+2026-12-22T16:46:00.523Z [bt-black-5378] reproduction accepted and frozen: tests/hindsight/test_bt_black_5378.py sha256 46353393b6cb, commit 3e91b733bc2f
+2026-12-22T16:46:00.529Z [bt-black-5378] verify done, now verified
+2026-12-22T16:46:00.532Z [bt-black-5378] locate started
+2026-12-22T16:46:00.555Z [bt-black-5378] locate skipped
+2026-12-22T16:46:00.560Z [bt-black-5378] fix started
+2026-12-22T16:46:45.132Z [bt-black-5378] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-5378: success, 0 permission decision(s), est. $0.3315
+2026-12-22T16:47:26.224Z [bt-black-5378] fix accepted and committed: 680e82959d72
+2026-12-22T16:47:26.227Z [bt-black-5378] fix done, now fixed
+2026-12-22T16:47:26.231Z [bt-black-5378] challenge started
+2026-12-22T16:47:26.231Z [bt-black-5378] challenge skipped
+2026-12-22T16:47:26.235Z [bt-black-5378] publish started
+2026-12-22T16:47:26.235Z [bt-black-5378] publish skipped
+2026-12-22T16:47:26.246Z [bt-black-5378] reusing the baseline at 59f16b5bd900: 481 passed, 0 failed, 3 skipped
+2026-12-22T16:47:27.991Z [bt-black-5378] backtest: fixed; hidden scorer: cannot score (the maintainers' tests could not run at the base: pytest exited 5); our test agrees with the real fix: yes
+2026-12-22T16:47:28.002Z [bt-black-5307] backtest: base 3224f36a0fca, maintainers' fix in upstream PR 5311 (hidden)
+2026-12-22T16:47:28.011Z [bt-black-5307] running the full suite at the base 3224f36a0fca for the baseline
+2026-12-22T16:48:10.249Z [bt-black-5307] baseline at 3224f36a0fca: 479 passed, 0 failed, 3 skipped
+2026-12-22T16:48:10.453Z [bt-black-5307] triage started
+2026-12-22T16:48:51.815Z [bt-black-5307] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-5307-triage: success, 0 permission decision(s), est. $0.1797
+2026-12-22T16:48:51.829Z [bt-black-5307] triage done, now triaged
+2026-12-22T16:48:51.831Z [bt-black-5307] reproduce started
+2026-12-22T16:49:47.612Z [bt-black-5307] tirion reproduce session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-5307: incomplete, 0 permission decision(s), est. $0.2532
+2026-12-22T16:49:47.621Z [bt-black-5307] tirion session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-5307 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-22T16:49:47.623Z [bt-black-5307] reproduce done, now reproduced
+2026-12-22T16:49:47.626Z [bt-black-5307] verify started
+2026-12-22T16:49:48.176Z [bt-black-5307] reproduction accepted and frozen: tests/hindsight/test_bt_black_5307.py sha256 3bcb9d78a743, commit cab821abce56
+2026-12-22T16:49:48.181Z [bt-black-5307] verify done, now verified
+2026-12-22T16:49:48.184Z [bt-black-5307] locate started
+2026-12-22T16:49:48.186Z [bt-black-5307] locate skipped
+2026-12-22T16:49:48.189Z [bt-black-5307] fix started
+2026-12-22T16:52:21.985Z [bt-black-5307] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-5307: success, 0 permission decision(s), est. $0.9098
+2026-12-22T16:53:02.404Z [bt-black-5307] fix accepted and committed: 7fe4c004693a
+2026-12-22T16:53:02.407Z [bt-black-5307] fix done, now fixed
+2026-12-22T16:53:02.412Z [bt-black-5307] challenge started
+2026-12-22T16:53:02.412Z [bt-black-5307] challenge skipped
+2026-12-22T16:53:02.415Z [bt-black-5307] publish started
+2026-12-22T16:53:02.415Z [bt-black-5307] publish skipped
+2026-12-22T16:53:02.428Z [bt-black-5307] reusing the baseline at 3224f36a0fca: 479 passed, 0 failed, 3 skipped
+2026-12-22T16:54:27.310Z [bt-black-5307] backtest: fixed; hidden scorer: matches maintainers (with our fix, 1 maintainers' test(s) that failed at the base pass); our test agrees with the real fix: yes
+2026-12-22T16:54:27.320Z [bt-black-5285] backtest: base ef60933a73ef, maintainers' fix in upstream PR 5312 (hidden)
+2026-12-22T16:54:27.328Z [bt-black-5285] running the full suite at the base ef60933a73ef for the baseline
+2026-12-22T16:54:46.007Z [night] heartbeat: no bugs; 149 min to the deadline
+2026-12-22T16:55:09.246Z [bt-black-5285] baseline at ef60933a73ef: 478 passed, 0 failed, 3 skipped
+2026-12-22T16:55:09.454Z [bt-black-5285] triage started
+2026-12-22T16:55:52.197Z [bt-black-5285] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-5285-triage: success, 0 permission decision(s), est. $0.2360
+2026-12-22T16:55:52.213Z [bt-black-5285] triage done, now triaged
+2026-12-22T16:55:52.216Z [bt-black-5285] reproduce started
+2026-12-22T16:56:27.970Z [bt-black-5285] tirion reproduce session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-5285: incomplete, 0 permission decision(s), est. $0.1745
+2026-12-22T16:56:27.980Z [bt-black-5285] tirion session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-5285 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-22T16:56:27.982Z [bt-black-5285] reproduce done, now reproduced
+2026-12-22T16:56:27.984Z [bt-black-5285] verify started
+2026-12-22T16:56:28.601Z [bt-black-5285] reproduction accepted and frozen: tests/hindsight/test_bt_black_5285.py sha256 f91311d258e2, commit 5c0f967c94bc
+2026-12-22T16:56:28.606Z [bt-black-5285] verify done, now verified
+2026-12-22T16:56:28.608Z [bt-black-5285] locate started
+2026-12-22T16:56:28.610Z [bt-black-5285] locate skipped
+2026-12-22T16:56:28.612Z [bt-black-5285] fix started
+2026-12-22T16:57:54.853Z [bt-black-5285] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-5285: success, 0 permission decision(s), est. $0.4139
+2026-12-22T16:58:35.966Z [bt-black-5285] fix accepted and committed: a5ebcd484424
+2026-12-22T16:58:35.970Z [bt-black-5285] fix done, now fixed
+2026-12-22T16:58:35.973Z [bt-black-5285] challenge started
+2026-12-22T16:58:35.973Z [bt-black-5285] challenge skipped
+2026-12-22T16:58:35.976Z [bt-black-5285] publish started
+2026-12-22T16:58:35.976Z [bt-black-5285] publish skipped
+2026-12-22T16:58:35.987Z [bt-black-5285] reusing the baseline at ef60933a73ef: 478 passed, 0 failed, 3 skipped
+2026-12-22T17:00:00.820Z [bt-black-5285] backtest: fixed; hidden scorer: matches maintainers (with our fix, 1 maintainers' test(s) that failed at the base pass); our test agrees with the real fix: yes
+2026-12-22T17:00:00.828Z [bt-black-4036] backtest: base e744e77f4983, maintainers' fix in upstream PR 5271 (hidden)
+2026-12-22T17:00:00.835Z [bt-black-4036] running the full suite at the base e744e77f4983 for the baseline
+2026-12-22T17:00:42.870Z [bt-black-4036] baseline at e744e77f4983: 475 passed, 0 failed, 3 skipped
+2026-12-22T17:00:43.061Z [bt-black-4036] triage started
+2026-12-22T17:01:11.249Z [bt-black-4036] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-4036-triage: success, 0 permission decision(s), est. $0.1283
+2026-12-22T17:01:11.263Z [bt-black-4036] triage done, now triaged
+2026-12-22T17:01:11.266Z [bt-black-4036] reproduce started
+2026-12-22T17:02:36.395Z [bt-black-4036] tirion reproduce session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-4036: incomplete, 0 permission decision(s), est. $0.3972
+2026-12-22T17:02:36.404Z [bt-black-4036] tirion session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-4036 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-22T17:02:36.407Z [bt-black-4036] reproduce done, now reproduced
+2026-12-22T17:02:36.409Z [bt-black-4036] verify started
+2026-12-22T17:02:36.999Z [bt-black-4036] reproduction accepted and frozen: tests/hindsight/test_bt_black_4036.py sha256 1bcccbf96fd6, commit 6b3a009296f9
+2026-12-22T17:02:37.005Z [bt-black-4036] verify done, now verified
+2026-12-22T17:02:37.008Z [bt-black-4036] locate started
+2026-12-22T17:02:37.011Z [bt-black-4036] locate skipped
+2026-12-22T17:02:37.013Z [bt-black-4036] fix started
+2026-12-22T17:03:43.598Z [bt-black-4036] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-4036: success, 0 permission decision(s), est. $0.4003
+2026-12-22T17:04:24.176Z [bt-black-4036] fix accepted and committed: bd9fa69fe51b
+2026-12-22T17:04:24.179Z [bt-black-4036] fix done, now fixed
+2026-12-22T17:04:24.181Z [bt-black-4036] challenge started
+2026-12-22T17:04:24.182Z [bt-black-4036] challenge skipped
+2026-12-22T17:04:24.185Z [bt-black-4036] publish started
+2026-12-22T17:04:24.185Z [bt-black-4036] publish skipped
+2026-12-22T17:04:24.202Z [bt-black-4036] reusing the baseline at e744e77f4983: 475 passed, 0 failed, 3 skipped
+2026-12-22T17:04:50.508Z [night] heartbeat: no bugs; 139 min to the deadline
+2026-12-22T17:05:48.095Z [bt-black-4036] backtest: fixed; hidden scorer: matches maintainers (with our fix, 1 maintainers' test(s) that failed at the base pass); our test agrees with the real fix: yes
+2026-12-22T17:05:48.107Z [night] backtest night 2026-12-21-backtest-ayushks1ngh-black-4: every bug is scored
+2026-12-22T17:05:48.108Z [night] nothing left to fill the night with
+2026-12-22T17:14:57.520Z [night] heartbeat: no bugs; 129 min to the deadline
+2026-12-22T17:25:06.243Z [night] heartbeat: no bugs; 119 min to the deadline
+2026-12-22T17:35:16.323Z [night] heartbeat: no bugs; 109 min to the deadline
+2026-12-22T17:45:27.168Z [night] heartbeat: no bugs; 99 min to the deadline
+2026-12-22T17:55:31.842Z [night] heartbeat: no bugs; 88 min to the deadline
+2026-12-22T18:05:34.079Z [night] heartbeat: no bugs; 78 min to the deadline
+2026-12-22T20:11:43.926Z [night] less than 20 min to the deadline: starting no new work
+2026-12-22T20:11:43.934Z [night] work lane idle; no bugs; night finished
+2026-12-22T20:11:44.011Z [night] morning report: runs/2026-12-22-ayushks1ngh-black/morning-report.md

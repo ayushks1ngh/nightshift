@@ -114,7 +114,7 @@ Not yet. All 4 fork PRs passed first time. The rework loop is covered by tests (
   - the full suite went from 905 to 906 tests;
   - 247 stdlib files show 0 stable-output differences;
   - the report's own reproduction steps now behave as expected.
-- **A backtest against the maintainers' hidden tests:** 4 of 7 fixes match (3 of 6 counting each maintainers' fix once); a second black run 3 of 6; pypa/packaging 2 of 3 (1 of 2 distinct).
+- **A backtest against the maintainers' hidden tests:** 4 of 7 fixes match (3 of 6 counting each maintainers' fix once); a second black run on 30 bugs 9 of 18 distinct fixes, with our test right in 21 of 23; pypa/packaging 2 of 3 (1 of 2 distinct).
 
 **22. 4 of 7 isn't great. Why show it?**
 Because it's true, and it's measured against the hardest reference available: the maintainers' own choice. We even lowered our own headline when the code found two cases sharing one fix (D63). In the other 3, our fix passed our checks but the maintainers chose different output. A person reviews every PR for exactly that reason.

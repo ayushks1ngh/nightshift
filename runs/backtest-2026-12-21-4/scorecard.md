@@ -4,14 +4,15 @@ Night `2026-12-21-backtest-ayushks1ngh-black-4`, started 2026-12-21T19:02:23.934
 
 ## Totals
 
-- Bugs attempted and scored: 12
-- Triaged as bugs: 9 of 12 (75%)
-- Reproduced (a frozen test that fails with the reported symptom): 9 of 12 (75%)
-- Fixed by our checks: 6 of 12 (50%)
-- Our fix passes the maintainers' own tests: 3 of 6 (50%) of the fixes the scorer could grade
-- Our frozen test passes on the maintainers' real fix: 8 of 9 (89%) of the frozen tests checked
-- Hidden-scorer verdicts: matches maintainers 3, differs 3, cannot score 0, invalid oracle 0, no fix 6
-- Estimated Tirion cost: $19.9860
+- Bugs attempted and scored: 30
+- Triaged as bugs: 23 of 30 (77%)
+- Reproduced (a frozen test that fails with the reported symptom): 23 of 30 (77%)
+- Fixed by our checks: 20 of 30 (67%)
+- Our fix passes the maintainers' own tests: 10 of 19 (53%) of the fixes the scorer could grade
+- Distinct maintainers' fixes: 29; matches over distinct fixes: 9 of 18
+- Our frozen test passes on the maintainers' real fix: 21 of 23 (91%) of the frozen tests checked
+- Hidden-scorer verdicts: matches maintainers 10, differs 9, cannot score 1, invalid oracle 2, no fix 8
+- Estimated Tirion cost: $37.9287
 
 Costs are Tirion's own local estimates of each run's model use, not a bill: the model use is covered by the subscription.
 
@@ -31,24 +32,31 @@ Costs are Tirion's own local estimates of each run's model use, not a bill: the 
 | bt-black-5488 | [5488](https://github.com/psf/black/issues/5488) Black goes over line-length limit when wrapping long dicts in already long line | bug | yes | yes | differs: with our fix, 1 of the maintainers' tests fail: tests.test_format::test_simple_format[preview_long_dict_values] | yes | $1.9696 |
 | bt-black-4052 | [4052](https://github.com/psf/black/issues/4052) Improve `adjusted_lines`'s diff algorithm used in `--line-ranges`. | bug | yes | no | no fix: our checks accepted no fix | yes | $2.4683 |
 | bt-black-3713 | [3713](https://github.com/psf/black/issues/3713) A comment before a multiplication line inside a func call makes the line unnecessarily explode | bug | yes | yes | matches maintainers: with our fix, 1 maintainers' test(s) that failed at the base pass | yes | $1.1111 |
-| bt-black-4026 | [4026](https://github.com/psf/black/issues/4026) Single line with binary operator in commented list causes additional line breaks | none | no | no | not scored | n/a | $0.0000 |
-| bt-black-1951 | [1951](https://github.com/psf/black/issues/1951) black performance scales non-linearly with the number of files to process | none | no | no | not scored | n/a | $0.0000 |
-| bt-black-3665 | [3665](https://github.com/psf/black/issues/3665) string_processing: duplicates comments when reformatting a multi-line call with comments in the middle | none | no | no | not scored | n/a | $0.0000 |
-| bt-black-3855 | [3855](https://github.com/psf/black/issues/3855) string_processing: Error when re-flowing implicitly concatenated r-strings | none | no | no | not scored | n/a | $0.0000 |
-| bt-black-3268 | [3268](https://github.com/psf/black/issues/3268) Trailing comma gives newline on wrong expressions | none | no | no | not scored | n/a | $0.0000 |
-| bt-black-3505 | [3505](https://github.com/psf/black/issues/3505) "unindent does not match any outer indentation level" for valid Python syntax | none | no | no | not scored | n/a | $0.0000 |
-| bt-black-5379 | [5379](https://github.com/psf/black/issues/5379) `find_project_root` raises `ValueError` for sources on different Windows drives | none | no | no | not scored | n/a | $0.0000 |
-| bt-black-3869 | [3869](https://github.com/psf/black/issues/3869) Failure to consistently format inline type comments on a multi-line attribute access | none | no | no | not scored | n/a | $0.0000 |
-| bt-black-3926 | [3926](https://github.com/psf/black/issues/3926) Long string in return annotation does not get split if there's parameters | none | no | no | not scored | n/a | $0.0000 |
-| bt-black-5328 | [5328](https://github.com/psf/black/issues/5328) Formatting a dictionary with a long string and type ignore fails on --unstable | none | no | no | not scored | n/a | $0.0000 |
-| bt-black-3741 | [3741](https://github.com/psf/black/issues/3741) Black moves same-block trailing comment inside expression wrapped with parentheses | none | no | no | not scored | n/a | $0.0000 |
-| bt-black-2516 | [2516](https://github.com/psf/black/issues/2516) Running in Jupyter Notebook raises 'OutStream' object has no attribute 'buffer' | none | no | no | not scored | n/a | $0.0000 |
-| bt-black-5214 | [5214](https://github.com/psf/black/issues/5214) Leaf.bracket_depth not initialized | none | no | no | not scored | n/a | $0.0000 |
-| bt-black-4430 | [4430](https://github.com/psf/black/issues/4430) `--line-ranges` formats lines outside of range | none | no | no | not scored | n/a | $0.0000 |
-| bt-black-5378 | [5378](https://github.com/psf/black/issues/5378) Notebook assignment magics fail to parse when preceded by non-ASCII characters | none | no | no | not scored | n/a | $0.0000 |
-| bt-black-5307 | [5307](https://github.com/psf/black/issues/5307) Crash on `async def`/`with` and a semicolon on the same line | none | no | no | not scored | n/a | $0.0000 |
-| bt-black-5285 | [5285](https://github.com/psf/black/issues/5285) Empty new line added after docstring when using `--line-ranges` | none | no | no | not scored | n/a | $0.0000 |
-| bt-black-4036 | [4036](https://github.com/psf/black/issues/4036) hug_parens_with_braces_and_square_brackets: "Black produced code that is not equivalent to the source" error in preview mode on function call with two `type:ignore` comments | none | no | no | not scored | n/a | $0.0000 |
+| bt-black-4026 | [4026](https://github.com/psf/black/issues/4026) Single line with binary operator in commented list causes additional line breaks | bug | yes | yes | matches maintainers: with our fix, 1 maintainers' test(s) that failed at the base pass | yes | $1.4853 |
+| bt-black-1951 | [1951](https://github.com/psf/black/issues/1951) black performance scales non-linearly with the number of files to process | out_of_scope | no | no | invalid oracle: the maintainers' tests do not fail at the base | n/a | $0.2373 |
+| bt-black-3665 | [3665](https://github.com/psf/black/issues/3665) string_processing: duplicates comments when reformatting a multi-line call with comments in the middle | bug | yes | yes | differs: with our fix, 1 of the maintainers' tests fail: tests.test_format::test_simple_format[preview_long_strings__duplicate_comments] | yes | $0.8082 |
+| bt-black-3855 | [3855](https://github.com/psf/black/issues/3855) string_processing: Error when re-flowing implicitly concatenated r-strings | bug | yes | yes | differs: with our fix, 1 of the maintainers' tests fail: tests.test_format::test_simple_format[preview_long_strings__regression] | yes | $0.7893 |
+| bt-black-3268 | [3268](https://github.com/psf/black/issues/3268) Trailing comma gives newline on wrong expressions | bug | yes | yes | matches maintainers: with our fix, 1 maintainers' test(s) that failed at the base pass | yes | $1.3921 |
+| bt-black-3505 | [3505](https://github.com/psf/black/issues/3505) "unindent does not match any outer indentation level" for valid Python syntax | bug | yes | yes | differs: with our fix, 1 of the maintainers' tests fail: tests.test_black::test_fmt_off_reindent_reports_black_not_the_user | no | $1.9031 |
+| bt-black-5379 | [5379](https://github.com/psf/black/issues/5379) `find_project_root` raises `ValueError` for sources on different Windows drives | out_of_scope | no | no | no fix: our checks accepted no fix | n/a | $0.1142 |
+| bt-black-3869 | [3869](https://github.com/psf/black/issues/3869) Failure to consistently format inline type comments on a multi-line attribute access | bug | yes | yes | matches maintainers: with our fix, 2 maintainers' test(s) that failed at the base pass | yes | $1.5297 |
+| bt-black-3926 | [3926](https://github.com/psf/black/issues/3926) Long string in return annotation does not get split if there's parameters | bug | yes | yes | differs: with our fix, 1 of the maintainers' tests fail: tests.test_format::test_simple_format[preview_return_annotation_brackets_string] | yes | $1.3757 |
+| bt-black-5328 | [5328](https://github.com/psf/black/issues/5328) Formatting a dictionary with a long string and type ignore fails on --unstable | bug | yes | yes | matches maintainers: with our fix, 1 maintainers' test(s) that failed at the base pass | yes | $0.8969 |
+| bt-black-3741 | [3741](https://github.com/psf/black/issues/3741) Black moves same-block trailing comment inside expression wrapped with parentheses | bug | yes | yes | differs: with our fix, 1 of the maintainers' tests fail: tests.test_format::test_simple_format[trailing_comment_after_optional_parens] | yes | $1.1309 |
+| bt-black-2516 | [2516](https://github.com/psf/black/issues/2516) Running in Jupyter Notebook raises 'OutStream' object has no attribute 'buffer' | out_of_scope | no | no | no fix: our checks accepted no fix | n/a | $0.1034 |
+| bt-black-5214 | [5214](https://github.com/psf/black/issues/5214) Leaf.bracket_depth not initialized | needs_info | no | no | invalid oracle: the maintainers' tests do not fail at the base | n/a | $0.1279 |
+| bt-black-4430 | [4430](https://github.com/psf/black/issues/4430) `--line-ranges` formats lines outside of range | bug | yes | yes | differs: with our fix, 2 of the maintainers' tests fail: tests.test_black.BlackTestCase::test_line_ranges_preserves_unselected_prefix_trailing_whitespace, tests.test_format::test_simple_format[line_ranges_preserve_outside_prefix] | yes | $2.1714 |
+| bt-black-5378 | [5378](https://github.com/psf/black/issues/5378) Notebook assignment magics fail to parse when preceded by non-ASCII characters | bug | yes | yes | cannot score: the maintainers' tests could not run at the base: pytest exited 5 | yes | $0.7844 |
+| bt-black-5307 | [5307](https://github.com/psf/black/issues/5307) Crash on `async def`/`with` and a semicolon on the same line | bug | yes | yes | matches maintainers: with our fix, 1 maintainers' test(s) that failed at the base pass | yes | $1.3427 |
+| bt-black-5285 | [5285](https://github.com/psf/black/issues/5285) Empty new line added after docstring when using `--line-ranges` | bug | yes | yes | matches maintainers: with our fix, 1 maintainers' test(s) that failed at the base pass | yes | $0.8243 |
+| bt-black-4036 | [4036](https://github.com/psf/black/issues/4036) hug_parens_with_braces_and_square_brackets: "Black produced code that is not equivalent to the source" error in preview mode on function call with two `type:ignore` comments | bug | yes | yes | matches maintainers: with our fix, 1 maintainers' test(s) that failed at the base pass | yes | $0.9257 |
+
+## Bugs that share a fix
+
+One maintainers' fix closed each group of bugs below, so they have the same hidden tests and are not independent evidence. Counted over distinct fixes, a fix is a match only when every one of its bugs that the scorer could grade matches.
+
+- bt-black-3713 shares its fix with bt-black-4026 (upstream PR 5455)
+- bt-black-4026 shares its fix with bt-black-3713 (upstream PR 5455)
 
 ## How to read this
 
