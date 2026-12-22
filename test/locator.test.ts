@@ -15,8 +15,10 @@ import {
   noCulprit,
   noPassingRelease,
   outputGist,
+  ownCodeProblem,
   releaseTags,
   testCommit,
+  type CommitTestArgs,
   type StepCheck,
 } from "../src/roles/locator.js";
 import { getTarget } from "../src/target/config.js";
@@ -354,6 +356,7 @@ describe("testCommit and bisectStep", () => {
     expectedSymptom: "wrong output",
     python: "python3",
     timeoutMs: 10_000,
+    importName: "black",
   });
 
   it("skips a commit whose black cannot be imported, without running the test", async () => {
@@ -373,6 +376,23 @@ describe("testCommit and bisectStep", () => {
       exec: async () => ({ code: 0, stdout: "/elsewhere/black/__init__.py\n", stderr: "", timedOut: false }),
     });
     expect(verdict).toEqual({ code: BISECT_SKIP, reason: "`import black` loaded /elsewhere/black/__init__.py, not this commit's code" });
+  });
+
+  it("imports the target's own package, and makes no import check for a target that names none", async () => {
+    const imported: string[] = [];
+    const exec = async (_: string, argv: readonly string[]) => {
+      imported.push(argv[1] ?? "");
+      return { code: 0, stdout: `${join(temp.dir, "src", "packaging", "__init__.py")}\n`, stderr: "", timedOut: false };
+    };
+    const runTests = async () => run("fail", [{ message: "wrong output" }]);
+    expect(await judgeCommit({ ...args(), importName: "packaging" }, { exec, runTests })).toEqual({ code: BISECT_BAD });
+    expect(imported).toEqual(["import packaging; print(packaging.__file__)"]);
+    const noPackage: CommitTestArgs = args();
+    delete noPackage.importName;
+    expect(await judgeCommit(noPackage, { exec, runTests })).toEqual({ code: BISECT_BAD });
+    expect(imported).toHaveLength(1);
+    expect(await ownCodeProblem(temp.dir, "python3", "x; import os", exec)).toBe('"x; import os" is not a Python package name');
+    expect(imported).toHaveLength(1);
   });
 
   it("maps a run to its exit code and reports it", async () => {

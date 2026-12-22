@@ -36,7 +36,7 @@ import { QuotaExhaustedError } from "../tirion/quota.js";
 import { backtestBugId, type BacktestCase } from "./miner.js";
 import { scoreBug, type Score } from "./scorer.js";
 import { writeScorecard } from "./scorecard.js";
-import { settledCases } from "./settled.js";
+import { settledCases, type Settled } from "./settled.js";
 import { backtestBugDir, DEFAULT_BACKTEST_ROOT, historyFreeWorkspace, rootCommit } from "./workspace.js";
 
 /** Backtest bugs run in batches of this many, so a night can fill its time a little at a time. */
@@ -75,9 +75,12 @@ export interface BacktestDeps {
   runsDir?: string;
 }
 
-/** Starts or resumes the backtest night for the fork, and records which. */
-export function openBacktestNight(ledger: Ledger, key: string): { night: Night; resumed: boolean } {
-  const started = startOrResumeNight(ledger, backtestTarget(key), BACKTEST_BASE);
+/**
+ * Starts or resumes the backtest night for the fork, and records which. A scratch ledger's `tag`
+ * goes into a new night's id, so its workspaces are never shared with a real backtest night (D48).
+ */
+export function openBacktestNight(ledger: Ledger, key: string, tag?: string): { night: Night; resumed: boolean } {
+  const started = startOrResumeNight(ledger, backtestTarget(key), BACKTEST_BASE, tag);
   recordNightEvent(ledger, started.night.id, started.resumed ? "resume" : "start");
   return started;
 }
@@ -223,25 +226,56 @@ function stop(context: BacktestContext, nightId: string, bugId: string, reason: 
 
 const unscorable = (detail: string): Score => ({ verdict: "cannot score", detail, oracle: [], ourTestAgrees: "n/a", agreeDetail: detail });
 
+/** What `--fresh` sees of earlier backtest nights: nothing (D57). */
+export const NOTHING_SETTLED: Settled = { settled: new Set(), capped: new Map() };
+
+/** A case a new backtest night leaves out, and why. */
+export interface LeftOut {
+  kase: BacktestCase;
+  why: string;
+  /** The same run error on `MAX_RUN_ERROR_NIGHTS` earlier nights (D54), rather than a verdict. */
+  capped: boolean;
+}
+
+/**
+ * Which mined cases a new backtest night queues, up to `limit`, in the miner's order: not those an
+ * earlier night settled (`earlier`). The cases past `limit` are neither queued nor left out.
+ */
+export function chooseCases(
+  config: TargetConfig,
+  mined: readonly BacktestCase[],
+  earlier: Settled,
+  limit: number,
+): { queue: BacktestCase[]; leftOut: LeftOut[] } {
+  const queue: BacktestCase[] = [];
+  const leftOut: LeftOut[] = [];
+  for (const kase of mined) {
+    const id = backtestBugId(config, kase.issue.number);
+    const why = earlier.capped.get(id);
+    if (why !== undefined) {
+      leftOut.push({ kase, why, capped: true });
+    } else if (earlier.settled.has(id)) {
+      leftOut.push({ kase, why: "an earlier backtest night already scored it", capped: false });
+    } else if (queue.length < limit) {
+      queue.push(kase);
+    }
+  }
+  return { queue, leftOut };
+}
+
 /**
  * Mines cases once, when the backtest night has no bugs yet, and queues them, leaving out cases an
  * earlier backtest night of the same fork settled: scored with a verdict, or stopped by the same run
  * error on `MAX_RUN_ERROR_NIGHTS` nights, which is logged (D54). A case stopped only by a run error
- * is queued again. Returns how many bugs the night has.
+ * is queued again. With `fresh`, earlier nights are ignored (D57). Returns how many bugs the night has.
  */
-export async function ensureQueued(context: BacktestContext, deps: BacktestDeps, nightId: string, limit: number): Promise<number> {
+export async function ensureQueued(context: BacktestContext, deps: BacktestDeps, nightId: string, limit: number, fresh = false): Promise<number> {
   if (listBugs(context.ledger, nightId).length === 0) {
-    const { settled, capped } = settledCases(context.ledger, backtestTarget(deps.config.key));
-    const left = settled.size + capped.size;
-    const cases: BacktestCase[] = [];
-    for (const kase of await deps.mine(limit + left)) {
-      const id = backtestBugId(deps.config, kase.issue.number);
-      const why = capped.get(id);
-      if (why !== undefined) {
-        context.log(`backtest: left out: ${why}`, id);
-      } else if (!settled.has(id) && cases.length < limit) {
-        cases.push(kase);
-      }
+    const earlier = fresh ? NOTHING_SETTLED : settledCases(context.ledger, backtestTarget(deps.config.key));
+    const left = earlier.settled.size + earlier.capped.size;
+    const { queue: cases, leftOut } = chooseCases(deps.config, await deps.mine(limit + left), earlier, limit);
+    for (const out of leftOut.filter((o) => o.capped)) {
+      context.log(`backtest: left out: ${out.why}`, backtestBugId(deps.config, out.kase.issue.number));
     }
     const added = queueCases(context.ledger, deps.config, nightId, cases);
     context.log(`backtest: queued ${added} past bug(s) in ${nightId}`);
@@ -264,6 +298,10 @@ export interface BacktestOptions {
   limit: number;
   ledgerPath?: string;
   journalPath?: string;
+  /** A scratch ledger's tag for the night's id (D48). */
+  nightTag?: string;
+  /** Queue cases earlier backtest nights settled too (D57). */
+  fresh?: boolean;
   log?: RunLogOptions;
 }
 
@@ -276,13 +314,13 @@ export async function runBacktest(options: BacktestOptions): Promise<{ nightId: 
   const ledger = openLedger(options.ledgerPath ?? DEFAULT_LEDGER_PATH, { now: options.log?.now });
   const journal = await openJournal(options.journalPath ?? DEFAULT_JOURNAL_PATH);
   try {
-    const { night, resumed } = openBacktestNight(ledger, options.deps.config.key);
+    const { night, resumed } = openBacktestNight(ledger, options.deps.config.key, options.nightTag);
     const log = openRunLog(night.id, options.log);
     log(`${resumed ? "resuming" : "starting"} backtest night ${night.id} for ${options.deps.config.key}`);
     const context = { ledger, journal, log };
     const stopRetryLog = onRetry((line) => log(line));
     try {
-      await ensureQueued(context, options.deps, night.id, options.limit);
+      await ensureQueued(context, options.deps, night.id, options.limit, options.fresh);
     } catch (error) {
       stopRetryLog();
       // With nothing else to do, a backtest that cannot mine ends here; run it again later.

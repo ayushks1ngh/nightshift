@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { byCodeUnit } from "../src/order.js";
-import { getTarget, knownTargets, repoName, type TargetConfig } from "../src/target/config.js";
-import { ENV_MARKER, envDir, ensureEnv, installCommands } from "../src/target/env.js";
+import { backtestOnlyMessage, getTarget, isLive, knownTargets, repoName, type TargetConfig } from "../src/target/config.js";
+import { ENV_MARKER, envDir, ensureEnv, ensureEnvAt, installCommands } from "../src/target/env.js";
 import { exec, execOk, onPath, tail, withoutSecrets, type Exec } from "../src/target/exec.js";
 import { baseCommit, bugBranch, changedFiles, commitFile, ensureClone, ensureWorktree, gitEnv, type Clone } from "../src/target/git.js";
 import { hsExpectFailScript, hsTestScript, PYTEST_ARGS, writeHsTest } from "../src/target/hs-test.js";
@@ -12,10 +12,13 @@ import { writeFakePytest } from "./fixtures/fake-pytest.js";
 import { git as run, instantRetry, makeRepo, tempDir } from "./helpers.js";
 
 const BLACK = getTarget("ayushks1ngh/black");
+const PACKAGING = getTarget("ayushks1ngh/packaging");
 
 describe("target config", () => {
   it("knows the black fork", () => {
-    expect(knownTargets()).toEqual(["ayushks1ngh/black"]);
+    expect(knownTargets()).toEqual(["ayushks1ngh/black", "ayushks1ngh/packaging"]);
+    expect(isLive(BLACK)).toBe(true);
+    expect(BLACK).toMatchObject({ importName: "black", cacheEnv: ["BLACK_CACHE_DIR", "XDG_CACHE_HOME"] });
     expect(BLACK).toMatchObject({
       upstream: "psf/black",
       fork: "ayushks1ngh/black",
@@ -47,9 +50,40 @@ describe("target config", () => {
     expect(preview.testId.test("tests.test_format::test_simple_format[comments]")).toBe(false);
   });
 
+  it("knows the packaging fork, for backtests only, with none of black's formatter checks", () => {
+    expect(PACKAGING).toMatchObject({
+      key: "ayushks1ngh/packaging",
+      upstream: "pypa/packaging",
+      fork: "ayushks1ngh/packaging",
+      defaultBranch: "main",
+      bugLabels: ["bug"],
+      sonarProjectKey: "ayushks1ngh_packaging",
+      live: false,
+      python: "python3.12",
+      install: { extras: "", groups: ["test"], packages: ["pytest-cov"] },
+      sourceDir: "src",
+      testDir: "tests",
+      reproDir: "tests/hindsight",
+      importName: "packaging",
+      knownFix: { issue: 928, pr: 931 },
+    });
+    expect(isLive(PACKAGING)).toBe(false);
+    expect(PACKAGING.preview).toBeUndefined();
+    expect(PACKAGING.cacheEnv).toBeUndefined();
+    expect(backtestOnlyMessage(PACKAGING)).toBe(
+      "ayushks1ngh/packaging is set up for backtests only: add the fork's CI workflow and a SonarQube project first (see README)",
+    );
+    for (const rule of ["PEP 440", "PEP 508", "pylock.toml", "SPDX", "mypy runs in strict mode", "`-p no:tmpdir`", "`not_bug`", "`out_of_scope`"]) {
+      expect(PACKAGING.projectRules).toContain(rule);
+    }
+    expect(PACKAGING.projectRules).toContain("quotes, in a comment, the rule of the specification");
+    const words = [PACKAGING.projectRules, ...Object.values(PACKAGING.prompts)].join("\n");
+    expect(words).not.toMatch(/black|formatter|preview|stable style/i);
+  });
+
   it("refuses an unknown target clearly", () => {
     expect(() => getTarget("octocat/hello-world")).toThrow(
-      'unknown target "octocat/hello-world"; known targets: ayushks1ngh/black',
+      'unknown target "octocat/hello-world"; known targets: ayushks1ngh/black, ayushks1ngh/packaging',
     );
   });
 
@@ -223,8 +257,8 @@ describe("clone, worktrees and commits", () => {
       '#!/bin/sh\nshift 2\nexec python3 -c "import black, os, sys; print(black.WHERE, black.__file__, sys.argv[1:]); print(\'cache\', os.environ[\'BLACK_CACHE_DIR\'] == os.environ[\'XDG_CACHE_HOME\'], os.path.isdir(os.environ[\'BLACK_CACHE_DIR\']))" "$@"\n',
       { mode: 0o755 },
     );
-    const script = await writeHsTest(path, fakePython);
-    await writeHsTest(path, fakePython);
+    const script = await writeHsTest(path, fakePython, undefined, BLACK.cacheEnv);
+    await writeHsTest(path, fakePython, undefined, BLACK.cacheEnv);
     expect(statSync(script).mode & 0o111).not.toBe(0);
     const exclude = readFileSync(run(path, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude"), "utf8");
     expect(exclude.split("\n").filter((line) => line === "/hs-test")).toHaveLength(1);
@@ -292,7 +326,7 @@ describe("hs-expect-fail", () => {
 describe("hsTestScript", () => {
   it("puts the worktree's src first and runs pytest with pytest's own deprecations ignored", () => {
     expect(PYTEST_ARGS).toEqual(["-W", "ignore::pytest.PytestDeprecationWarning"]);
-    expect(hsTestScript("/w/it's", "/env/bin/python")).toBe(
+    expect(hsTestScript("/w/it's", "/env/bin/python", BLACK.cacheEnv)).toBe(
       [
         "#!/bin/sh",
         "# Written by Hindsight for this worktree; never committed.",
@@ -309,6 +343,23 @@ describe("hsTestScript", () => {
         "",
       ].join("\n"),
     );
+  });
+
+  it("sets no cache variables for a target without them, such as packaging", () => {
+    const script = hsTestScript("/w", "/env/bin/python", PACKAGING.cacheEnv);
+    expect(script).toBe(
+      [
+        "#!/bin/sh",
+        "# Written by Hindsight for this worktree; never committed.",
+        "PYTHONPATH='/w/src'${PYTHONPATH:+:$PYTHONPATH}",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "export PYTHONPATH PYTHONDONTWRITEBYTECODE",
+        "exec '/env/bin/python' -m pytest -W ignore::pytest.PytestDeprecationWarning \"$@\"",
+        "",
+      ].join("\n"),
+    );
+    expect(script).not.toMatch(/BLACK|cache/i);
+    expect(() => hsTestScript("/w", "/p", ["X; rm -rf /"])).toThrow('hs-test: "X; rm -rf /" is not an environment variable name');
   });
 
   describe("the flag, run through hs-test", () => {
@@ -395,6 +446,18 @@ describe("ensureEnv", () => {
       "could not build the environment for ayushks1ngh/black at 0123456789ab",
     );
     expect(existsSync(join(envDir(BLACK, BASE, root), ENV_MARKER))).toBe(false);
+  });
+
+  it("installs packaging with no extras as `-e .`, its test group and pytest-cov", async () => {
+    const { exec: fake, calls } = recording();
+    const root = join(temp.dir, "envs");
+    const env = await ensureEnvAt(PACKAGING, join(temp.dir, "src-copy"), BASE, { root, exec: fake, hasUv: true });
+    expect(env.dir).toBe(join(root, "packaging-0123456789ab"));
+    expect(calls).toEqual([
+      `uv venv --quiet --python python3.12 ${env.dir}`,
+      `uv pip install --quiet --python ${env.python} -e . --group test pytest-cov`,
+    ]);
+    expect(installCommands(PACKAGING, "/e", false).at(-1)).toEqual(["/e/bin/python", "-m", "pip", "install", "--quiet", "-e", ".", "--group", "test", "pytest-cov"]);
   });
 
   it("uses venv and pip 25.1 or later without uv", () => {

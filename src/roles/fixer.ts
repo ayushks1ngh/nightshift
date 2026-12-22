@@ -8,6 +8,9 @@ import { isNode } from "../target/junit.js";
 import { runTests as realRunTests, type TestRun } from "../target/run-tests.js";
 import { sha256File, VERIFY_TEST_MS, type Verdict } from "./verifier.js";
 
+/** What the Fixer's checks need of the preview rules: how to tell preview tests by code. */
+type PreviewTests = Pick<PreviewRules, "testText" | "testId">;
+
 /** What the Fixer (Tirion) answers. */
 export interface FixAnswer {
   summary: string;
@@ -35,7 +38,7 @@ export interface FixCheckInput {
    * Set for a formatting style bug on a target with a preview style: the fix must leave the stable
    * output as it was (D41).
    */
-  stableStyle?: PreviewRules;
+  stableStyle?: PreviewTests;
   /**
    * Set with `stableStyle` for a stable-style regression: the frozen test asserts the earlier stable
    * output without preview, so it need not turn preview on; the rest of the suite keeps the D41 check (D46).
@@ -143,7 +146,7 @@ export async function checkFix(input: FixCheckInput): Promise<Verdict> {
  * baseline's results; `undefined` when it does. New failures are already rejected before this.
  * Preview tests that failed at the base may pass now: a preview feature is where a style fix goes.
  */
-function stableChange(input: FixCheckInput, preview: PreviewRules, suite: TestRun): string | undefined {
+function stableChange(input: FixCheckInput, preview: PreviewTests, suite: TestRun): string | undefined {
   const others = suite.tests.filter((t) => !isNode(t, input.testId));
   const failing = new Set(others.filter((t) => t.outcome === "failed" || t.outcome === "error").map((t) => t.id));
   const stableFixed = input.baseline.failingIds.filter((id) => !preview.testId.test(id) && !failing.has(id));

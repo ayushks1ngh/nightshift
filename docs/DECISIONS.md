@@ -491,6 +491,37 @@ The `skeptic` note in the ledger records each phase, so a kill or a quota pause 
 
 **Gave up:** Asking a model whether the fix is right (rule 4); stopping a bug for a gap (the fix is still an improvement; the reviewer decides); a new bug state for the step (the ledger's states stay as they are, so older nights still resume); challenging each gate round again (cost).
 
+## D57. A second target, pypa/packaging, for backtests only; black's own checks are asked for by its config (22 Dec 2026)
+
+**Decision:** `ayushks1ngh/packaging` (upstream `pypa/packaging`) is the second entry in `src/target/config.ts`. What used to assume black is now a config field, and a target that leaves it out does not get the check:
+
+- `preview` (already optional) turns on the Verifier's preview check, the Fixer's stable-output check, and now also what the reproduce and fix prompts say about them. Its `howTo` holds the words of the Verifier's rejection.
+- `importName` is the package the Locator checks for the commit's own code: `ownBlackProblem` became `ownCodeProblem`. Black and packaging both set it.
+- `cacheEnv` names the variables `hs-test` points at a fresh temp dir per run. Only black sets it; for the others `hs-test` just runs pytest.
+- `prompts` holds the target's own words: what the project is, the `bug` and `out_of_scope` kinds, the `area` choices and how a test calls the project. Black's words are unchanged, except that three phrases in the shared templates now say "the project" or "the code" for "black".
+- The upstream-mention guard covers the upstream of every known target, on every target.
+- The bug bank (D55) and the Skeptic (D56) read the same fields: every scratch worktree they test in gets the target's `cacheEnv`, a banked test and the search for its fixing commit check the target's `importName`, and the Skeptic's prompt uses the target's `prompts.about`.
+
+`live: false` marks a target whose fork has no CI workflow or SonarQube project. A live night on it exits 2 before it takes the lock or opens a ledger, with `<target> is set up for backtests only: add the fork's CI workflow and a SonarQube project first (see README)`. `--backtest` and `--demo` run. Pre-flight marks push access, the SonarQube token and the fork's workflows "not needed for backtests"; the backtest miner check must still pass.
+
+`--backtest --mine-only` mines as a new backtest night would, lists each case with its base, and exits: no clone, no environment, no Tirion call, nothing queued. `--fresh` and `--ledger` now work with `--backtest`: `--fresh` queues cases that earlier backtest nights settled, and a scratch ledger gets its own journal and night ids, as in D48. A fresh backtest is allowed on the default ledger, since a backtest opens no pull requests.
+
+**Why:** The crew had only ever run on black, so nothing showed that it works on another project, and several checks would have been wrong on one: a commit of packaging would have been skipped in every bisect because `import black` fails there, and triage would have been told that packaging is a code formatter. Backtests need no writes to the fork, so they come first.
+
+**Checked for real,** without tokens or Tirion, on 22 Dec: `ensureEnvAt` and `ensureBaseline` on a clone of upstream packaging at `6d717f6`, with a temporary ledger. The clone was copied from one already on this machine, and packages came from uv's cache (`UV_OFFLINE=1`), since the sandbox could not reach GitHub.
+
+```
+2026-12-21T23:51:58.926Z [night] base 6d717f61c220a9369ecfeb03a18e9d05d88ef8d0
+2026-12-21T23:51:58.928Z [night] building the ayushks1ngh/packaging environment at /tmp/hs-pkg/run2/envs/packaging-6d717f61c220 with uv
+2026-12-21T23:51:59.601Z [night] environment: /tmp/hs-pkg/run2/envs/packaging-6d717f61c220/bin/python
+2026-12-21T23:51:59.656Z [night] running the full suite at the base 6d717f61c220 for the baseline
+2026-12-21T23:52:40.926Z [night] baseline at 6d717f61c220: 64241 passed, 0 failed, 3 skipped
+```
+
+The environment has pytest 9.2.0, and the empty extras string installs `-e .`. **Not checked yet:** the pre-flight and the miner against GitHub, which need `GITHUB_TOKEN`; a person runs them next. The Locator has not run on packaging: a backtest skips it.
+
+**Gave up:** One `formatterChecks` flag for all of black's checks (the import check is useful to every target, and the cache and preview rules are separate things); a separate set of prompt files per target (the shared rules on untrusted text and frozen tests would drift apart); a live night on packaging that stops before the gate (its pull requests could never be judged).
+
 ---
 
 ## Open decisions

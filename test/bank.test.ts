@@ -240,6 +240,7 @@ describe("runBankedTest", () => {
     const calls: [string, number][] = [];
     const verdict = await runBankedTest(worktree(), entry(), {
       python: "py",
+      importName: "black",
       exec: importsTree,
       runTests: async (tree, selector, timeoutMs) => {
         expect(readFileSync(join(tree, "tests/hindsight/test_black_1.py"), "utf8")).toContain("assert False");
@@ -257,17 +258,30 @@ describe("runBankedTest", () => {
       throw new Error("must not run");
     };
     const elsewhere: Exec = async () => ({ code: 0, stdout: "/usr/lib/black/__init__.py\n", stderr: "", timedOut: false });
-    expect(await runBankedTest(worktree(), entry(), { python: "py", exec: elsewhere, runTests: never })).toEqual({
+    expect(await runBankedTest(worktree(), entry(), { python: "py", importName: "black", exec: elsewhere, runTests: never })).toEqual({
       status: "cant_tell",
       reason: "`import black` loaded /usr/lib/black/__init__.py, not this commit's code",
     });
-    expect((await runBankedTest(worktree(), entry(), { python: "py", exec: importsTree, runTests: never })).reason).toBe("the run failed: must not run");
+    expect((await runBankedTest(worktree(), entry(), { python: "py", importName: "black", exec: importsTree, runTests: never })).reason).toBe("the run failed: must not run");
     expect((await runBankedTest(worktree(), entry({ needsPreview: true }), { python: "py", preview: BLACK.preview, exec: importsTree, runTests: never })).reason).toMatch(
       /must turn preview on/,
     );
     mkdirSync(join(worktree(), "tests", "hindsight"), { recursive: true });
     writeFileSync(join(worktree(), "tests/hindsight/test_black_1.py"), "mine\n");
-    expect((await runBankedTest(worktree(), entry(), { python: "py", exec: importsTree, runTests: never })).reason).toMatch(/already exists/);
+    expect((await runBankedTest(worktree(), entry(), { python: "py", importName: "black", exec: importsTree, runTests: never })).reason).toMatch(/already exists/);
     expect(readFileSync(join(worktree(), "tests/hindsight/test_black_1.py"), "utf8")).toBe("mine\n");
+  });
+
+  it("checks the import of the target's own package, and makes no import check for a target that names none", async () => {
+    const imported: string[] = [];
+    const exec: Exec = async (_command, args, options) => {
+      imported.push(args[1] as string);
+      return { code: 0, stdout: `${options.cwd}/src/packaging/__init__.py\n`, stderr: "", timedOut: false };
+    };
+    const runTests = async () => run("pass", [{ outcome: "passed" }]);
+    expect(await runBankedTest(worktree(), entry(), { python: "py", importName: "packaging", exec, runTests })).toEqual({ status: "fixed_upstream" });
+    expect(imported).toEqual(["import packaging; print(packaging.__file__)"]);
+    expect(await runBankedTest(worktree(), entry(), { python: "py", exec, runTests })).toEqual({ status: "fixed_upstream" });
+    expect(imported).toHaveLength(1);
   });
 });

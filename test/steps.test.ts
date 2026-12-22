@@ -28,6 +28,7 @@ import { memoryApi } from "./fakes/api.js";
 const BASELINE = { passed: 10, failed: 0, skipped: 1, failingIds: [] };
 
 const BLACK = getTarget("ayushks1ngh/black");
+const PACKAGING = getTarget("ayushks1ngh/packaging");
 
 let temp: ReturnType<typeof tempDir>;
 let clone: Clone;
@@ -306,6 +307,30 @@ describe("real steps", () => {
     // Only a style bug's test must turn preview on; a regression's asserts the earlier stable output.
     expect(tirion.prompts.filter((p) => p.schema === "reproduce")).toHaveLength(reproduces);
     expect(fixChecks.map((c) => [c.stableStyle, c.regression])).toEqual([[stableStyle, regression]]);
+  });
+
+  it("runs none of black's checks on a packaging bug, even one triage calls a style bug", async () => {
+    const tirion = fakeTirion((bugId) =>
+      bugId === "black-2" ? { kind: "bug", reason: "r", area: "style", question: "" } : { kind: "not_bug", reason: "r", area: "", question: "" },
+    );
+    const fixChecks: FixCheckInput[] = [];
+    const { summary } = await night(tirion, {
+      config: PACKAGING,
+      checkFix: async (input) => {
+        fixChecks.push(input);
+        return { ok: true };
+      },
+    });
+    expect(summary.states["black-2"]).toBe("pr_open");
+    // No preview rule: the first test, without preview, is accepted, and the fix has no stable-output check.
+    expect(tirion.prompts.filter((p) => p.schema === "reproduce")).toHaveLength(1);
+    expect(fixChecks.map((c) => [c.stableStyle, c.regression])).toEqual([[undefined, false]]);
+    for (const { prompt } of tirion.prompts) {
+      expect(prompt).toContain("pypa/packaging, the Python library that implements PyPA's packaging specifications");
+      expect(prompt).not.toMatch(/formatter|preview|stable style|format_str/i);
+    }
+    const hsTest = readFileSync(join(temp.dir, "worktrees", summary.nightId, "black-2", "hs-test"), "utf8");
+    expect(hsTest).not.toMatch(/BLACK_CACHE_DIR|XDG_CACHE_HOME/);
   });
 
   it("sends a rejection back to the same session, and keeps the question for needs_info", async () => {

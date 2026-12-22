@@ -62,7 +62,7 @@ export async function crossFixCheck(input: CrossFixInput): Promise<CrossFixResul
   if (others.length === 0) {
     return result;
   }
-  const deps = { python: input.python, preview: input.config.preview, exec, runTests: input.runTests };
+  const deps = { python: input.python, preview: input.config.preview, importName: input.config.importName, exec, runTests: input.runTests };
   const befores = await resultsAtBase(input, others, deadline, exec);
   for (const entry of others) {
     const before = befores.get(entry.bugId);
@@ -115,12 +115,12 @@ async function resultsAtBase(input: CrossFixInput, entries: readonly BankEntry[]
   const path = bankWorktreePath(input.worktreesRoot ?? DEFAULT_WORKTREES_ROOT, nightId, "base");
   try {
     await freshDetachedWorktree(input.clone, path, input.base, exec);
-    await writeHsTest(path, input.python, exec);
+    await writeHsTest(path, input.python, exec, config.cacheEnv);
     for (const entry of missing) {
       if (now() >= deadline) {
         break;
       }
-      const verdict = await runBankedTest(path, entry, { python: input.python, preview: config.preview, exec, runTests: input.runTests });
+      const verdict = await runBankedTest(path, entry, { python: input.python, preview: config.preview, importName: config.importName, exec, runTests: input.runTests });
       found.set(entry.bugId, recordBankResult(ledger, config.key, { nightId, bugId: entry.bugId, bankId: entry.id, commitSha: input.base, ...verdict }));
     }
   } finally {

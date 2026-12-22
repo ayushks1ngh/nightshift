@@ -59,6 +59,9 @@ printf '<testsuite><testcase classname="%s" name="%s">%s</testcase></testsuite>'
 exit $code
 `;
 
+/** Black's cache isolation must be in every scratch worktree's `hs-test`, or one commit's cache is read by another's. */
+const expectCacheIsolated = (worktree: string) => expect(readFileSync(join(worktree, "hs-test"), "utf8")).toContain('BLACK_CACHE_DIR="$cache"');
+
 const testText = (passesWhen: string, failsWith = "wrong output", changesWhen?: string) =>
   [`# passes-when: ${passesWhen}`, `# fails-with: ${failsWith}`, ...(changesWhen === undefined ? [] : [`# changes-when: ${changesWhen}`]), "def test_bug():", "    pass", ""].join("\n");
 
@@ -178,7 +181,19 @@ describe("findFixingCommit: the inverted bisect", () => {
     async () => {
       // A bisect worktree left behind by a killed run is cleared first.
       git(clone.dir, "worktree", "add", "--detach", fixBisectPath(worktrees(), nightId, "black-1"), base);
-      const result = await findFixingCommit(fixInput("black-1", testText("fix1")));
+      const imported: (string | undefined)[] = [];
+      const exec: Exec = (command, args, options) => {
+        if (command === python && args[0] === "-c") {
+          imported.push(args[1]);
+        }
+        return realExec(command, args, options);
+      };
+      const runTests: typeof realRunTests = (tree, ...rest) => {
+        expectCacheIsolated(tree);
+        return realRunTests(tree, ...rest);
+      };
+      const result = await findFixingCommit({ ...fixInput("black-1", testText("fix1")), exec, runTests });
+      expect(imported).toEqual(["import black; print(black.__file__)"]);
       expect(result).toEqual({
         found: true,
         commit: { sha: shas.fix1, subject: "Fix the first bug", date: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) },
@@ -204,6 +219,7 @@ describe("rerunBank", () => {
   const ran: string[] = [];
   const counting: typeof realRunTests = (worktree, selector, timeoutMs, exec) => {
     ran.push(String(selector).split("/").at(-1)?.split(".")[0] ?? "");
+    expectCacheIsolated(worktree);
     return realRunTests(worktree, selector, timeoutMs, exec);
   };
   const rerunInput = (logs: string[], extra: Partial<BankRerunInput> = {}): BankRerunInput => ({
@@ -362,6 +378,9 @@ describe("crossFixCheck", () => {
           worktreesRoot: worktrees(),
           runTests: (tree, selector, ms, exec) => {
             ran.push(`${tree === worktree ? "fixed" : "base"}:${String(selector).split("/").at(-1)?.split(".")[0]}`);
+            if (tree !== worktree) {
+              expectCacheIsolated(tree);
+            }
             return realRunTests(tree, selector, ms, exec);
           },
         });

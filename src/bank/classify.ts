@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { BankEntry, BankStatus } from "../ledger/index.js";
-import { ownBlackProblem, outputGist } from "../roles/locator.js";
+import { outputGist, ownCodeProblem } from "../roles/locator.js";
 import { normalizeSpace, setupProblem, VERIFY_TEST_MS } from "../roles/verifier.js";
 import type { PreviewRules } from "../target/config.js";
 import type { Exec } from "../target/exec.js";
@@ -66,6 +66,8 @@ export interface RunBankedDeps {
   python: string;
   /** The target's preview rules; a test banked under them must still turn preview on (D44). */
   preview?: PreviewRules;
+  /** The target's package (`TargetConfig.importName`), which must load from the tree; without one, no import check is made. */
+  importName?: string;
   timeoutMs?: number;
   exec?: Exec;
   runTests?: typeof realRunTests;
@@ -88,7 +90,7 @@ export async function runBankedTest(worktree: string, entry: BankEntry, deps: Ru
   try {
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, entry.testText);
-    const problem = await ownBlackProblem(worktree, deps.python, deps.exec);
+    const problem = deps.importName === undefined ? undefined : await ownCodeProblem(worktree, deps.python, deps.importName, deps.exec);
     if (problem !== undefined) {
       return { status: "cant_tell", reason: problem };
     }

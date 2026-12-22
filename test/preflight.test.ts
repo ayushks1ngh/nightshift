@@ -225,6 +225,56 @@ describe("pre-flight helpers", () => {
   });
 });
 
+describe("pre-flight for a backtest-only target", () => {
+  const packaging = getTarget("ayushks1ngh/packaging");
+  const graphql = {
+    body: {
+      data: {
+        repository: {
+          i928: {
+            closedByPullRequestsReferences: {
+              nodes: [{ number: 931, merged: true, mergeCommit: { oid: "b".repeat(40) }, repository: { nameWithOwner: "pypa/packaging" } }],
+            },
+            timelineItems: { nodes: [] },
+          },
+        },
+      },
+    },
+  };
+
+  it("marks push access, SonarQube and the fork's workflows not needed, and still needs the backtest miner", async () => {
+    // Only the miner's GraphQL answer exists: a call to the fork or to SonarQube would throw "unexpected".
+    const { deps } = fakeDeps({ env: { GITHUB_TOKEN: GH_TOKEN, HOME: "/home/u", PATH: "/bin" } }, { [GRAPHQL]: graphql });
+    const out: string[] = [];
+    const code = await preflightMain(["--target", packaging.key], deps, (t) => out.push(t));
+    const text = out.join("");
+    expect(code).toBe(0);
+    expect(text.split("\n").filter((line) => /^[✓✗!-] /.test(line))).toEqual([
+      "✓ Node: Node 22.18.0 (need 22.18 or later)",
+      "✓ Tirion on PATH: tirion is on PATH",
+      "✓ tirion doctor: tirion doctor exited 0",
+      "✓ Tirion model login: a one-line prompt answered within 60 s",
+      "- GitHub push access: not needed for backtests: ayushks1ngh/packaging is set up for backtests only",
+      "- SonarQube token: not needed for backtests: ayushks1ngh/packaging is set up for backtests only",
+      "- Fork workflows: not needed for backtests: ayushks1ngh/packaging is set up for backtests only",
+      "✓ Backtest miner: found PR 931 as the fix for upstream issue 928 (through GraphQL)",
+      "✓ Disk space: 50.0 GB free",
+      "✓ No other night: no other night is running",
+      "! Sleep: the machine may sleep during the night and stop the crew.",
+    ]);
+    expect(out[0]).toBe("Pre-flight for ayushks1ngh/packaging (backtests only)\n");
+    expect(text).toContain("npm run night -- --target ayushks1ngh/packaging --backtest");
+  });
+
+  it("fails when the miner cannot be checked without a token", async () => {
+    const { deps } = fakeDeps({ env: { HOME: "/home/u", PATH: "/bin" } }, {});
+    const out: string[] = [];
+    expect(await runPreflight(preflightChecks(packaging, deps), (t) => out.push(t), deps.env)).toBe(1);
+    expect(out.join("")).toContain("✗ Backtest miner: GITHUB_TOKEN is not set, so the miner cannot be checked with it");
+    expect(out.join("")).toContain("Pre-flight failed: 1 check(s)");
+  });
+});
+
 describe("npm run preflight", () => {
   it("needs exactly --target and a known target", async () => {
     const out: string[] = [];

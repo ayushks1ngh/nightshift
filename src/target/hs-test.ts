@@ -20,21 +20,33 @@ const quote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
 /**
  * The `hs-test` script for a worktree. It runs the environment's pytest with the worktree's `src`
  * first on `PYTHONPATH`, so the worktree's code is tested, not the clone the editable install points
- * at. No bytecode is written, so a test run leaves the worktree as it was. Black's cache
- * (`BLACK_CACHE_DIR`, `XDG_CACHE_HOME`) goes to a temp dir of its own per run, so a cache written by
- * one commit's code is never read by another's (bisect depends on it). pytest gets `PYTEST_ARGS`.
+ * at. No bytecode is written, so a test run leaves the worktree as it was. For a target that caches
+ * results between runs, its `cacheEnv` variables (black's `BLACK_CACHE_DIR`, `XDG_CACHE_HOME`) point
+ * at a temp dir of its own per run, so a cache written by one commit's code is never read by
+ * another's (bisect depends on it). pytest gets `PYTEST_ARGS`.
  */
-export function hsTestScript(worktree: string, python: string): string {
-  return [
+export function hsTestScript(worktree: string, python: string, cacheEnv: readonly string[] = []): string {
+  for (const name of cacheEnv) {
+    if (!/^[A-Z_][A-Z0-9_]*$/.test(name)) {
+      throw new Error(`hs-test: "${name}" is not an environment variable name`);
+    }
+  }
+  const head = [
     "#!/bin/sh",
     "# Written by Hindsight for this worktree; never committed.",
     `PYTHONPATH=${quote(join(worktree, "src"))}\${PYTHONPATH:+:$PYTHONPATH}`,
     "PYTHONDONTWRITEBYTECODE=1",
+  ];
+  const pytest = `${quote(python)} -m pytest ${PYTEST_ARGS.join(" ")} "$@"`;
+  if (cacheEnv.length === 0) {
+    return [...head, "export PYTHONPATH PYTHONDONTWRITEBYTECODE", `exec ${pytest}`, ""].join("\n");
+  }
+  return [
+    ...head,
     'cache=$(mktemp -d "${TMPDIR:-/tmp}/hs-cache-XXXXXX") || exit 3',
-    'BLACK_CACHE_DIR="$cache"',
-    'XDG_CACHE_HOME="$cache"',
-    "export PYTHONPATH PYTHONDONTWRITEBYTECODE BLACK_CACHE_DIR XDG_CACHE_HOME",
-    `${quote(python)} -m pytest ${PYTEST_ARGS.join(" ")} "$@"`,
+    ...cacheEnv.map((name) => `${name}="$cache"`),
+    `export PYTHONPATH PYTHONDONTWRITEBYTECODE ${cacheEnv.join(" ")}`,
+    pytest,
     "status=$?",
     'rm -rf "$cache"',
     'exit "$status"',
@@ -85,11 +97,11 @@ async function exclude(worktree: string, name: string, exec: Exec): Promise<void
 /**
  * Writes `<worktree>/hs-test` and `<worktree>/hs-expect-fail` (both executable) and lists them in
  * the worktree's `info/exclude`, so they are never committed and never show as a change. Returns
- * the `hs-test` path. Safe to run again.
+ * the `hs-test` path. `cacheEnv` is the target's (see `hsTestScript`). Safe to run again.
  */
-export async function writeHsTest(worktree: string, python: string, exec: Exec = realExec): Promise<string> {
+export async function writeHsTest(worktree: string, python: string, exec: Exec = realExec, cacheEnv: readonly string[] = []): Promise<string> {
   const path = join(worktree, HS_TEST);
-  writeFileSync(path, hsTestScript(worktree, python), { mode: 0o755 });
+  writeFileSync(path, hsTestScript(worktree, python, cacheEnv), { mode: 0o755 });
   writeFileSync(join(worktree, HS_EXPECT_FAIL), hsExpectFailScript(worktree), { mode: 0o755 });
   await exclude(worktree, HS_TEST, exec);
   await exclude(worktree, HS_EXPECT_FAIL, exec);

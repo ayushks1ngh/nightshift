@@ -82,11 +82,12 @@ export async function findFixingCommit(input: FixingCommitInput): Promise<Fixing
       expectedSymptom: input.expectedSymptom,
       python: input.python,
       timeoutMs: VERIFY_TEST_MS,
+      ...(input.clone.config.importName === undefined ? {} : { importName: input.clone.config.importName }),
       invert: true,
     };
     // git trusts the two ends it is given, so the broken end is checked first, in tonight's environment.
     await freshDetachedWorktree(input.clone, path, input.base, exec);
-    await writeHsTest(path, input.python, exec);
+    await writeHsTest(path, input.python, exec, input.clone.config.cacheEnv);
     const atBase = await judgeCommit({ ...args, timeoutMs: Math.min(VERIFY_TEST_MS, left()) }, { exec, runTests: input.runTests });
     if (atBase.code !== BISECT_GOOD) {
       const why = atBase.reason ?? "it passes";

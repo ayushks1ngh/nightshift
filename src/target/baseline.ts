@@ -51,7 +51,7 @@ export async function ensureBaseline(
   options.log?.(`running the full suite at the base ${base.slice(0, 12)} for the baseline`);
   try {
     const worktree = await freshDetachedWorktree(clone, path, base, exec);
-    await writeHsTest(worktree, env.python, exec);
+    await writeHsTest(worktree, env.python, exec, config.cacheEnv);
     const run = await (options.runTests ?? realRunTests)(worktree, config.testDir, BASELINE_MS, exec);
     if (run.status === "cannot_run") {
       throw new BaselineError(`${BASELINE_ERROR} ${base.slice(0, 12)}: ${run.reason ?? "unknown reason"}`);

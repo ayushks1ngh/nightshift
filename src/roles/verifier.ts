@@ -25,7 +25,7 @@ export type Verdict = { ok: true; failure?: string } | { ok: false; reason: stri
 export const MAX_VERIFY_RETRIES = 2;
 export const VERIFY_TEST_MS = 5 * 60_000;
 
-/** `tests/hindsight/test_black_1234.py` for bug `black-1234`. */
+/** `tests/hindsight/test_black_1234.py` for bug `black-1234`, `tests/hindsight/test_packaging_928.py` for `packaging-928`. */
 export function reproTestPath(config: TargetConfig, bugId: string): string {
   return `${config.reproDir}/test_${bugId.replace(/-/g, "_")}.py`;
 }
@@ -137,7 +137,7 @@ export function previewProblem(worktree: string, expectedPath: string, preview: 
   }
   return (
     `this is a formatting style bug, and the project's rules put a style fix behind preview, so the test must format with preview on ` +
-    `(for example \`black.Mode(preview=True)\` or a test data case whose first line is \`# flags: --preview\`); ` +
+    `(for example ${preview.howTo}); ` +
     `nothing in ${expectedPath} turns preview on. A test that fails in the stable style can only pass if the stable style changes, which the rules forbid`
   );
 }

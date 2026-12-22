@@ -236,6 +236,8 @@ describe("the challenge step", () => {
 
   const runTests: RealStepDeps["runTests"] = async (dir, selector) => {
     selectors.push([selector].flat().join(" "));
+    // Both trees keep black's cache to themselves, the scratch one at the base included.
+    expect(readFileSync(join(dir, "hs-test"), "utf8")).toContain('BLACK_CACHE_DIR="$cache"');
     const file = join(dir, PATH);
     const names = existsSync(file) ? parsed(readFileSync(file, "utf8")).tests.map((t) => t.name) : [];
     return testRun(

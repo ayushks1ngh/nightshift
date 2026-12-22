@@ -9,7 +9,7 @@ import { GITHUB_API } from "./github/api.js";
 import { loadDotEnv } from "./night.js";
 import { CI_WORKFLOW } from "./lanes/gate.js";
 import { SONARCLOUD } from "./sonar/api.js";
-import { getTarget, type TargetConfig } from "./target/config.js";
+import { getTarget, isLive, type TargetConfig } from "./target/config.js";
 import { exec as realExec, onPath, type Exec } from "./target/exec.js";
 import { tirionEnv } from "./tirion/runner.js";
 
@@ -27,6 +27,8 @@ const DOCTOR_MS = 120_000;
 export interface CheckResult {
   ok: boolean;
   detail: string;
+  /** Not needed for this target, such as a live-only check on a backtest-only target (D57). */
+  skipped?: boolean;
 }
 
 export interface Check {
@@ -100,11 +102,22 @@ export const realPreflightDeps = (): PreflightDeps => ({
 });
 
 const pass = (detail: string): CheckResult => ({ ok: true, detail });
+const notNeeded = (config: TargetConfig): CheckResult => ({
+  ok: true,
+  skipped: true,
+  detail: `not needed for backtests: ${config.key} is set up for backtests only`,
+});
 const failed = (detail: string): CheckResult => ({ ok: false, detail });
 const gib = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 
-/** The checklist for a target, in the order it is printed. */
+/**
+ * The checklist for a target, in the order it is printed. On a backtest-only target, the checks only
+ * a live night needs (push access, SonarQube, the fork's workflows) say they are not needed; the
+ * backtest miner check still must pass (D57).
+ */
 export function preflightChecks(config: TargetConfig, deps: PreflightDeps): Check[] {
+  const live = isLive(config);
+  const liveOnly = (run: () => Promise<CheckResult>) => (live ? run : async () => notNeeded(config));
   const github = deps.env.GITHUB_TOKEN?.trim() ?? "";
   const sonar = deps.env.SONAR_TOKEN?.trim() ?? "";
   const ghHeaders = {
@@ -151,7 +164,7 @@ export function preflightChecks(config: TargetConfig, deps: PreflightDeps): Chec
     {
       name: "GitHub push access",
       mustPass: true,
-      run: async () => {
+      run: liveOnly(async () => {
         if (github === "") {
           return failed("GITHUB_TOKEN is not set, in the environment or in .env");
         }
@@ -159,12 +172,12 @@ export function preflightChecks(config: TargetConfig, deps: PreflightDeps): Chec
           fetch: deps.fetch,
         });
         return repo.permissions?.push === true ? pass(`GITHUB_TOKEN can push to ${config.fork}`) : failed(`GITHUB_TOKEN has no push access to ${config.fork}`);
-      },
+      }),
     },
     {
       name: "SonarQube token",
       mustPass: true,
-      run: async () => {
+      run: liveOnly(async () => {
         if (sonar === "") {
           return failed("SONAR_TOKEN is not set, in the environment or in .env");
         }
@@ -173,12 +186,12 @@ export function preflightChecks(config: TargetConfig, deps: PreflightDeps): Chec
           fetch: deps.fetch,
         });
         return answer.valid === true ? pass("SONAR_TOKEN is valid") : failed("SONAR_TOKEN is not valid");
-      },
+      }),
     },
     {
       name: "Fork workflows",
       mustPass: true,
-      run: async () => {
+      run: liveOnly(async () => {
         if (github === "") {
           return failed("GITHUB_TOKEN is not set, so the fork's workflows cannot be read");
         }
@@ -194,7 +207,7 @@ export function preflightChecks(config: TargetConfig, deps: PreflightDeps): Chec
           return failed(`${CI_WORKFLOW} is ${ours === undefined ? "missing" : ours.state} on ${config.fork}`);
         }
         return upstream.length === 0 ? pass(`${CI_WORKFLOW} is active; upstream workflows are disabled`) : failed(`upstream workflows still active: ${upstream.join(", ")}`);
-      },
+      }),
     },
     {
       name: "Backtest miner",
@@ -237,7 +250,7 @@ export function sleepAdvice(config: TargetConfig, deps: Pick<PreflightDeps, "onP
   const lines = ["the machine may sleep during the night and stop the crew."];
   if (deps.onPath("systemd-inhibit")) {
     lines.push(
-      `  Run the night under systemd-inhibit: systemd-inhibit --what=sleep:idle:handle-lid-switch --why="Hindsight night" npm run night -- --target ${config.key} --hours 7`,
+      `  Run the night under systemd-inhibit: systemd-inhibit --what=sleep:idle:handle-lid-switch --why="Hindsight night" npm run night -- --target ${config.key} ${isLive(config) ? "--hours 7" : "--backtest"}`,
     );
   }
   if (deps.isWsl()) {
@@ -271,7 +284,7 @@ export async function runPreflight(checks: readonly Check[], write: Writer, env:
     } catch (error) {
       result = failed((error as Error).message);
     }
-    const mark = result.ok ? "✓" : check.mustPass ? "✗" : "!";
+    const mark = result.skipped === true ? "-" : result.ok ? "✓" : check.mustPass ? "✗" : "!";
     write(`${mark} ${check.name}: ${maskSecrets(result.detail, env)}\n`);
     if (!result.ok && check.mustPass) {
       failures++;
@@ -294,7 +307,7 @@ export async function preflightMain(argv: readonly string[], deps: PreflightDeps
     write(`error: ${(error as Error).message}\n${PREFLIGHT_USAGE}\n`);
     return 2;
   }
-  write(`Pre-flight for ${config.key}\n`);
+  write(`Pre-flight for ${config.key}${isLive(config) ? "" : " (backtests only)"}\n`);
   return runPreflight(preflightChecks(config, deps), write, deps.env);
 }
 

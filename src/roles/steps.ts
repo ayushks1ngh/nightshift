@@ -36,7 +36,7 @@ import { isNode } from "../target/junit.js";
 import { runTests as realRunTests } from "../target/run-tests.js";
 import { crossFixCheck, regressionReason, type CrossFixHit, type CrossFixInput, type CrossFixResult } from "../bank/cross-fix.js";
 import { failureGist } from "../bank/classify.js";
-import { buildPrompt, schemaPath, type PromptName, type SchemaName } from "../tirion/prompts.js";
+import { buildPrompt, schemaPath, targetValues, type PromptName, type SchemaName } from "../tirion/prompts.js";
 import { QuotaExhaustedError } from "../tirion/quota.js";
 import { INCOMPLETE, runTirion as realRunTirion, type TirionAnswer, type TirionRunOptions } from "../tirion/runner.js";
 import {
@@ -188,7 +188,7 @@ export function realSteps(deps: RealStepDeps): StepFns {
 
   async function prepare(context: StepContext): Promise<{ worktree: string; base: string; bug: Bug }> {
     const { worktree, base } = await where(context);
-    await writeHsTest(worktree, deps.env.python, exec);
+    await writeHsTest(worktree, deps.env.python, exec, deps.config.cacheEnv);
     return { worktree, base, bug: getBug(context.ledger, context.nightId, context.bug.id) as Bug };
   }
 
@@ -198,7 +198,7 @@ export function realSteps(deps: RealStepDeps): StepFns {
     const result = await tirion<T>({
       cwd: worktree,
       sessionId,
-      prompt: buildPrompt(how.prompt, { project: deps.config.upstream, projectRules: deps.config.projectRules, ...values }),
+      prompt: buildPrompt(how.prompt, { ...targetValues(deps.config), ...values }),
       schemaPath: schemaPath(how.schema),
       timeoutSec: TIRION_TIMEOUT_SEC[how.kind],
       // A reproduction or a fix is checked by our code running the tests, so an `incomplete` run's
@@ -608,7 +608,7 @@ export function realSteps(deps: RealStepDeps): StepFns {
           diffLines: String(CULPRIT_DIFF_LINES),
           skepticPath: c.path,
           maxTests: String(MAX_SKEPTIC_TESTS),
-          previewRule: style ? STYLE_PREVIEW_RULE : "Format the way the frozen test does.",
+          previewRule: style ? STYLE_PREVIEW_RULE : deps.config.preview === undefined ? "Call the project the way the frozen test does." : "Format the way the frozen test does.",
         });
       } catch (error) {
         if (error instanceof QuotaExhaustedError) {
@@ -665,7 +665,7 @@ export function realSteps(deps: RealStepDeps): StepFns {
     const repo: Clone = { dir: c.worktree, config: deps.config };
     try {
       await freshDetachedWorktree(repo, scratch, c.base, exec);
-      await writeHsTest(scratch, deps.env.python, exec);
+      await writeHsTest(scratch, deps.env.python, exec, deps.config.cacheEnv);
       mkdirSync(dirname(join(scratch, c.path)), { recursive: true });
       writeFileSync(join(scratch, c.path), text);
       const run = await runTests(scratch, ids, VERIFY_TEST_MS, exec);

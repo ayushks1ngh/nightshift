@@ -113,13 +113,13 @@ export async function rerunBank(input: BankRerunInput): Promise<BankRerunSummary
     const path = bankWorktreePath(root, nightId, "head");
     try {
       await freshDetachedWorktree(input.clone, path, head, exec);
-      await writeHsTest(path, input.python, exec);
+      await writeHsTest(path, input.python, exec, config.cacheEnv);
       for (const entry of todo) {
         if (now() >= deadline) {
           skipped.push(entry.bugId);
           continue;
         }
-        const verdict = await runBankedTest(path, entry, { python: input.python, preview: config.preview, exec, runTests: input.runTests });
+        const verdict = await runBankedTest(path, entry, { python: input.python, preview: config.preview, importName: config.importName, exec, runTests: input.runTests });
         recordBankResult(ledger, config.key, { nightId, bugId: entry.bugId, bankId: entry.id, commitSha: head, ...verdict });
         ran++;
         say(`bug bank: upstream issue ${entry.issue} ${describeVerdict(verdict)}`, entry.bugId);
