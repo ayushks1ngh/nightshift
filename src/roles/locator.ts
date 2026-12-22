@@ -395,13 +395,15 @@ export interface BisectTerms {
   good: string;
 }
 
+const DEFAULT_TERMS: BisectTerms = { bad: "bad", good: "good" };
+
 /**
  * The bisect's first bad commit (the first `fixed` one with the bank's terms), read from its refs rather than from git's human-readable output,
  * which changes between git versions: the bisect has found it when `refs/bisect/bad` is the only
  * commit left that is not reachable from a good commit. Undefined when the bisect ended without one,
  * such as when only skipped commits are left, or when it was cut short.
  */
-export async function firstBadCommit(exec: Exec, worktree: string, terms: BisectTerms = { bad: "bad", good: "good" }): Promise<string | undefined> {
+export async function firstBadCommit(exec: Exec, worktree: string, terms: BisectTerms = DEFAULT_TERMS): Promise<string | undefined> {
   const bad = await exec("git", ["rev-parse", "--verify", "--quiet", `refs/bisect/${terms.bad}^{commit}`], { cwd: worktree, timeoutMs: GIT_MS, env: gitEnv() });
   if (bad.code !== 0 || bad.timedOut) {
     return undefined;
