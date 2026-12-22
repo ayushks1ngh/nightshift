@@ -1,0 +1,130 @@
+2026-12-21T12:37:32.552Z [night] starting night 2026-12-21-ayushks1ngh-black-2 for ayushks1ngh/black at base 27ded0d7558a028361aa00c0417f0f6520816dd5
+2026-12-21T12:37:32.552Z [night] log file: runs/2026-12-21-ayushks1ngh-black-2/night-shift.log
+2026-12-21T12:37:32.557Z [night] queued 10 new bug(s)
+2026-12-21T12:37:32.557Z [black-5691] not queued: fork PR #1 waiting for a person at ready_for_review from night 2026-12-20-ayushks1ngh-black-5
+2026-12-21T12:37:32.558Z [black-5656] not queued: fork PR #2 waiting for a person at ready_for_review from night 2026-12-20-ayushks1ngh-black-5
+2026-12-21T12:37:32.558Z [black-4411] not queued: triaged as not_bug in night 2026-12-20-ayushks1ngh-black-5 at 2026-12-21T01:43:10.959Z; the upstream issue has not changed since
+2026-12-21T12:37:32.558Z [black-4208] not queued: triaged as out_of_scope in night 2026-12-20-ayushks1ngh-black-4 at 2026-12-20T15:44:48.193Z; the upstream issue has not changed since
+2026-12-21T12:37:32.558Z [black-4196] not queued: triaged as out_of_scope in night 2026-12-20-ayushks1ngh-black-4 at 2026-12-20T15:45:03.982Z; the upstream issue has not changed since
+2026-12-21T12:37:32.558Z [black-4177] not queued: triaged as not_bug in night 2026-12-21-ayushks1ngh-black at 2026-12-21T02:08:43.681Z; the upstream issue has not changed since
+2026-12-21T12:37:32.558Z [black-4156] not queued: triaged as out_of_scope in night 2026-12-21-ayushks1ngh-black at 2026-12-21T02:09:01.085Z; the upstream issue has not changed since
+2026-12-21T12:37:32.558Z [black-4001] not queued: triaged as not_bug in night 2026-12-21-ayushks1ngh-black at 2026-12-21T02:09:40.056Z; the upstream issue has not changed since
+2026-12-21T12:37:32.558Z [black-3955] not queued: triaged as out_of_scope in night 2026-12-21-ayushks1ngh-black at 2026-12-21T02:10:00.179Z; the upstream issue has not changed since
+2026-12-21T12:37:32.558Z [black-3946] not queued: triaged as not_bug in night 2026-12-21-ayushks1ngh-black at 2026-12-21T02:10:28.503Z; the upstream issue has not changed since
+2026-12-21T12:37:32.558Z [black-3802] not queued: fork PR #3 waiting for a person at ready_for_review from night 2026-12-21-ayushks1ngh-black
+2026-12-21T12:37:32.558Z [black-3694] not queued: triaged as out_of_scope in night 2026-12-21-ayushks1ngh-black at 2026-12-21T02:14:06.947Z; the upstream issue has not changed since
+2026-12-21T12:37:32.558Z [black-3666] not queued: triaged as out_of_scope in night 2026-12-21-ayushks1ngh-black at 2026-12-21T02:14:29.484Z; the upstream issue has not changed since
+2026-12-21T12:37:32.561Z [night] carried over 13 bug(s) from earlier nights
+2026-12-21T12:37:32.564Z [night] deadline 2026-12-21T13:22:00.000Z; no new work after 2026-12-21T13:02:00.000Z
+2026-12-21T12:37:32.587Z [black-3627] triage started
+2026-12-21T12:39:14.858Z [black-3627] tirion triage session hs-2026-12-21-ayushks1ngh-black-2-black-3627-triage: success, 0 permission decision(s), est. $0.3355
+2026-12-21T12:39:14.876Z [black-3627] stopped at triage: triage: needs_info: The only reproduction is an attached file behind a link, so the report has no input to test. Similar generated nested-dict inputs format in seconds on the current source, and CHANGES.md lists many speed fixes since 23.1.0 for long and deeply nested collections (the line splitting in linegen), so whether black still hangs can't be shown without the real input. (ask: Could you paste the contents of repro.txt (or a smaller excerpt that still hangs) inline in the issue, give the exact black version and options you ran, and confirm whether it still hangs on the latest black release?)
+2026-12-21T12:39:14.886Z [black-3627] workflow ended at stopped
+2026-12-21T12:39:14.895Z [black-3581] triage started
+2026-12-21T12:39:53.082Z [black-3581] tirion triage session hs-2026-12-21-ayushks1ngh-black-2-black-3581-triage: success, 0 permission decision(s), est. $0.1728
+2026-12-21T12:39:53.100Z [black-3581] triage done, now triaged
+2026-12-21T12:39:53.104Z [black-3581] reproduce started
+2026-12-21T12:40:37.233Z [black-3581] tirion reproduce session hs-2026-12-21-ayushks1ngh-black-2-black-3581: incomplete, 0 permission decision(s), est. $0.2022
+2026-12-21T12:40:37.271Z [black-3581] tirion session hs-2026-12-21-ayushks1ngh-black-2-black-3581 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-21T12:40:37.275Z [black-3581] reproduce done, now reproduced
+2026-12-21T12:40:37.279Z [black-3581] verify started
+2026-12-21T12:40:37.661Z [black-3581] reproduction accepted and frozen: tests/hindsight/test_black_3581.py sha256 22f6192e62a4, commit c53cad03aaa6
+2026-12-21T12:40:37.667Z [black-3581] verify done, now verified
+2026-12-21T12:40:37.670Z [black-3581] locate started
+2026-12-21T12:40:38.293Z [black-3581] locate: at release 26.12.0 the frozen test fails with the symptom
+2026-12-21T12:40:38.855Z [black-3581] locate: at release 26.10.1 the frozen test fails with the symptom
+2026-12-21T12:40:39.416Z [black-3581] locate: at release 26.10.0 the frozen test fails with the symptom
+2026-12-21T12:40:39.966Z [black-3581] locate: at release 26.5.1 the frozen test fails with the symptom
+2026-12-21T12:40:40.516Z [black-3581] locate: at release 26.5.0 the frozen test fails with the symptom
+2026-12-21T12:40:41.045Z [black-3581] locate: at release 26.3.1 the frozen test fails with the symptom
+2026-12-21T12:40:41.062Z [black-3581] locate: not a regression: fails at 26.3.1
+2026-12-21T12:40:41.062Z [black-3581] locate skipped
+2026-12-21T12:40:41.066Z [black-3581] fix started
+2026-12-21T12:42:00.518Z [black-3581] tirion fix-1 session hs-2026-12-21-ayushks1ngh-black-2-black-3581: success, 0 permission decision(s), est. $0.3268
+2026-12-21T12:42:41.646Z [black-3581] fix rejected: the full suite has 1 failure(s) it did not have before: tests.test_black.BlackTestCase::test_infer_target_version
+2026-12-21T12:42:41.646Z [black-3581] asking Tirion to fix it again (try 2 of 3)
+2026-12-21T12:43:08.999Z [black-3581] tirion fix-1 session hs-2026-12-21-ayushks1ngh-black-2-black-3581: success, 0 permission decision(s), est. $0.2488
+2026-12-21T12:43:49.330Z [black-3581] fix rejected: the full suite has 1 failure(s) it did not have before: tests.test_black.BlackTestCase::test_infer_target_version
+2026-12-21T12:43:49.330Z [black-3581] asking Tirion to fix it again (try 3 of 3)
+2026-12-21T12:44:16.610Z [black-3581] tirion fix-1 session hs-2026-12-21-ayushks1ngh-black-2-black-3581: success, 0 permission decision(s), est. $0.2776
+2026-12-21T12:44:58.412Z [black-3581] fix rejected: the full suite has 1 failure(s) it did not have before: tests.test_black.BlackTestCase::test_infer_target_version
+2026-12-21T12:44:58.420Z [black-3581] stopped at fix: fix: fix rejected after 3 tries: the full suite has 1 failure(s) it did not have before: tests.test_black.BlackTestCase::test_infer_target_version
+2026-12-21T12:44:58.436Z [black-3581] workflow ended at stopped
+2026-12-21T12:44:58.452Z [black-3576] triage started
+2026-12-21T12:45:23.462Z [black-3576] tirion triage session hs-2026-12-21-ayushks1ngh-black-2-black-3576-triage: success, 0 permission decision(s), est. $0.1438
+2026-12-21T12:45:23.479Z [black-3576] stopped at triage: triage: not_bug: Black finds the project root from the source paths (find_project_root in src/black/files.py, called from main), not from --config, and exclude patterns are documented as relative to that root; making the root follow the config file is a feature request. The specific case, where the package pyproject.toml files have no [tool.black] section, is already handled because find_project_root skips such files.
+2026-12-21T12:45:23.488Z [black-3576] workflow ended at stopped
+2026-12-21T12:45:23.497Z [black-3571] triage started
+2026-12-21T12:45:40.187Z [black-3571] tirion triage session hs-2026-12-21-ayushks1ngh-black-2-black-3571-triage: success, 0 permission decision(s), est. $0.0995
+2026-12-21T12:45:40.201Z [black-3571] stopped at triage: triage: out_of_scope: The failure is PyCharm's undo history breaking after its file watcher runs black on a .ipynb file, so it depends on the editor and its file-watcher setup. The report shows no defect in black's own notebook formatting (src/black/handle_ipynb_magics.py / format_ipynb_string) that a unit test could reproduce.
+2026-12-21T12:45:40.209Z [black-3571] workflow ended at stopped
+2026-12-21T12:45:40.217Z [black-3552] triage started
+2026-12-21T12:45:56.904Z [black-3552] tirion triage session hs-2026-12-21-ayushks1ngh-black-2-black-3552-triage: success, 0 permission decision(s), est. $0.1075
+2026-12-21T12:45:56.918Z [black-3552] stopped at triage: triage: not_bug: This is a request to improve the test suite: make tests/test_black.py's assert_collected_sources and the get_sources ctx.obj['root'] setup mimic real CLI use (relative paths and a root found by find_project_root). It shows no current defect in black's own file discovery; the concrete bug it mentions, #3384, is a separate report already handled in #3385.
+2026-12-21T12:45:56.926Z [black-3552] workflow ended at stopped
+2026-12-21T12:45:56.935Z [black-3410] triage started
+2026-12-21T12:46:42.272Z [black-3410] tirion triage session hs-2026-12-21-ayushks1ngh-black-2-black-3410-triage: success, 0 permission decision(s), est. $0.2064
+2026-12-21T12:46:42.286Z [black-3410] stopped at triage: triage: out_of_scope: The reporter prefers the old layout and asks that the stable style not adopt it (ref. #3407), which is a design discussion about what the string_processing preview feature (StringParenStripper/string splitting in src/black/linegen.py and trans.py) should become. On this checkout the input is unchanged in stable and preview mode; with string_processing on, the output is valid, keeps the AST and is stable, and the dangling `.format` line no longer appears.
+2026-12-21T12:46:42.293Z [black-3410] workflow ended at stopped
+2026-12-21T12:46:42.301Z [black-3179] triage started
+2026-12-21T12:47:03.895Z [black-3179] tirion triage session hs-2026-12-21-ayushks1ngh-black-2-black-3179-triage: success, 0 permission decision(s), est. $0.1074
+2026-12-21T12:47:03.908Z [black-3179] stopped at triage: triage: not_bug: The report is only about slow runtime on a 4.6MB, 100,000-line generated file (black's blib2to3 parser and linegen). It shows no crash, wrong, invalid or unstable output, so it is a performance improvement request, not a formatting defect a unit test can show.
+2026-12-21T12:47:03.917Z [black-3179] workflow ended at stopped
+2026-12-21T12:47:03.925Z [black-3040] triage started
+2026-12-21T12:47:31.338Z [black-3040] tirion triage session hs-2026-12-21-ayushks1ngh-black-2-black-3040-triage: success, 0 permission decision(s), est. $0.1561
+2026-12-21T12:47:31.388Z [black-3040] stopped at triage: triage: not_bug: Black deliberately treats the nearest directory with .git (including a submodule's .git file) as the project root in find_project_root (src/black/files.py), and get_sources matches --force-exclude against paths relative to that root, so this is intended behavior; the report asks for a new --project-root option, which is a feature request.
+2026-12-21T12:47:31.401Z [black-3040] workflow ended at stopped
+2026-12-21T12:47:31.415Z [black-2893] triage started
+2026-12-21T12:47:32.565Z [night] heartbeat: 8 stopped, 2 queued; 34 min to the deadline
+2026-12-21T12:48:09.166Z [black-2893] tirion triage session hs-2026-12-21-ayushks1ngh-black-2-black-2893-triage: success, 0 permission decision(s), est. $0.1710
+2026-12-21T12:48:09.186Z [black-2893] triage done, now triaged
+2026-12-21T12:48:09.191Z [black-2893] reproduce started
+2026-12-21T12:48:51.145Z [black-2893] tirion reproduce session hs-2026-12-21-ayushks1ngh-black-2-black-2893: incomplete, 0 permission decision(s), est. $0.2019
+2026-12-21T12:48:51.160Z [black-2893] tirion session hs-2026-12-21-ayushks1ngh-black-2-black-2893 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-21T12:48:51.164Z [black-2893] reproduce done, now reproduced
+2026-12-21T12:48:51.169Z [black-2893] verify started
+2026-12-21T12:48:51.522Z [black-2893] reproduction accepted and frozen: tests/hindsight/test_black_2893.py sha256 d2bd2f9158dd, commit 6e61bcf34e56
+2026-12-21T12:48:51.529Z [black-2893] verify done, now verified
+2026-12-21T12:48:51.533Z [black-2893] locate started
+2026-12-21T12:48:52.201Z [black-2893] locate: at release 26.12.0 the frozen test fails with the symptom
+2026-12-21T12:48:52.804Z [black-2893] locate: at release 26.10.1 the frozen test fails with the symptom
+2026-12-21T12:48:53.428Z [black-2893] locate: at release 26.10.0 the frozen test fails with the symptom
+2026-12-21T12:48:54.009Z [black-2893] locate: at release 26.5.1 the frozen test fails with the symptom
+2026-12-21T12:48:54.607Z [black-2893] locate: at release 26.5.0 the frozen test fails with the symptom
+2026-12-21T12:48:55.173Z [black-2893] locate: at release 26.3.1 the frozen test fails with the symptom
+2026-12-21T12:48:55.194Z [black-2893] locate: not a regression: fails at 26.3.1
+2026-12-21T12:48:55.194Z [black-2893] locate skipped
+2026-12-21T12:48:55.198Z [black-2893] fix started
+2026-12-21T12:52:42.478Z [black-2893] tirion fix-1 session hs-2026-12-21-ayushks1ngh-black-2-black-2893: success, 0 permission decision(s), est. $0.9661
+2026-12-21T12:53:26.904Z [black-2893] fix accepted and committed: 190ab7424df3
+2026-12-21T12:53:26.907Z [black-2893] fix done, now fixed
+2026-12-21T12:53:26.913Z [black-2893] publish started
+2026-12-21T12:53:28.958Z [black-2893] pushed hindsight/2026-12-21-ayushks1ngh-black-2/black-2893 at 190ab7424df3 (push-1)
+2026-12-21T12:53:31.914Z [black-2893] opened PR #4 on ayushks1ngh/black
+2026-12-21T12:53:31.917Z [black-2893] publish done, now pr_open
+2026-12-21T12:53:31.926Z [black-2893] workflow ended at pr_open
+2026-12-21T12:53:32.495Z [black-2843] triage started
+2026-12-21T12:53:50.286Z [black-2843] tirion triage session hs-2026-12-21-ayushks1ngh-black-2-black-2843-triage: success, 0 permission decision(s), est. $0.1005
+2026-12-21T12:53:50.305Z [black-2843] stopped at triage: triage: not_bug: The output is valid, keeps the AST and is stable. Black's line splitting in linegen keeps a trailing comment after the closing bracket on purpose, and moving pylint pragma comments to the first line would be a new style, not a defect; the reporter says it is not technically a bug.
+2026-12-21T12:53:50.315Z [black-2843] workflow ended at stopped
+2026-12-21T12:53:51.088Z [night] starting backtest night 2026-12-21-backtest-ayushks1ngh-black to fill the time
+2026-12-21T12:54:54.514Z [night] backtest: queued 0 past bug(s) in 2026-12-21-backtest-ayushks1ngh-black
+2026-12-21T12:54:54.518Z [night] backtest night 2026-12-21-backtest-ayushks1ngh-black: every bug is scored
+2026-12-21T12:54:55.157Z [night] nothing left to fill the night with
+2026-12-21T12:56:58.833Z [black-2893] gate: CI passed for 190ab7424df3; waiting for SonarQube
+2026-12-21T12:56:59.903Z [black-2893] gate: quality gate passed for PR 4
+2026-12-21T12:57:01.710Z [black-2893] gate: PR 4 is ready for review
+2026-12-21T12:57:32.565Z [night] heartbeat: 9 stopped, 1 ready_for_review; 24 min to the deadline
+2026-12-21T13:02:00.028Z [night] less than 20 min to the deadline: starting no new work
+2026-12-21T13:02:00.033Z [night] work lane idle; 9 stopped, 1 ready_for_review; night finished
+2026-12-21T13:02:00.045Z [night] morning report: runs/2026-12-21-ayushks1ngh-black-2/morning-report.md
+2026-12-21T13:02:00.080Z [black-3627] outcome stopped: triage: needs_info: The only reproduction is an attached file behind a link, so the report has no input to test. Similar generated nested-dict inputs format in seconds on the current source, and CHANGES.md lists many speed fixes since 23.1.0 for long and deeply nested collections (the line splitting in linegen), so whether black still hangs can't be shown without the real input. (ask: Could you paste the contents of repro.txt (or a smaller excerpt that still hangs) inline in the issue, give the exact black version and options you ran, and confirm whether it still hangs on the latest black release?); tirion cost est. $0.3355
+2026-12-21T13:02:00.081Z [black-3581] outcome stopped: fix: fix rejected after 3 tries: the full suite has 1 failure(s) it did not have before: tests.test_black.BlackTestCase::test_infer_target_version; tirion cost est. $1.2283
+2026-12-21T13:02:00.081Z [black-3576] outcome stopped: triage: not_bug: Black finds the project root from the source paths (find_project_root in src/black/files.py, called from main), not from --config, and exclude patterns are documented as relative to that root; making the root follow the config file is a feature request. The specific case, where the package pyproject.toml files have no [tool.black] section, is already handled because find_project_root skips such files.; tirion cost est. $0.1438
+2026-12-21T13:02:00.081Z [black-3571] outcome stopped: triage: out_of_scope: The failure is PyCharm's undo history breaking after its file watcher runs black on a .ipynb file, so it depends on the editor and its file-watcher setup. The report shows no defect in black's own notebook formatting (src/black/handle_ipynb_magics.py / format_ipynb_string) that a unit test could reproduce.; tirion cost est. $0.0995
+2026-12-21T13:02:00.081Z [black-3552] outcome stopped: triage: not_bug: This is a request to improve the test suite: make tests/test_black.py's assert_collected_sources and the get_sources ctx.obj['root'] setup mimic real CLI use (relative paths and a root found by find_project_root). It shows no current defect in black's own file discovery; the concrete bug it mentions, #3384, is a separate report already handled in #3385.; tirion cost est. $0.1075
+2026-12-21T13:02:00.081Z [black-3410] outcome stopped: triage: out_of_scope: The reporter prefers the old layout and asks that the stable style not adopt it (ref. #3407), which is a design discussion about what the string_processing preview feature (StringParenStripper/string splitting in src/black/linegen.py and trans.py) should become. On this checkout the input is unchanged in stable and preview mode; with string_processing on, the output is valid, keeps the AST and is stable, and the dangling `.format` line no longer appears.; tirion cost est. $0.2064
+2026-12-21T13:02:00.081Z [black-3179] outcome stopped: triage: not_bug: The report is only about slow runtime on a 4.6MB, 100,000-line generated file (black's blib2to3 parser and linegen). It shows no crash, wrong, invalid or unstable output, so it is a performance improvement request, not a formatting defect a unit test can show.; tirion cost est. $0.1074
+2026-12-21T13:02:00.081Z [black-3040] outcome stopped: triage: not_bug: Black deliberately treats the nearest directory with .git (including a submodule's .git file) as the project root in find_project_root (src/black/files.py), and get_sources matches --force-exclude against paths relative to that root, so this is intended behavior; the report asks for a new --project-root option, which is a feature request.; tirion cost est. $0.1561
+2026-12-21T13:02:00.081Z [black-2893] outcome ready_for_review; tirion cost est. $1.3390
+2026-12-21T13:02:00.082Z [black-2843] outcome stopped: triage: not_bug: The output is valid, keeps the AST and is stable. Black's line splitting in linegen keeps a trailing comment after the closing bracket on purpose, and moving pylint pragma comments to the first line would be a new style, not a defect; the reporter says it is not technically a bug.; tirion cost est. $0.1005

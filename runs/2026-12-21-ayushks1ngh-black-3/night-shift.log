@@ -1,0 +1,568 @@
+2026-12-21T16:00:33.491Z [night] starting night 2026-12-21-ayushks1ngh-black-3 for ayushks1ngh/black at base 27ded0d7558a028361aa00c0417f0f6520816dd5
+2026-12-21T16:00:33.491Z [night] log file: runs/2026-12-21-ayushks1ngh-black-3/night-shift.log
+2026-12-21T16:00:33.496Z [night] queued 8 new bug(s)
+2026-12-21T16:00:33.497Z [black-5691] not queued: fork PR #1 waiting for a person at ready_for_review from night 2026-12-20-ayushks1ngh-black-5
+2026-12-21T16:00:33.497Z [black-5656] not queued: fork PR #2 waiting for a person at ready_for_review from night 2026-12-20-ayushks1ngh-black-5
+2026-12-21T16:00:33.497Z [black-4411] not queued: triaged as not_bug in night 2026-12-20-ayushks1ngh-black-5 at 2026-12-21T01:43:10.959Z; the upstream issue has not changed since
+2026-12-21T16:00:33.497Z [black-4208] not queued: triaged as out_of_scope in night 2026-12-20-ayushks1ngh-black-4 at 2026-12-20T15:44:48.193Z; the upstream issue has not changed since
+2026-12-21T16:00:33.497Z [black-4196] not queued: triaged as out_of_scope in night 2026-12-20-ayushks1ngh-black-4 at 2026-12-20T15:45:03.982Z; the upstream issue has not changed since
+2026-12-21T16:00:33.497Z [black-4177] not queued: triaged as not_bug in night 2026-12-21-ayushks1ngh-black at 2026-12-21T02:08:43.681Z; the upstream issue has not changed since
+2026-12-21T16:00:33.497Z [black-4156] not queued: triaged as out_of_scope in night 2026-12-21-ayushks1ngh-black at 2026-12-21T02:09:01.085Z; the upstream issue has not changed since
+2026-12-21T16:00:33.497Z [black-4001] not queued: triaged as not_bug in night 2026-12-21-ayushks1ngh-black at 2026-12-21T02:09:40.056Z; the upstream issue has not changed since
+2026-12-21T16:00:33.497Z [black-3955] not queued: triaged as out_of_scope in night 2026-12-21-ayushks1ngh-black at 2026-12-21T02:10:00.179Z; the upstream issue has not changed since
+2026-12-21T16:00:33.497Z [black-3946] not queued: triaged as not_bug in night 2026-12-21-ayushks1ngh-black at 2026-12-21T02:10:28.503Z; the upstream issue has not changed since
+2026-12-21T16:00:33.497Z [black-3802] not queued: fork PR #3 waiting for a person at ready_for_review from night 2026-12-21-ayushks1ngh-black
+2026-12-21T16:00:33.497Z [black-3694] not queued: triaged as out_of_scope in night 2026-12-21-ayushks1ngh-black at 2026-12-21T02:14:06.947Z; the upstream issue has not changed since
+2026-12-21T16:00:33.497Z [black-3666] not queued: triaged as out_of_scope in night 2026-12-21-ayushks1ngh-black at 2026-12-21T02:14:29.484Z; the upstream issue has not changed since
+2026-12-21T16:00:33.497Z [black-3627] not queued: triaged as needs_info in night 2026-12-21-ayushks1ngh-black-2 at 2026-12-21T12:39:14.874Z; the upstream issue has not changed since
+2026-12-21T16:00:33.497Z [black-3581] not queued: stopped in night 2026-12-21-ayushks1ngh-black-2 (fix: fix rejected after 3 tries: the full suite has 1 failure(s) it did not have before: tests.test_black.BlackTestCase::test_infer_target_version); one new attempt after 2026-12-22T12:44:58.414Z
+2026-12-21T16:00:33.497Z [black-3576] not queued: triaged as not_bug in night 2026-12-21-ayushks1ngh-black-2 at 2026-12-21T12:45:23.476Z; the upstream issue has not changed since
+2026-12-21T16:00:33.497Z [black-3571] not queued: triaged as out_of_scope in night 2026-12-21-ayushks1ngh-black-2 at 2026-12-21T12:45:40.197Z; the upstream issue has not changed since
+2026-12-21T16:00:33.497Z [black-3552] not queued: triaged as not_bug in night 2026-12-21-ayushks1ngh-black-2 at 2026-12-21T12:45:56.915Z; the upstream issue has not changed since
+2026-12-21T16:00:33.497Z [black-3410] not queued: triaged as out_of_scope in night 2026-12-21-ayushks1ngh-black-2 at 2026-12-21T12:46:42.282Z; the upstream issue has not changed since
+2026-12-21T16:00:33.498Z [black-3179] not queued: triaged as not_bug in night 2026-12-21-ayushks1ngh-black-2 at 2026-12-21T12:47:03.905Z; the upstream issue has not changed since
+2026-12-21T16:00:33.498Z [black-3040] not queued: triaged as not_bug in night 2026-12-21-ayushks1ngh-black-2 at 2026-12-21T12:47:31.380Z; the upstream issue has not changed since
+2026-12-21T16:00:33.498Z [black-2893] not queued: fork PR #4 waiting for a person at ready_for_review from night 2026-12-21-ayushks1ngh-black-2
+2026-12-21T16:00:33.498Z [black-2843] not queued: triaged as not_bug in night 2026-12-21-ayushks1ngh-black-2 at 2026-12-21T12:53:50.302Z; the upstream issue has not changed since
+2026-12-21T16:00:33.501Z [night] carried over 23 bug(s) from earlier nights
+2026-12-21T16:00:33.503Z [night] deadline 2026-12-22T01:30:00.000Z; no new work after 2026-12-22T01:10:00.000Z
+2026-12-21T16:00:33.527Z [black-2542] triage started
+2026-12-21T16:01:07.533Z [black-2542] tirion triage session hs-2026-12-21-ayushks1ngh-black-3-black-2542-triage: success, 0 permission decision(s), est. $0.1405
+2026-12-21T16:01:07.563Z [black-2542] stopped at triage: triage: out_of_scope: Black itself handles input without a trailing newline: black.format_str gives valid, stable output, and `black --diff -` succeeds, printing the standard '\ No newline at end of file' unified-diff marker. The error only appears in the Visual Studio/PTVS integration, which most likely fails to parse that diff, so it is an editor-plugin issue that a Black unit test cannot show.
+2026-12-21T16:01:07.575Z [black-2542] workflow ended at stopped
+2026-12-21T16:01:07.584Z [black-2491] triage started
+2026-12-21T16:01:51.957Z [black-2491] tirion triage session hs-2026-12-21-ayushks1ngh-black-3-black-2491-triage: success, 0 permission decision(s), est. $0.1607
+2026-12-21T16:01:51.971Z [black-2491] stopped at triage: triage: out_of_scope: Reproduced: only with Preview.string_processing (the string transformers in linegen plus delimiter_split) does black break before `==`; stable and plain --preview leave the input unchanged. The preview output is valid, keeps the AST and is stable, and the reporter only asks that the two be consistent without saying which is right, so this is a design discussion about what the string_processing preview style should become, not a concrete defect.
+2026-12-21T16:01:51.979Z [black-2491] workflow ended at stopped
+2026-12-21T16:01:51.986Z [black-2479] triage started
+2026-12-21T16:02:08.271Z [black-2479] tirion triage session hs-2026-12-21-ayushks1ngh-black-3-black-2479-triage: success, 0 permission decision(s), est. $0.1027
+2026-12-21T16:02:08.284Z [black-2479] stopped at triage: triage: out_of_scope: The file is truncated or wiped only when the disk fills up partway through black's in-place write-back (format_file_in_place). That depends on the host filesystem being out of space, not on black's formatting, parsing, file-discovery or config logic, so a test with ordinary temporary files cannot show it.
+2026-12-21T16:02:08.292Z [black-2479] workflow ended at stopped
+2026-12-21T16:02:08.300Z [black-2407] triage started
+2026-12-21T16:02:24.445Z [black-2407] tirion triage session hs-2026-12-21-ayushks1ngh-black-3-black-2407-triage: success, 0 permission decision(s), est. $0.0930
+2026-12-21T16:02:24.459Z [black-2407] stopped at triage: triage: not_bug: This is a feature request for test infrastructure: add a repo that uses every Python syntax, or the CPython test suite, to black-primer to catch new-syntax failures early. It reports no concrete formatting or parsing defect.
+2026-12-21T16:02:24.467Z [black-2407] workflow ended at stopped
+2026-12-21T16:02:24.475Z [black-2048] triage started
+2026-12-21T16:02:40.945Z [black-2048] tirion triage session hs-2026-12-21-ayushks1ngh-black-3-black-2048-triage: success, 0 permission decision(s), est. $0.0983
+2026-12-21T16:02:40.958Z [black-2048] stopped at triage: triage: out_of_scope: The PermissionError comes from pathlib's Path.resolve() on Windows network drives (CPython issue 22299), which black calls in find_project_root. It depends on the operating system and the network filesystem, so a test with temporary files and directories can't reproduce it.
+2026-12-21T16:02:40.966Z [black-2048] workflow ended at stopped
+2026-12-21T16:02:40.974Z [black-1767] triage started
+2026-12-21T16:02:56.374Z [black-1767] tirion triage session hs-2026-12-21-ayushks1ngh-black-3-black-1767-triage: success, 0 permission decision(s), est. $0.1067
+2026-12-21T16:02:56.388Z [black-1767] stopped at triage: triage: out_of_scope: The failure is in the Vim plugin's virtualenv bootstrap (autoload/black.vim, _initialize_black_env), caused by NixOS's read-only store and wrapped Python executables. That is an OS, editor plugin and packaging problem that a formatter unit test can't reproduce.
+2026-12-21T16:02:56.396Z [black-1767] workflow ended at stopped
+2026-12-21T16:02:56.403Z [black-1657] triage started
+2026-12-21T16:03:20.634Z [black-1657] tirion triage session hs-2026-12-21-ayushks1ngh-black-3-black-1657-triage: success, 0 permission decision(s), est. $0.1391
+2026-12-21T16:03:20.647Z [black-1657] stopped at triage: triage: not_bug: Black's documented trailing-comma rule (docs/the_black_code_style/current_style.md) adds commas only when a bracket's contents are split one element per line at commas; a single-argument call is wrapped by the right-hand split instead, so the missing comma is intended. Asking for the comma is a request for a new stable style, with no crash, invalid output, instability or regression.
+2026-12-21T16:03:20.654Z [black-1657] workflow ended at stopped
+2026-12-21T16:03:20.660Z [black-1581] triage started
+2026-12-21T16:03:38.529Z [black-1581] tirion triage session hs-2026-12-21-ayushks1ngh-black-3-black-1581-triage: success, 0 permission decision(s), est. $0.1003
+2026-12-21T16:03:38.541Z [black-1581] stopped at triage: triage: needs_info: The report describes a large slowdown (about 1.6s to 58s) on a 1500-line file of a long list of objects, but it does not include the file or any snippet, so no test can reproduce it or show which part of black's formatting is slow. (ask: Could you share the file, or a smaller snippet of the long list of objects, that runs much slower on the newer black, along with any options or pyproject.toml settings you use?)
+2026-12-21T16:03:38.548Z [black-1581] workflow ended at stopped
+2026-12-21T16:03:38.554Z [night] starting backtest night 2026-12-21-backtest-ayushks1ngh-black-3 to fill the time
+2026-12-21T16:04:44.938Z [night] backtest: queued 30 past bug(s) in 2026-12-21-backtest-ayushks1ngh-black-3
+2026-12-21T16:04:44.942Z [bt-black-3424] backtest: base 5b7714f76844, maintainers' fix in upstream PR 5521 (hidden)
+2026-12-21T16:04:45.150Z [bt-black-3424] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-5b7714f76844 with uv
+2026-12-21T16:04:47.615Z [bt-black-3424] running the full suite at the base 5b7714f76844 for the baseline
+2026-12-21T16:04:48.140Z [bt-black-3424] stopping: error: the full suite could not run at the base 5b7714f76844: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-U3lzeC/junit.xml'
+2026-12-21T16:04:48.152Z [bt-black-3424] running the full suite at the base 5b7714f76844 for the baseline
+2026-12-21T16:04:48.592Z [bt-black-3424] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base 5b7714f76844: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-2iNCkT/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:04:48.599Z [bt-black-3372] backtest: base f33c3e3c6626, maintainers' fix in upstream PR 5585 (hidden)
+2026-12-21T16:04:48.801Z [bt-black-3372] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-f33c3e3c6626 with uv
+2026-12-21T16:04:49.349Z [bt-black-3372] running the full suite at the base f33c3e3c6626 for the baseline
+2026-12-21T16:04:49.783Z [bt-black-3372] stopping: error: the full suite could not run at the base f33c3e3c6626: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-Nrp4la/junit.xml'
+2026-12-21T16:04:49.796Z [bt-black-3372] running the full suite at the base f33c3e3c6626 for the baseline
+2026-12-21T16:04:50.240Z [bt-black-3372] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base f33c3e3c6626: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-BnQu6D/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:04:50.245Z [bt-black-2581] backtest: base 92494b594b0b, maintainers' fix in upstream PR 5539 (hidden)
+2026-12-21T16:04:50.442Z [bt-black-2581] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-92494b594b0b with uv
+2026-12-21T16:04:51.017Z [bt-black-2581] running the full suite at the base 92494b594b0b for the baseline
+2026-12-21T16:04:51.489Z [bt-black-2581] stopping: error: the full suite could not run at the base 92494b594b0b: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-8091In/junit.xml'
+2026-12-21T16:04:51.499Z [bt-black-2581] running the full suite at the base 92494b594b0b for the baseline
+2026-12-21T16:04:51.942Z [bt-black-2581] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base 92494b594b0b: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-yGDMIf/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:04:51.949Z [bt-black-3466] backtest: base 6112e64586f2, maintainers' fix in upstream PR 5544 (hidden)
+2026-12-21T16:04:52.151Z [bt-black-3466] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-6112e64586f2 with uv
+2026-12-21T16:04:52.703Z [bt-black-3466] running the full suite at the base 6112e64586f2 for the baseline
+2026-12-21T16:04:53.134Z [bt-black-3466] stopping: error: the full suite could not run at the base 6112e64586f2: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-VKYtFY/junit.xml'
+2026-12-21T16:04:53.146Z [bt-black-3466] running the full suite at the base 6112e64586f2 for the baseline
+2026-12-21T16:04:53.594Z [bt-black-3466] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base 6112e64586f2: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-wW3Ayq/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:04:53.600Z [bt-black-3664] backtest: base b7f9e86ea23d, maintainers' fix in upstream PR 5515 (hidden)
+2026-12-21T16:04:53.796Z [bt-black-3664] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-b7f9e86ea23d with uv
+2026-12-21T16:04:54.357Z [bt-black-3664] running the full suite at the base b7f9e86ea23d for the baseline
+2026-12-21T16:04:54.791Z [bt-black-3664] stopping: error: the full suite could not run at the base b7f9e86ea23d: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-j44WIl/junit.xml'
+2026-12-21T16:04:54.800Z [bt-black-3664] running the full suite at the base b7f9e86ea23d for the baseline
+2026-12-21T16:04:55.237Z [bt-black-3664] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base b7f9e86ea23d: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-qUWItY/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:04:55.244Z [bt-black-2105] backtest: base 158aa3c0af7d, maintainers' fix in upstream PR 5513 (hidden)
+2026-12-21T16:04:55.449Z [bt-black-2105] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-158aa3c0af7d with uv
+2026-12-21T16:04:55.991Z [bt-black-2105] running the full suite at the base 158aa3c0af7d for the baseline
+2026-12-21T16:04:56.425Z [bt-black-2105] stopping: error: the full suite could not run at the base 158aa3c0af7d: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-xzqQ8E/junit.xml'
+2026-12-21T16:04:56.437Z [bt-black-2105] running the full suite at the base 158aa3c0af7d for the baseline
+2026-12-21T16:04:56.902Z [bt-black-2105] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base 158aa3c0af7d: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-46HvLr/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:04:56.909Z [bt-black-3497] backtest: base 40f4eab40a48, maintainers' fix in upstream PR 5558 (hidden)
+2026-12-21T16:04:57.110Z [bt-black-3497] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-40f4eab40a48 with uv
+2026-12-21T16:04:57.664Z [bt-black-3497] running the full suite at the base 40f4eab40a48 for the baseline
+2026-12-21T16:04:58.101Z [bt-black-3497] stopping: error: the full suite could not run at the base 40f4eab40a48: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-3K1mVW/junit.xml'
+2026-12-21T16:04:58.112Z [bt-black-3497] running the full suite at the base 40f4eab40a48 for the baseline
+2026-12-21T16:04:58.548Z [bt-black-3497] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base 40f4eab40a48: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-lresHN/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:04:58.552Z [bt-black-3681] backtest: base 4fb2897a7ac5, maintainers' fix in upstream PR 5498 (hidden)
+2026-12-21T16:04:58.753Z [bt-black-3681] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-4fb2897a7ac5 with uv
+2026-12-21T16:04:59.298Z [bt-black-3681] running the full suite at the base 4fb2897a7ac5 for the baseline
+2026-12-21T16:04:59.756Z [bt-black-3681] stopping: error: the full suite could not run at the base 4fb2897a7ac5: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-FJQHsu/junit.xml'
+2026-12-21T16:04:59.767Z [bt-black-3681] running the full suite at the base 4fb2897a7ac5 for the baseline
+2026-12-21T16:05:00.213Z [bt-black-3681] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base 4fb2897a7ac5: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-pKVDoE/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:05:00.218Z [bt-black-3113] backtest: base 939fa93a1327, maintainers' fix in upstream PR 5442 (hidden)
+2026-12-21T16:05:00.414Z [bt-black-3113] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-939fa93a1327 with uv
+2026-12-21T16:05:00.971Z [bt-black-3113] running the full suite at the base 939fa93a1327 for the baseline
+2026-12-21T16:05:01.402Z [bt-black-3113] stopping: error: the full suite could not run at the base 939fa93a1327: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-UUh81g/junit.xml'
+2026-12-21T16:05:01.413Z [bt-black-3113] running the full suite at the base 939fa93a1327 for the baseline
+2026-12-21T16:05:01.850Z [bt-black-3113] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base 939fa93a1327: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-hdTIMt/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:05:01.857Z [bt-black-5488] backtest: base 27c6fd024f97, maintainers' fix in upstream PR 5492 (hidden)
+2026-12-21T16:05:02.059Z [bt-black-5488] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-27c6fd024f97 with uv
+2026-12-21T16:05:02.612Z [bt-black-5488] running the full suite at the base 27c6fd024f97 for the baseline
+2026-12-21T16:05:03.071Z [bt-black-5488] stopping: error: the full suite could not run at the base 27c6fd024f97: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-HLEHRs/junit.xml'
+2026-12-21T16:05:03.081Z [bt-black-5488] running the full suite at the base 27c6fd024f97 for the baseline
+2026-12-21T16:05:03.567Z [bt-black-5488] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base 27c6fd024f97: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-lTqRR4/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:05:03.574Z [bt-black-4052] backtest: base 77c0cae18bcc, maintainers' fix in upstream PR 5436 (hidden)
+2026-12-21T16:05:03.778Z [bt-black-4052] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-77c0cae18bcc with uv
+2026-12-21T16:05:04.332Z [bt-black-4052] running the full suite at the base 77c0cae18bcc for the baseline
+2026-12-21T16:05:04.804Z [bt-black-4052] stopping: error: the full suite could not run at the base 77c0cae18bcc: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-jBmfMI/junit.xml'
+2026-12-21T16:05:04.814Z [bt-black-4052] running the full suite at the base 77c0cae18bcc for the baseline
+2026-12-21T16:05:05.266Z [bt-black-4052] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base 77c0cae18bcc: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-diBUwQ/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:05:05.271Z [bt-black-3713] backtest: base e74a32413083, maintainers' fix in upstream PR 5455 (hidden)
+2026-12-21T16:05:05.463Z [bt-black-3713] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-e74a32413083 with uv
+2026-12-21T16:05:06.007Z [bt-black-3713] running the full suite at the base e74a32413083 for the baseline
+2026-12-21T16:05:06.454Z [bt-black-3713] stopping: error: the full suite could not run at the base e74a32413083: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-3RaRtv/junit.xml'
+2026-12-21T16:05:06.465Z [bt-black-3713] running the full suite at the base e74a32413083 for the baseline
+2026-12-21T16:05:06.899Z [bt-black-3713] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base e74a32413083: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-emahAg/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:05:06.907Z [bt-black-4026] backtest: base e74a32413083, maintainers' fix in upstream PR 5455 (hidden)
+2026-12-21T16:05:06.910Z [bt-black-4026] running the full suite at the base e74a32413083 for the baseline
+2026-12-21T16:05:07.357Z [bt-black-4026] stopping: error: the full suite could not run at the base e74a32413083: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-XfpZUL/junit.xml'
+2026-12-21T16:05:07.365Z [bt-black-4026] running the full suite at the base e74a32413083 for the baseline
+2026-12-21T16:05:07.804Z [bt-black-4026] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base e74a32413083: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-i90OUR/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:05:07.809Z [bt-black-1951] backtest: base d078e8eee282, maintainers' fix in upstream PR 5450 (hidden)
+2026-12-21T16:05:07.999Z [bt-black-1951] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-d078e8eee282 with uv
+2026-12-21T16:05:08.557Z [bt-black-1951] running the full suite at the base d078e8eee282 for the baseline
+2026-12-21T16:05:09.004Z [bt-black-1951] stopping: error: the full suite could not run at the base d078e8eee282: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-HrvWoS/junit.xml'
+2026-12-21T16:05:09.016Z [bt-black-1951] running the full suite at the base d078e8eee282 for the baseline
+2026-12-21T16:05:09.451Z [bt-black-1951] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base d078e8eee282: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-pAfB1M/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:05:09.458Z [bt-black-3665] backtest: base 5fe7881e6e40, maintainers' fix in upstream PR 5449 (hidden)
+2026-12-21T16:05:09.655Z [bt-black-3665] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-5fe7881e6e40 with uv
+2026-12-21T16:05:10.237Z [bt-black-3665] running the full suite at the base 5fe7881e6e40 for the baseline
+2026-12-21T16:05:10.683Z [bt-black-3665] stopping: error: the full suite could not run at the base 5fe7881e6e40: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-TqCOwY/junit.xml'
+2026-12-21T16:05:10.695Z [bt-black-3665] running the full suite at the base 5fe7881e6e40 for the baseline
+2026-12-21T16:05:11.137Z [bt-black-3665] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base 5fe7881e6e40: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-HmHEqV/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:05:11.144Z [bt-black-3855] backtest: base 52ab313a6c50, maintainers' fix in upstream PR 5434 (hidden)
+2026-12-21T16:05:11.333Z [bt-black-3855] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-52ab313a6c50 with uv
+2026-12-21T16:05:11.887Z [bt-black-3855] running the full suite at the base 52ab313a6c50 for the baseline
+2026-12-21T16:05:12.346Z [bt-black-3855] stopping: error: the full suite could not run at the base 52ab313a6c50: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-pZrOhr/junit.xml'
+2026-12-21T16:05:12.359Z [bt-black-3855] running the full suite at the base 52ab313a6c50 for the baseline
+2026-12-21T16:05:12.979Z [bt-black-3855] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base 52ab313a6c50: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-hJWJ9q/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:05:12.985Z [bt-black-3268] backtest: base f65a19b46a35, maintainers' fix in upstream PR 5448 (hidden)
+2026-12-21T16:05:13.176Z [bt-black-3268] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-f65a19b46a35 with uv
+2026-12-21T16:05:13.723Z [bt-black-3268] running the full suite at the base f65a19b46a35 for the baseline
+2026-12-21T16:05:14.166Z [bt-black-3268] stopping: error: the full suite could not run at the base f65a19b46a35: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-uWiJ1a/junit.xml'
+2026-12-21T16:05:14.178Z [bt-black-3268] running the full suite at the base f65a19b46a35 for the baseline
+2026-12-21T16:05:14.617Z [bt-black-3268] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base f65a19b46a35: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-Cm0JhS/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:05:14.623Z [bt-black-3505] backtest: base 85f2ccaf7281, maintainers' fix in upstream PR 5383 (hidden)
+2026-12-21T16:05:14.815Z [bt-black-3505] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-85f2ccaf7281 with uv
+2026-12-21T16:05:15.368Z [bt-black-3505] running the full suite at the base 85f2ccaf7281 for the baseline
+2026-12-21T16:05:15.819Z [bt-black-3505] stopping: error: the full suite could not run at the base 85f2ccaf7281: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-azdkv7/junit.xml'
+2026-12-21T16:05:15.829Z [bt-black-3505] running the full suite at the base 85f2ccaf7281 for the baseline
+2026-12-21T16:05:16.280Z [bt-black-3505] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base 85f2ccaf7281: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-YeaJk1/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:05:16.289Z [bt-black-5379] backtest: base 56d208d35c17, maintainers' fix in upstream PR 5386 (hidden)
+2026-12-21T16:05:16.477Z [bt-black-5379] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-56d208d35c17 with uv
+2026-12-21T16:05:17.026Z [bt-black-5379] running the full suite at the base 56d208d35c17 for the baseline
+2026-12-21T16:05:17.465Z [bt-black-5379] stopping: error: the full suite could not run at the base 56d208d35c17: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-nkhYiq/junit.xml'
+2026-12-21T16:05:17.476Z [bt-black-5379] running the full suite at the base 56d208d35c17 for the baseline
+2026-12-21T16:05:17.920Z [bt-black-5379] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base 56d208d35c17: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-Q8fIOY/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:05:17.926Z [bt-black-3869] backtest: base 42047e102f6d, maintainers' fix in upstream PR 5297 (hidden)
+2026-12-21T16:05:18.116Z [bt-black-3869] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-42047e102f6d with uv
+2026-12-21T16:05:18.674Z [bt-black-3869] running the full suite at the base 42047e102f6d for the baseline
+2026-12-21T16:05:19.103Z [bt-black-3869] stopping: error: the full suite could not run at the base 42047e102f6d: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-DuSs8V/junit.xml'
+2026-12-21T16:05:19.124Z [bt-black-3869] running the full suite at the base 42047e102f6d for the baseline
+2026-12-21T16:05:19.582Z [bt-black-3869] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base 42047e102f6d: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-M8Adgb/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:05:19.588Z [bt-black-3926] backtest: base 5f4516d267e7, maintainers' fix in upstream PR 5427 (hidden)
+2026-12-21T16:05:19.793Z [bt-black-3926] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-5f4516d267e7 with uv
+2026-12-21T16:05:20.351Z [bt-black-3926] running the full suite at the base 5f4516d267e7 for the baseline
+2026-12-21T16:05:20.795Z [bt-black-3926] stopping: error: the full suite could not run at the base 5f4516d267e7: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-p4SNmx/junit.xml'
+2026-12-21T16:05:20.816Z [bt-black-3926] running the full suite at the base 5f4516d267e7 for the baseline
+2026-12-21T16:05:21.282Z [bt-black-3926] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base 5f4516d267e7: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-lFoN9E/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:05:21.289Z [bt-black-5328] backtest: base 61cafcb8745d, maintainers' fix in upstream PR 5329 (hidden)
+2026-12-21T16:05:21.493Z [bt-black-5328] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-61cafcb8745d with uv
+2026-12-21T16:05:22.086Z [bt-black-5328] running the full suite at the base 61cafcb8745d for the baseline
+2026-12-21T16:05:22.517Z [bt-black-5328] stopping: error: the full suite could not run at the base 61cafcb8745d: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-NVldnM/junit.xml'
+2026-12-21T16:05:22.530Z [bt-black-5328] running the full suite at the base 61cafcb8745d for the baseline
+2026-12-21T16:05:22.987Z [bt-black-5328] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base 61cafcb8745d: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-8kEjfM/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:05:22.992Z [bt-black-3741] backtest: base 0b50123abb27, maintainers' fix in upstream PR 5395 (hidden)
+2026-12-21T16:05:23.184Z [bt-black-3741] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-0b50123abb27 with uv
+2026-12-21T16:05:23.750Z [bt-black-3741] running the full suite at the base 0b50123abb27 for the baseline
+2026-12-21T16:05:24.188Z [bt-black-3741] stopping: error: the full suite could not run at the base 0b50123abb27: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-TdD3uU/junit.xml'
+2026-12-21T16:05:24.206Z [bt-black-3741] running the full suite at the base 0b50123abb27 for the baseline
+2026-12-21T16:05:24.647Z [bt-black-3741] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base 0b50123abb27: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-1rcqnG/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:05:24.652Z [bt-black-2516] backtest: base debb3169c698, maintainers' fix in upstream PR 5411 (hidden)
+2026-12-21T16:05:24.854Z [bt-black-2516] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-debb3169c698 with uv
+2026-12-21T16:05:25.420Z [bt-black-2516] running the full suite at the base debb3169c698 for the baseline
+2026-12-21T16:05:25.898Z [bt-black-2516] stopping: error: the full suite could not run at the base debb3169c698: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-3EEj6X/junit.xml'
+2026-12-21T16:05:25.924Z [bt-black-2516] running the full suite at the base debb3169c698 for the baseline
+2026-12-21T16:05:26.391Z [bt-black-2516] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base debb3169c698: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-gUYzia/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:05:26.399Z [bt-black-5214] backtest: base 1e28c83d5bb6, maintainers' fix in upstream PR 5414 (hidden)
+2026-12-21T16:05:26.607Z [bt-black-5214] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-1e28c83d5bb6 with uv
+2026-12-21T16:05:27.187Z [bt-black-5214] running the full suite at the base 1e28c83d5bb6 for the baseline
+2026-12-21T16:05:27.630Z [bt-black-5214] stopping: error: the full suite could not run at the base 1e28c83d5bb6: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-YS9EIC/junit.xml'
+2026-12-21T16:05:27.641Z [bt-black-5214] running the full suite at the base 1e28c83d5bb6 for the baseline
+2026-12-21T16:05:28.098Z [bt-black-5214] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base 1e28c83d5bb6: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-iBZTqV/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:05:28.104Z [bt-black-4430] backtest: base acd6198877ce, maintainers' fix in upstream PR 5175 (hidden)
+2026-12-21T16:05:28.300Z [bt-black-4430] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-acd6198877ce with uv
+2026-12-21T16:05:28.867Z [bt-black-4430] running the full suite at the base acd6198877ce for the baseline
+2026-12-21T16:05:29.346Z [bt-black-4430] stopping: error: the full suite could not run at the base acd6198877ce: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-39ZqNr/junit.xml'
+2026-12-21T16:05:29.372Z [bt-black-4430] running the full suite at the base acd6198877ce for the baseline
+2026-12-21T16:05:29.815Z [bt-black-4430] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base acd6198877ce: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-MgoMLv/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:05:29.820Z [bt-black-5378] backtest: base 59f16b5bd900, maintainers' fix in upstream PR 5381 (hidden)
+2026-12-21T16:05:30.008Z [bt-black-5378] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-59f16b5bd900 with uv
+2026-12-21T16:05:30.563Z [bt-black-5378] running the full suite at the base 59f16b5bd900 for the baseline
+2026-12-21T16:05:30.999Z [bt-black-5378] stopping: error: the full suite could not run at the base 59f16b5bd900: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-EM1pSS/junit.xml'
+2026-12-21T16:05:31.021Z [bt-black-5378] running the full suite at the base 59f16b5bd900 for the baseline
+2026-12-21T16:05:31.472Z [bt-black-5378] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base 59f16b5bd900: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-lrB4Ak/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:05:31.481Z [bt-black-5307] backtest: base 3224f36a0fca, maintainers' fix in upstream PR 5311 (hidden)
+2026-12-21T16:05:31.676Z [bt-black-5307] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-3224f36a0fca with uv
+2026-12-21T16:05:32.226Z [bt-black-5307] running the full suite at the base 3224f36a0fca for the baseline
+2026-12-21T16:05:32.667Z [bt-black-5307] stopping: error: the full suite could not run at the base 3224f36a0fca: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-btH4xA/junit.xml'
+2026-12-21T16:05:32.692Z [bt-black-5307] running the full suite at the base 3224f36a0fca for the baseline
+2026-12-21T16:05:33.156Z [bt-black-5307] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base 3224f36a0fca: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-4b3N5x/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:05:33.162Z [bt-black-5285] backtest: base ef60933a73ef, maintainers' fix in upstream PR 5312 (hidden)
+2026-12-21T16:05:33.376Z [bt-black-5285] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-ef60933a73ef with uv
+2026-12-21T16:05:33.996Z [bt-black-5285] running the full suite at the base ef60933a73ef for the baseline
+2026-12-21T16:05:34.431Z [bt-black-5285] stopping: error: the full suite could not run at the base ef60933a73ef: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-951vg3/junit.xml'
+2026-12-21T16:05:34.455Z [bt-black-5285] running the full suite at the base ef60933a73ef for the baseline
+2026-12-21T16:05:34.912Z [bt-black-5285] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base ef60933a73ef: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-48Smxa/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:05:34.917Z [bt-black-4036] backtest: base e744e77f4983, maintainers' fix in upstream PR 5271 (hidden)
+2026-12-21T16:05:35.114Z [bt-black-4036] building the ayushks1ngh/black environment at /home/ayush/nightshift/.omega/envs/black-e744e77f4983 with uv
+2026-12-21T16:05:35.680Z [bt-black-4036] running the full suite at the base e744e77f4983 for the baseline
+2026-12-21T16:05:36.147Z [bt-black-4036] stopping: error: the full suite could not run at the base e744e77f4983: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-2X6jod/junit.xml'
+2026-12-21T16:05:36.167Z [bt-black-4036] running the full suite at the base e744e77f4983 for the baseline
+2026-12-21T16:05:36.611Z [bt-black-4036] backtest: stopped; hidden scorer: cannot score (the scorer failed: the full suite could not run at the base e744e77f4983: no test report (exit 3): ENOENT: no such file or directory, open '/tmp/hs-junit-BqqtGJ/junit.xml'); our test agrees with the real fix: n/a
+2026-12-21T16:05:36.618Z [night] backtest night 2026-12-21-backtest-ayushks1ngh-black-3: every bug is scored
+2026-12-21T16:05:36.619Z [night] nothing left to fill the night with
+2026-12-21T16:10:33.530Z [night] heartbeat: 8 stopped; 559 min to the deadline
+2026-12-21T16:20:33.557Z [night] heartbeat: 8 stopped; 549 min to the deadline
+2026-12-21T16:30:33.583Z [night] heartbeat: 8 stopped; 539 min to the deadline
+2026-12-21T16:40:33.609Z [night] heartbeat: 8 stopped; 529 min to the deadline
+2026-12-21T16:50:33.634Z [night] heartbeat: 8 stopped; 519 min to the deadline
+2026-12-21T17:00:33.659Z [night] heartbeat: 8 stopped; 509 min to the deadline
+2026-12-21T17:10:33.681Z [night] heartbeat: 8 stopped; 499 min to the deadline
+2026-12-21T17:20:33.703Z [night] heartbeat: 8 stopped; 489 min to the deadline
+2026-12-21T17:30:33.725Z [night] heartbeat: 8 stopped; 479 min to the deadline
+2026-12-21T17:40:33.731Z [night] heartbeat: 8 stopped; 469 min to the deadline
+2026-12-21T17:50:33.754Z [night] heartbeat: 8 stopped; 459 min to the deadline
+2026-12-21T18:00:33.775Z [night] heartbeat: 8 stopped; 449 min to the deadline
+2026-12-21T18:10:33.778Z [night] heartbeat: 8 stopped; 439 min to the deadline
+2026-12-21T18:20:33.802Z [night] heartbeat: 8 stopped; 429 min to the deadline
+2026-12-21T18:30:33.820Z [night] heartbeat: 8 stopped; 419 min to the deadline
+2026-12-21T18:40:33.841Z [night] heartbeat: 8 stopped; 409 min to the deadline
+2026-12-21T18:50:33.858Z [night] heartbeat: 8 stopped; 399 min to the deadline
+2026-12-21T19:00:33.874Z [night] heartbeat: 8 stopped; 389 min to the deadline
+2026-12-21T19:02:23.927Z [night] resuming night 2026-12-21-ayushks1ngh-black-3 for ayushks1ngh/black at base 27ded0d7558a028361aa00c0417f0f6520816dd5
+2026-12-21T19:02:23.927Z [night] log file: runs/2026-12-21-ayushks1ngh-black-3/night-shift.log
+2026-12-21T19:02:23.932Z [night] queued 0 new bug(s)
+2026-12-21T19:02:23.932Z [night] deadline 2026-12-22T01:30:00.000Z (kept from the ledger); no new work after 2026-12-22T01:10:00.000Z
+2026-12-21T19:02:23.938Z [night] starting backtest night 2026-12-21-backtest-ayushks1ngh-black-4 to fill the time
+2026-12-21T19:03:25.011Z [night] backtest: queued 30 past bug(s) in 2026-12-21-backtest-ayushks1ngh-black-4
+2026-12-21T19:03:25.015Z [bt-black-3424] backtest: base 5b7714f76844, maintainers' fix in upstream PR 5521 (hidden)
+2026-12-21T19:03:25.021Z [bt-black-3424] running the full suite at the base 5b7714f76844 for the baseline
+2026-12-21T19:04:14.029Z [bt-black-3424] baseline at 5b7714f76844: 627 passed, 0 failed, 3 skipped
+2026-12-21T19:04:14.271Z [bt-black-3424] triage started
+2026-12-21T19:04:48.244Z [bt-black-3424] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3424-triage: success, 0 permission decision(s), est. $0.1964
+2026-12-21T19:04:48.263Z [bt-black-3424] triage done, now triaged
+2026-12-21T19:04:48.267Z [bt-black-3424] reproduce started
+2026-12-21T19:12:24.035Z [night] heartbeat: 8 stopped; 378 min to the deadline
+2026-12-21T19:15:11.839Z [bt-black-3424] tirion reproduce session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3424: success, 0 permission decision(s), est. $0.9837
+2026-12-21T19:15:11.899Z [bt-black-3424] reproduce done, now reproduced
+2026-12-21T19:15:11.913Z [bt-black-3424] verify started
+2026-12-21T19:15:12.418Z [bt-black-3424] reproduction rejected: tests/hindsight/test_bt_black_3424.py::test_string_processing_line_length_8_is_stable passes on the current code, so it does not show the bug
+2026-12-21T19:15:12.418Z [bt-black-3424] asking Tirion to fix the test (retry 1 of 2)
+2026-12-21T19:17:29.010Z [bt-black-3424] tirion verify session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3424: incomplete, 0 permission decision(s), est. $0.7526
+2026-12-21T19:17:29.029Z [bt-black-3424] tirion session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3424 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-21T19:17:29.544Z [bt-black-3424] reproduction accepted and frozen: tests/hindsight/test_bt_black_3424.py sha256 b8540d16f9b3, commit 20b594be5155
+2026-12-21T19:17:29.551Z [bt-black-3424] verify done, now verified
+2026-12-21T19:17:29.556Z [bt-black-3424] locate started
+2026-12-21T19:17:29.559Z [bt-black-3424] locate skipped
+2026-12-21T19:17:29.563Z [bt-black-3424] fix started
+2026-12-21T19:22:24.114Z [night] heartbeat: 8 stopped; 368 min to the deadline
+2026-12-21T19:23:54.209Z [bt-black-3424] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3424: success, 0 permission decision(s), est. $0.8929
+2026-12-21T19:25:05.679Z [bt-black-3424] fix accepted and committed: 9c95eacda42f
+2026-12-21T19:25:05.683Z [bt-black-3424] fix done, now fixed
+2026-12-21T19:25:05.696Z [bt-black-3424] publish started
+2026-12-21T19:25:05.696Z [bt-black-3424] publish skipped
+2026-12-21T19:25:05.731Z [bt-black-3424] reusing the baseline at 5b7714f76844: 627 passed, 0 failed, 3 skipped
+2026-12-21T19:27:05.072Z [bt-black-3424] backtest: fixed; hidden scorer: differs (with our fix, 1 of the maintainers' tests fail: tests.test_format::test_simple_format[preview_long_strings__small_line_length]); our test agrees with the real fix: no
+2026-12-21T19:27:05.087Z [bt-black-3372] backtest: base f33c3e3c6626, maintainers' fix in upstream PR 5585 (hidden)
+2026-12-21T19:27:05.095Z [bt-black-3372] running the full suite at the base f33c3e3c6626 for the baseline
+2026-12-21T19:27:54.722Z [bt-black-3372] baseline at f33c3e3c6626: 612 passed, 0 failed, 3 skipped
+2026-12-21T19:27:54.956Z [bt-black-3372] triage started
+2026-12-21T19:28:25.596Z [bt-black-3372] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3372-triage: success, 0 permission decision(s), est. $0.1442
+2026-12-21T19:28:25.608Z [bt-black-3372] triage done, now triaged
+2026-12-21T19:28:25.611Z [bt-black-3372] reproduce started
+2026-12-21T19:29:05.045Z [bt-black-3372] tirion reproduce session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3372: incomplete, 0 permission decision(s), est. $0.1834
+2026-12-21T19:29:05.056Z [bt-black-3372] tirion session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3372 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-21T19:29:05.059Z [bt-black-3372] reproduce done, now reproduced
+2026-12-21T19:29:05.064Z [bt-black-3372] verify started
+2026-12-21T19:29:05.699Z [bt-black-3372] reproduction accepted and frozen: tests/hindsight/test_bt_black_3372.py sha256 d79df1294714, commit d439299d76c6
+2026-12-21T19:29:05.705Z [bt-black-3372] verify done, now verified
+2026-12-21T19:29:05.708Z [bt-black-3372] locate started
+2026-12-21T19:29:05.710Z [bt-black-3372] locate skipped
+2026-12-21T19:29:05.713Z [bt-black-3372] fix started
+2026-12-21T19:31:39.678Z [bt-black-3372] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3372: success, 0 permission decision(s), est. $0.8436
+2026-12-21T19:32:24.114Z [night] heartbeat: 8 stopped; 358 min to the deadline
+2026-12-21T19:32:47.394Z [bt-black-3372] fix accepted and committed: 1186bffedf35
+2026-12-21T19:32:47.519Z [bt-black-3372] fix done, now fixed
+2026-12-21T19:32:47.627Z [bt-black-3372] publish started
+2026-12-21T19:32:47.627Z [bt-black-3372] publish skipped
+2026-12-21T19:32:47.948Z [bt-black-3372] reusing the baseline at f33c3e3c6626: 612 passed, 0 failed, 3 skipped
+2026-12-21T19:34:34.618Z [bt-black-3372] backtest: fixed; hidden scorer: differs (with our fix, 1 of the maintainers' tests fail: tests.test_format::test_simple_format[fmtonoff_comments_before_fmt_on]); our test agrees with the real fix: yes
+2026-12-21T19:34:34.624Z [bt-black-2581] backtest: base 92494b594b0b, maintainers' fix in upstream PR 5539 (hidden)
+2026-12-21T19:34:34.632Z [bt-black-2581] running the full suite at the base 92494b594b0b for the baseline
+2026-12-21T19:35:21.979Z [bt-black-2581] baseline at 92494b594b0b: 611 passed, 0 failed, 3 skipped
+2026-12-21T19:35:22.201Z [bt-black-2581] triage started
+2026-12-21T19:35:31.241Z [bt-black-2581] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-2581-triage: failure, 0 permission decision(s), est. $0.0000
+2026-12-21T19:35:31.241Z [bt-black-2581] tirion session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-2581-triage hit the model quota (quota exhausted; resets in 4h 14m (2026-12-22 05:20)); resets at 2026-12-21T23:50:00.000Z
+2026-12-21T19:35:31.265Z [night] model quota exhausted; pausing until 2026-12-22 05:22 UTC+05:30
+2026-12-21T19:42:24.114Z [night] heartbeat: 8 stopped; 348 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T19:52:24.130Z [night] heartbeat: 8 stopped; 338 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T20:02:24.152Z [night] heartbeat: 8 stopped; 328 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T20:12:24.173Z [night] heartbeat: 8 stopped; 318 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T20:22:24.195Z [night] heartbeat: 8 stopped; 308 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T20:32:24.217Z [night] heartbeat: 8 stopped; 298 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T20:42:24.234Z [night] heartbeat: 8 stopped; 288 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T20:52:24.254Z [night] heartbeat: 8 stopped; 278 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T21:02:24.273Z [night] heartbeat: 8 stopped; 268 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T21:12:24.279Z [night] heartbeat: 8 stopped; 258 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T21:22:24.279Z [night] heartbeat: 8 stopped; 248 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T21:32:24.296Z [night] heartbeat: 8 stopped; 238 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T21:42:24.312Z [night] heartbeat: 8 stopped; 228 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T21:52:24.329Z [night] heartbeat: 8 stopped; 218 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T22:02:24.338Z [night] heartbeat: 8 stopped; 208 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T22:12:24.352Z [night] heartbeat: 8 stopped; 198 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T22:22:24.366Z [night] heartbeat: 8 stopped; 188 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T22:32:24.380Z [night] heartbeat: 8 stopped; 178 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T22:42:24.394Z [night] heartbeat: 8 stopped; 168 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T22:52:24.407Z [night] heartbeat: 8 stopped; 158 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T23:02:24.418Z [night] heartbeat: 8 stopped; 148 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T23:12:24.430Z [night] heartbeat: 8 stopped; 138 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T23:22:24.442Z [night] heartbeat: 8 stopped; 128 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T23:32:24.453Z [night] heartbeat: 8 stopped; 118 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T23:42:24.463Z [night] heartbeat: 8 stopped; 108 min to the deadline; paused for the model quota until 2026-12-22 05:22 UTC+05:30
+2026-12-21T23:52:00.019Z [night] model quota pause over
+2026-12-21T23:52:00.022Z [bt-black-2581] backtest: base 92494b594b0b, maintainers' fix in upstream PR 5539 (hidden)
+2026-12-21T23:52:00.033Z [bt-black-2581] reusing the baseline at 92494b594b0b: 611 passed, 0 failed, 3 skipped
+2026-12-21T23:52:00.039Z [bt-black-2581] resuming after no finished steps
+2026-12-21T23:52:00.046Z [bt-black-2581] triage started
+2026-12-21T23:52:24.490Z [night] heartbeat: 8 stopped; 98 min to the deadline
+2026-12-21T23:53:05.771Z [bt-black-2581] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-2581-triage: success, 0 permission decision(s), est. $0.4908
+2026-12-21T23:53:05.781Z [bt-black-2581] stopped at triage: triage: not_bug: The output is valid and stable, and follows Black's documented rule for optional parentheses (`can_omit_invisible_parens` in src/black/lines.py): with a single delimiter they are omitted only if the expression starts or ends with a bracket, which `("...")` does and the bare string does not. Preferring the hugging layout is a style preference for valid code, not a crash, AST change, instability or regression.
+2026-12-21T23:53:05.793Z [bt-black-2581] reusing the baseline at 92494b594b0b: 611 passed, 0 failed, 3 skipped
+2026-12-21T23:54:10.203Z [bt-black-2581] backtest: stopped; hidden scorer: no fix (our checks accepted no fix); our test agrees with the real fix: n/a
+2026-12-21T23:54:10.219Z [bt-black-3466] backtest: base 6112e64586f2, maintainers' fix in upstream PR 5544 (hidden)
+2026-12-21T23:54:10.243Z [bt-black-3466] running the full suite at the base 6112e64586f2 for the baseline
+2026-12-21T23:55:49.547Z [bt-black-3466] baseline at 6112e64586f2: 610 passed, 0 failed, 3 skipped
+2026-12-21T23:55:50.398Z [bt-black-3466] triage started
+2026-12-21T23:56:58.014Z [bt-black-3466] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3466-triage: success, 0 permission decision(s), est. $0.3885
+2026-12-21T23:56:58.062Z [bt-black-3466] triage done, now triaged
+2026-12-21T23:56:58.070Z [bt-black-3466] reproduce started
+2026-12-21T23:58:35.011Z [bt-black-3466] tirion reproduce session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3466: incomplete, 0 permission decision(s), est. $0.8438
+2026-12-21T23:58:35.023Z [bt-black-3466] tirion session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3466 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-21T23:58:35.026Z [bt-black-3466] reproduce done, now reproduced
+2026-12-21T23:58:35.030Z [bt-black-3466] verify started
+2026-12-21T23:58:35.797Z [bt-black-3466] reproduction accepted and frozen: tests/hindsight/test_bt_black_3466.py sha256 69ecfce6bb92, commit d55f38bbed82
+2026-12-21T23:58:35.805Z [bt-black-3466] verify done, now verified
+2026-12-21T23:58:35.809Z [bt-black-3466] locate started
+2026-12-21T23:58:35.811Z [bt-black-3466] locate skipped
+2026-12-21T23:58:35.815Z [bt-black-3466] fix started
+2026-12-22T00:02:24.627Z [night] heartbeat: 8 stopped; 88 min to the deadline
+2026-12-22T00:02:40.518Z [bt-black-3466] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3466: success, 0 permission decision(s), est. $1.0948
+2026-12-22T00:03:31.049Z [bt-black-3466] fix rejected: without preview and the frozen test, the full suite passed 611 tests, not the 610 expected from the base; a style fix must not change the stable output; put it behind a preview feature
+2026-12-22T00:03:31.050Z [bt-black-3466] asking Tirion to fix it again (try 2 of 3)
+2026-12-22T00:06:41.694Z [bt-black-3466] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3466: success, 0 permission decision(s), est. $0.7873
+2026-12-22T00:07:45.166Z [bt-black-3466] fix rejected: without preview and the frozen test, the full suite passed 611 tests, not the 610 expected from the base; a style fix must not change the stable output; put it behind a preview feature
+2026-12-22T00:07:45.166Z [bt-black-3466] asking Tirion to fix it again (try 3 of 3)
+2026-12-22T00:08:28.491Z [bt-black-3466] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3466: success, 0 permission decision(s), est. $0.7505
+2026-12-22T00:09:29.820Z [bt-black-3466] fix rejected: without preview and the frozen test, the full suite passed 611 tests, not the 610 expected from the base; a style fix must not change the stable output; put it behind a preview feature
+2026-12-22T00:09:29.825Z [bt-black-3466] stopped at fix: fix: fix rejected after 3 tries: without preview and the frozen test, the full suite passed 611 tests, not the 610 expected from the base; a style fix must not change the stable output; put it behind a preview feature
+2026-12-22T00:09:29.851Z [bt-black-3466] reusing the baseline at 6112e64586f2: 610 passed, 0 failed, 3 skipped
+2026-12-22T00:10:18.510Z [bt-black-3466] backtest: stopped; hidden scorer: no fix (our checks accepted no fix); our test agrees with the real fix: yes
+2026-12-22T00:10:18.550Z [bt-black-3664] backtest: base b7f9e86ea23d, maintainers' fix in upstream PR 5515 (hidden)
+2026-12-22T00:10:18.557Z [bt-black-3664] running the full suite at the base b7f9e86ea23d for the baseline
+2026-12-22T00:11:05.084Z [bt-black-3664] baseline at b7f9e86ea23d: 605 passed, 0 failed, 3 skipped
+2026-12-22T00:11:05.316Z [bt-black-3664] triage started
+2026-12-22T00:11:36.735Z [bt-black-3664] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3664-triage: success, 0 permission decision(s), est. $0.2458
+2026-12-22T00:11:37.157Z [bt-black-3664] stopped at triage: triage: not_bug: Not merging raw strings is deliberate: StringMerger._validate_msg in src/black/trans.py explicitly rejects any string group with an 'r' prefix and documents that exclusion. The reported output is valid and equivalent to the input, so merging raw strings would be an enhancement to the unstable string_processing feature.
+2026-12-22T00:11:37.198Z [bt-black-3664] reusing the baseline at b7f9e86ea23d: 605 passed, 0 failed, 3 skipped
+2026-12-22T00:12:23.288Z [bt-black-3664] backtest: stopped; hidden scorer: no fix (our checks accepted no fix); our test agrees with the real fix: n/a
+2026-12-22T00:12:23.300Z [bt-black-2105] backtest: base 158aa3c0af7d, maintainers' fix in upstream PR 5513 (hidden)
+2026-12-22T00:12:23.309Z [bt-black-2105] running the full suite at the base 158aa3c0af7d for the baseline
+2026-12-22T00:12:24.602Z [night] heartbeat: 8 stopped; 78 min to the deadline
+2026-12-22T00:13:10.076Z [bt-black-2105] baseline at 158aa3c0af7d: 601 passed, 0 failed, 3 skipped
+2026-12-22T00:13:10.308Z [bt-black-2105] triage started
+2026-12-22T00:13:26.179Z [bt-black-2105] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-2105-triage: success, 0 permission decision(s), est. $0.1204
+2026-12-22T00:13:26.189Z [bt-black-2105] stopped at triage: triage: out_of_scope: The error comes from `multiprocessing.Manager()`, which `schedule_formatting` in `src/black/concurrency.py` uses to create the lock for parallel `--diff` output; its Unix socket path exceeds the operating system's length limit when TMPDIR is very long. It depends on the concurrency machinery and the OS environment, not on black's formatting, parsing, file discovery or configuration logic.
+2026-12-22T00:13:26.200Z [bt-black-2105] reusing the baseline at 158aa3c0af7d: 601 passed, 0 failed, 3 skipped
+2026-12-22T00:13:27.263Z [bt-black-2105] backtest: stopped; hidden scorer: no fix (our checks accepted no fix); our test agrees with the real fix: n/a
+2026-12-22T00:13:27.271Z [bt-black-3497] backtest: base 40f4eab40a48, maintainers' fix in upstream PR 5558 (hidden)
+2026-12-22T00:13:27.279Z [bt-black-3497] running the full suite at the base 40f4eab40a48 for the baseline
+2026-12-22T00:14:13.301Z [bt-black-3497] baseline at 40f4eab40a48: 586 passed, 0 failed, 3 skipped
+2026-12-22T00:14:13.529Z [bt-black-3497] triage started
+2026-12-22T00:14:51.322Z [bt-black-3497] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3497-triage: success, 0 permission decision(s), est. $0.2515
+2026-12-22T00:14:51.332Z [bt-black-3497] triage done, now triaged
+2026-12-22T00:14:51.336Z [bt-black-3497] reproduce started
+2026-12-22T00:15:35.923Z [bt-black-3497] tirion reproduce session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3497: incomplete, 0 permission decision(s), est. $0.2078
+2026-12-22T00:15:35.929Z [bt-black-3497] tirion session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3497 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-22T00:15:35.932Z [bt-black-3497] reproduce done, now reproduced
+2026-12-22T00:15:35.937Z [bt-black-3497] verify started
+2026-12-22T00:15:36.603Z [bt-black-3497] reproduction accepted and frozen: tests/hindsight/test_bt_black_3497.py sha256 ce4f6f220160, commit a75bc3a2b5f9
+2026-12-22T00:15:36.608Z [bt-black-3497] verify done, now verified
+2026-12-22T00:15:36.612Z [bt-black-3497] locate started
+2026-12-22T00:15:36.614Z [bt-black-3497] locate skipped
+2026-12-22T00:15:36.616Z [bt-black-3497] fix started
+2026-12-22T00:17:46.886Z [bt-black-3497] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3497: success, 0 permission decision(s), est. $0.6230
+2026-12-22T00:18:44.254Z [bt-black-3497] fix accepted and committed: cf37c40d4ab7
+2026-12-22T00:18:44.260Z [bt-black-3497] fix done, now fixed
+2026-12-22T00:18:44.269Z [bt-black-3497] publish started
+2026-12-22T00:18:44.269Z [bt-black-3497] publish skipped
+2026-12-22T00:18:44.289Z [bt-black-3497] reusing the baseline at 40f4eab40a48: 586 passed, 0 failed, 3 skipped
+2026-12-22T00:20:38.238Z [bt-black-3497] backtest: fixed; hidden scorer: matches maintainers (with our fix, 1 maintainers' test(s) that failed at the base pass); our test agrees with the real fix: yes
+2026-12-22T00:20:38.244Z [bt-black-3681] backtest: base 4fb2897a7ac5, maintainers' fix in upstream PR 5498 (hidden)
+2026-12-22T00:20:38.253Z [bt-black-3681] running the full suite at the base 4fb2897a7ac5 for the baseline
+2026-12-22T00:21:25.143Z [bt-black-3681] baseline at 4fb2897a7ac5: 558 passed, 0 failed, 3 skipped
+2026-12-22T00:21:25.366Z [bt-black-3681] triage started
+2026-12-22T00:22:10.453Z [bt-black-3681] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3681-triage: success, 0 permission decision(s), est. $0.2979
+2026-12-22T00:22:10.467Z [bt-black-3681] triage done, now triaged
+2026-12-22T00:22:10.471Z [bt-black-3681] reproduce started
+2026-12-22T00:22:24.615Z [night] heartbeat: 8 stopped; 68 min to the deadline
+2026-12-22T00:22:43.461Z [bt-black-3681] tirion reproduce session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3681: incomplete, 0 permission decision(s), est. $0.2693
+2026-12-22T00:22:43.472Z [bt-black-3681] tirion session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3681 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-22T00:22:43.474Z [bt-black-3681] reproduce done, now reproduced
+2026-12-22T00:22:43.477Z [bt-black-3681] verify started
+2026-12-22T00:22:44.138Z [bt-black-3681] reproduction accepted and frozen: tests/hindsight/test_bt_black_3681.py sha256 e5d8e9e3b47c, commit 42dae7ea831a
+2026-12-22T00:22:44.144Z [bt-black-3681] verify done, now verified
+2026-12-22T00:22:44.147Z [bt-black-3681] locate started
+2026-12-22T00:22:44.149Z [bt-black-3681] locate skipped
+2026-12-22T00:22:44.151Z [bt-black-3681] fix started
+2026-12-22T00:24:32.782Z [bt-black-3681] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3681: success, 0 permission decision(s), est. $0.7218
+2026-12-22T00:25:17.919Z [bt-black-3681] fix accepted and committed: 16769202d7dc
+2026-12-22T00:25:17.922Z [bt-black-3681] fix done, now fixed
+2026-12-22T00:25:17.925Z [bt-black-3681] publish started
+2026-12-22T00:25:17.925Z [bt-black-3681] publish skipped
+2026-12-22T00:25:17.936Z [bt-black-3681] reusing the baseline at 4fb2897a7ac5: 558 passed, 0 failed, 3 skipped
+2026-12-22T00:26:49.107Z [bt-black-3681] backtest: fixed; hidden scorer: matches maintainers (with our fix, 1 maintainers' test(s) that failed at the base pass); our test agrees with the real fix: yes
+2026-12-22T00:26:49.115Z [bt-black-3113] backtest: base 939fa93a1327, maintainers' fix in upstream PR 5442 (hidden)
+2026-12-22T00:26:49.123Z [bt-black-3113] running the full suite at the base 939fa93a1327 for the baseline
+2026-12-22T00:27:33.340Z [bt-black-3113] baseline at 939fa93a1327: 555 passed, 0 failed, 3 skipped
+2026-12-22T00:27:33.570Z [bt-black-3113] triage started
+2026-12-22T00:28:36.112Z [bt-black-3113] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3113-triage: success, 0 permission decision(s), est. $0.3485
+2026-12-22T00:28:36.124Z [bt-black-3113] triage done, now triaged
+2026-12-22T00:28:36.127Z [bt-black-3113] reproduce started
+2026-12-22T00:29:08.196Z [bt-black-3113] tirion reproduce session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3113: incomplete, 0 permission decision(s), est. $0.1805
+2026-12-22T00:29:08.203Z [bt-black-3113] tirion session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3113 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-22T00:29:08.205Z [bt-black-3113] reproduce done, now reproduced
+2026-12-22T00:29:08.208Z [bt-black-3113] verify started
+2026-12-22T00:29:08.894Z [bt-black-3113] reproduction accepted and frozen: tests/hindsight/test_bt_black_3113.py sha256 2cc84a2296e7, commit c8272aaf85fa
+2026-12-22T00:29:08.901Z [bt-black-3113] verify done, now verified
+2026-12-22T00:29:08.904Z [bt-black-3113] locate started
+2026-12-22T00:29:08.906Z [bt-black-3113] locate skipped
+2026-12-22T00:29:08.910Z [bt-black-3113] fix started
+2026-12-22T00:32:24.724Z [night] heartbeat: 8 stopped; 58 min to the deadline
+2026-12-22T00:37:27.050Z [bt-black-3113] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3113: success, 0 permission decision(s), est. $1.1905
+2026-12-22T00:38:22.020Z [bt-black-3113] fix rejected: without preview and the frozen test, the full suite passed 556 tests, not the 555 expected from the base; a style fix must not change the stable output; put it behind a preview feature
+2026-12-22T00:38:22.020Z [bt-black-3113] asking Tirion to fix it again (try 2 of 3)
+2026-12-22T00:42:23.333Z [bt-black-3113] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3113: success, 0 permission decision(s), est. $0.8645
+2026-12-22T00:42:24.716Z [night] heartbeat: 8 stopped; 48 min to the deadline
+2026-12-22T00:43:08.282Z [bt-black-3113] fix rejected: without preview and the frozen test, the full suite passed 556 tests, not the 555 expected from the base; a style fix must not change the stable output; put it behind a preview feature
+2026-12-22T00:43:08.283Z [bt-black-3113] asking Tirion to fix it again (try 3 of 3)
+2026-12-22T00:43:49.081Z [bt-black-3113] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3113: success, 0 permission decision(s), est. $0.7631
+2026-12-22T00:44:35.215Z [bt-black-3113] fix rejected: without preview and the frozen test, the full suite passed 556 tests, not the 555 expected from the base; a style fix must not change the stable output; put it behind a preview feature
+2026-12-22T00:44:35.219Z [bt-black-3113] stopped at fix: fix: fix rejected after 3 tries: without preview and the frozen test, the full suite passed 556 tests, not the 555 expected from the base; a style fix must not change the stable output; put it behind a preview feature
+2026-12-22T00:44:35.232Z [bt-black-3113] reusing the baseline at 939fa93a1327: 555 passed, 0 failed, 3 skipped
+2026-12-22T00:45:20.692Z [bt-black-3113] backtest: stopped; hidden scorer: no fix (our checks accepted no fix); our test agrees with the real fix: yes
+2026-12-22T00:45:20.700Z [bt-black-5488] backtest: base 27c6fd024f97, maintainers' fix in upstream PR 5492 (hidden)
+2026-12-22T00:45:20.709Z [bt-black-5488] running the full suite at the base 27c6fd024f97 for the baseline
+2026-12-22T00:46:05.026Z [bt-black-5488] baseline at 27c6fd024f97: 555 passed, 0 failed, 3 skipped
+2026-12-22T00:46:05.286Z [bt-black-5488] triage started
+2026-12-22T00:47:11.141Z [bt-black-5488] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-5488-triage: success, 0 permission decision(s), est. $0.3931
+2026-12-22T00:47:11.181Z [bt-black-5488] triage done, now triaged
+2026-12-22T00:47:11.188Z [bt-black-5488] reproduce started
+2026-12-22T00:47:56.513Z [bt-black-5488] tirion reproduce session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-5488: incomplete, 0 permission decision(s), est. $0.2024
+2026-12-22T00:47:56.535Z [bt-black-5488] tirion session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-5488 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-22T00:47:56.542Z [bt-black-5488] reproduce done, now reproduced
+2026-12-22T00:47:56.548Z [bt-black-5488] verify started
+2026-12-22T00:47:58.283Z [bt-black-5488] reproduction accepted and frozen: tests/hindsight/test_bt_black_5488.py sha256 3bfdbf32b97f, commit 9befda9bc43d
+2026-12-22T00:47:58.293Z [bt-black-5488] verify done, now verified
+2026-12-22T00:47:58.298Z [bt-black-5488] locate started
+2026-12-22T00:47:58.303Z [bt-black-5488] locate skipped
+2026-12-22T00:47:58.310Z [bt-black-5488] fix started
+2026-12-22T00:52:06.081Z [bt-black-5488] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-5488: success, 0 permission decision(s), est. $1.3742
+2026-12-22T00:52:24.716Z [night] heartbeat: 8 stopped; 38 min to the deadline
+2026-12-22T00:52:50.965Z [bt-black-5488] fix accepted and committed: 412051197689
+2026-12-22T00:52:50.968Z [bt-black-5488] fix done, now fixed
+2026-12-22T00:52:50.971Z [bt-black-5488] publish started
+2026-12-22T00:52:50.971Z [bt-black-5488] publish skipped
+2026-12-22T00:52:50.982Z [bt-black-5488] reusing the baseline at 27c6fd024f97: 555 passed, 0 failed, 3 skipped
+2026-12-22T00:54:18.564Z [bt-black-5488] backtest: fixed; hidden scorer: differs (with our fix, 1 of the maintainers' tests fail: tests.test_format::test_simple_format[preview_long_dict_values]); our test agrees with the real fix: yes
+2026-12-22T00:54:18.570Z [bt-black-4052] backtest: base 77c0cae18bcc, maintainers' fix in upstream PR 5436 (hidden)
+2026-12-22T00:54:18.577Z [bt-black-4052] running the full suite at the base 77c0cae18bcc for the baseline
+2026-12-22T00:55:01.964Z [bt-black-4052] baseline at 77c0cae18bcc: 542 passed, 0 failed, 3 skipped
+2026-12-22T00:55:02.186Z [bt-black-4052] triage started
+2026-12-22T00:55:28.731Z [bt-black-4052] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-4052-triage: success, 0 permission decision(s), est. $0.2218
+2026-12-22T00:55:28.748Z [bt-black-4052] triage done, now triaged
+2026-12-22T00:55:28.751Z [bt-black-4052] reproduce started
+2026-12-22T00:56:06.030Z [bt-black-4052] tirion reproduce session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-4052: incomplete, 0 permission decision(s), est. $0.2586
+2026-12-22T00:56:06.042Z [bt-black-4052] tirion session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-4052 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-22T00:56:06.045Z [bt-black-4052] reproduce done, now reproduced
+2026-12-22T00:56:06.048Z [bt-black-4052] verify started
+2026-12-22T00:56:06.714Z [bt-black-4052] reproduction accepted and frozen: tests/hindsight/test_bt_black_4052.py sha256 70fe6f728706, commit 63b99a150dd2
+2026-12-22T00:56:06.720Z [bt-black-4052] verify done, now verified
+2026-12-22T00:56:06.723Z [bt-black-4052] locate started
+2026-12-22T00:56:06.727Z [bt-black-4052] locate skipped
+2026-12-22T00:56:06.731Z [bt-black-4052] fix started
+2026-12-22T00:59:13.764Z [bt-black-4052] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-4052: success, 0 permission decision(s), est. $0.9260
+2026-12-22T00:59:57.855Z [bt-black-4052] fix rejected: the full suite has 1 failure(s) it did not have before: tests.test_format::test_simple_format[line_ranges_diff_edge_case]
+2026-12-22T00:59:57.856Z [bt-black-4052] asking Tirion to fix it again (try 2 of 3)
+2026-12-22T01:00:51.181Z [bt-black-4052] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-4052: success, 0 permission decision(s), est. $0.5495
+2026-12-22T01:01:35.278Z [bt-black-4052] fix rejected: the full suite has 1 failure(s) it did not have before: tests.test_format::test_simple_format[line_ranges_diff_edge_case]
+2026-12-22T01:01:35.279Z [bt-black-4052] asking Tirion to fix it again (try 3 of 3)
+2026-12-22T01:01:56.238Z [bt-black-4052] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-4052: success, 0 permission decision(s), est. $0.5124
+2026-12-22T01:02:24.717Z [night] heartbeat: 8 stopped; 28 min to the deadline
+2026-12-22T01:02:41.760Z [bt-black-4052] fix rejected: the full suite has 1 failure(s) it did not have before: tests.test_format::test_simple_format[line_ranges_diff_edge_case]
+2026-12-22T01:02:41.764Z [bt-black-4052] stopped at fix: fix: fix rejected after 3 tries: the full suite has 1 failure(s) it did not have before: tests.test_format::test_simple_format[line_ranges_diff_edge_case]
+2026-12-22T01:02:41.780Z [bt-black-4052] reusing the baseline at 77c0cae18bcc: 542 passed, 0 failed, 3 skipped
+2026-12-22T01:03:26.784Z [bt-black-4052] backtest: stopped; hidden scorer: no fix (our checks accepted no fix); our test agrees with the real fix: yes
+2026-12-22T01:03:26.796Z [bt-black-3713] backtest: base e74a32413083, maintainers' fix in upstream PR 5455 (hidden)
+2026-12-22T01:03:26.802Z [bt-black-3713] running the full suite at the base e74a32413083 for the baseline
+2026-12-22T01:04:08.581Z [bt-black-3713] baseline at e74a32413083: 527 passed, 0 failed, 3 skipped
+2026-12-22T01:04:08.801Z [bt-black-3713] triage started
+2026-12-22T01:04:57.036Z [bt-black-3713] tirion triage session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3713-triage: success, 0 permission decision(s), est. $0.2370
+2026-12-22T01:04:57.054Z [bt-black-3713] triage done, now triaged
+2026-12-22T01:04:57.057Z [bt-black-3713] reproduce started
+2026-12-22T01:05:28.938Z [bt-black-3713] tirion reproduce session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3713: incomplete, 0 permission decision(s), est. $0.1579
+2026-12-22T01:05:28.949Z [bt-black-3713] tirion session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3713 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-22T01:05:28.951Z [bt-black-3713] reproduce done, now reproduced
+2026-12-22T01:05:28.954Z [bt-black-3713] verify started
+2026-12-22T01:05:29.607Z [bt-black-3713] reproduction accepted and frozen: tests/hindsight/test_bt_black_3713.py sha256 768094f2ad7e, commit ac6904ee32a1
+2026-12-22T01:05:29.613Z [bt-black-3713] verify done, now verified
+2026-12-22T01:05:29.616Z [bt-black-3713] locate started
+2026-12-22T01:05:29.618Z [bt-black-3713] locate skipped
+2026-12-22T01:05:29.621Z [bt-black-3713] fix started
+2026-12-22T01:09:25.803Z [bt-black-3713] tirion fix-1 session hs-2026-12-21-backtest-ayushks1ngh-black-4-bt-black-3713: success, 0 permission decision(s), est. $0.7162
+2026-12-22T01:10:08.534Z [bt-black-3713] fix accepted and committed: 4d29801830c8
+2026-12-22T01:10:08.537Z [bt-black-3713] fix done, now fixed
+2026-12-22T01:10:08.540Z [bt-black-3713] publish started
+2026-12-22T01:10:08.540Z [bt-black-3713] publish skipped
+2026-12-22T01:10:08.551Z [bt-black-3713] reusing the baseline at e74a32413083: 527 passed, 0 failed, 3 skipped
+2026-12-22T01:11:33.524Z [bt-black-3713] backtest: fixed; hidden scorer: matches maintainers (with our fix, 1 maintainers' test(s) that failed at the base pass); our test agrees with the real fix: yes
+2026-12-22T01:11:33.530Z [night] less than 20 min to the deadline: starting no new work
+2026-12-22T01:11:33.533Z [night] work lane idle; 8 stopped; night finished
+2026-12-22T01:11:33.549Z [night] morning report: runs/2026-12-21-ayushks1ngh-black-3/morning-report.md
+2026-12-22T01:11:33.571Z [black-2542] outcome stopped: triage: out_of_scope: Black itself handles input without a trailing newline: black.format_str gives valid, stable output, and `black --diff -` succeeds, printing the standard '\ No newline at end of file' unified-diff marker. The error only appears in the Visual Studio/PTVS integration, which most likely fails to parse that diff, so it is an editor-plugin issue that a Black unit test cannot show.; tirion cost est. $0.1405
+2026-12-22T01:11:33.571Z [black-2491] outcome stopped: triage: out_of_scope: Reproduced: only with Preview.string_processing (the string transformers in linegen plus delimiter_split) does black break before `==`; stable and plain --preview leave the input unchanged. The preview output is valid, keeps the AST and is stable, and the reporter only asks that the two be consistent without saying which is right, so this is a design discussion about what the string_processing preview style should become, not a concrete defect.; tirion cost est. $0.1607
+2026-12-22T01:11:33.571Z [black-2479] outcome stopped: triage: out_of_scope: The file is truncated or wiped only when the disk fills up partway through black's in-place write-back (format_file_in_place). That depends on the host filesystem being out of space, not on black's formatting, parsing, file-discovery or config logic, so a test with ordinary temporary files cannot show it.; tirion cost est. $0.1027
+2026-12-22T01:11:33.571Z [black-2407] outcome stopped: triage: not_bug: This is a feature request for test infrastructure: add a repo that uses every Python syntax, or the CPython test suite, to black-primer to catch new-syntax failures early. It reports no concrete formatting or parsing defect.; tirion cost est. $0.0930
+2026-12-22T01:11:33.572Z [black-2048] outcome stopped: triage: out_of_scope: The PermissionError comes from pathlib's Path.resolve() on Windows network drives (CPython issue 22299), which black calls in find_project_root. It depends on the operating system and the network filesystem, so a test with temporary files and directories can't reproduce it.; tirion cost est. $0.0983
+2026-12-22T01:11:33.572Z [black-1767] outcome stopped: triage: out_of_scope: The failure is in the Vim plugin's virtualenv bootstrap (autoload/black.vim, _initialize_black_env), caused by NixOS's read-only store and wrapped Python executables. That is an OS, editor plugin and packaging problem that a formatter unit test can't reproduce.; tirion cost est. $0.1067
+2026-12-22T01:11:33.572Z [black-1657] outcome stopped: triage: not_bug: Black's documented trailing-comma rule (docs/the_black_code_style/current_style.md) adds commas only when a bracket's contents are split one element per line at commas; a single-argument call is wrapped by the right-hand split instead, so the missing comma is intended. Asking for the comma is a request for a new stable style, with no crash, invalid output, instability or regression.; tirion cost est. $0.1391
+2026-12-22T01:11:33.572Z [black-1581] outcome stopped: triage: needs_info: The report describes a large slowdown (about 1.6s to 58s) on a 1500-line file of a long list of objects, but it does not include the file or any snippet, so no test can reproduce it or show which part of black's formatting is slow. (ask: Could you share the file, or a smaller snippet of the long list of objects, that runs much slower on the newer black, along with any options or pyproject.toml settings you use?); tirion cost est. $0.1003
