@@ -50,6 +50,22 @@ export function nightIdFor(target: string, startedAt: string): string {
   return `${startedAt.slice(0, 10)}-${target.replace(/[/:]/g, "-")}`;
 }
 
+/**
+ * What a night's id carries besides its date and target: a scratch ledger's `tag`, and the `-2`, `-3`
+ * of a second night on the same day (`""` for the first). The inverse of how `startOrResumeNight` names a night.
+ */
+export function nightIdParts(night: Pick<Night, "id" | "target" | "startedAt">): { tag?: string; suffix: string } {
+  const date = night.startedAt.slice(0, 10);
+  const name = nightIdFor(night.target, night.startedAt).slice(date.length);
+  const at = night.id.lastIndexOf(name);
+  const suffix = night.id.slice(at + name.length);
+  if (at < date.length || !/^(-\d+)?$/.test(suffix)) {
+    throw new Error(`night id ${night.id} does not name ${night.target} on ${date}`);
+  }
+  const tag = night.id.slice(date.length + 1, at);
+  return { ...(tag === "" ? {} : { tag }), suffix };
+}
+
 /** The unfinished night for `target`, if there is one. */
 export function currentNight(ledger: Ledger, target: string): Night | undefined {
   const row = ledger.db.prepare("SELECT * FROM nights WHERE target = ? AND status = 'running'").get(target);
@@ -106,6 +122,11 @@ export function keepDeadline(ledger: Ledger, nightId: string, deadline: Date | u
     ledger.db.prepare("UPDATE nights SET deadline = ? WHERE id = ?").run(value, nightId);
     return value;
   });
+}
+
+/** Sets the night's deadline, or clears it, whatever it was: a new run of a night whose last run is over. */
+export function replaceDeadline(ledger: Ledger, nightId: string, deadline: Date | undefined): void {
+  ledger.db.prepare("UPDATE nights SET deadline = ? WHERE id = ?").run(deadline?.toISOString() ?? null, nightId);
 }
 
 /** Records that a process started, resumed or cleanly ended the night, or that `signal` stopped it. */

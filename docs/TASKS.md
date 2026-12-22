@@ -100,6 +100,7 @@ All crew code is written with Tirion. If you use another AI tool, add it to the 
 - [x] Crew memory: rejections by code become expiring lessons per target and role with `@future-agi/omega-memory`, given to later prompts as data and listed in both reports; no report or model text can get into one (D59). (Tirion)
 - [x] `npm run watch`: a read-only live view of the night for a terminal (time left, model quota, current step with the Skeptic's progress, queue, bug bank, gate and backtest lanes, last 8 log events, kills, cost), and `--once` for one frame (D60). (Tirion)
 - [x] The handover after real use: SIGINT and SIGTERM are recorded as a stop on purpose, not a kill; the timeline, its table and the header show the past bugs the backtest lane worked on; table headers no longer wrap mid-word (D61). (Tirion)
+- [x] Two backtest bugs from the first real packaging run: the scorecard folder of a scratch ledger is `runs/backtest-<date>-<tag>[-N]`, not a mangled id; a backtest run on its own pauses for the model quota as a live night does, resumes the same bug, and takes `--until` and `--hours` (D62). (Tirion)
 - [x] With `GITHUB_TOKEN` set, run the pre-flight and `--backtest --mine-only` for `ayushks1ngh/packaging` (D57). Done 22 Dec: every check passed except "No other night", because the black night was running. The miner found 7 cases among 18 closed bugs (577, 831, 909, 504, 766, 978, 810). (a person)
 
 - [ ] Demo video, 3 minutes or less: Tirion building the crew with SonarQube checks, a night at work, the pull-the-plug test, the morning report.

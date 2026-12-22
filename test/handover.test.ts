@@ -645,6 +645,14 @@ describe("how far to trust it", () => {
     expect(trust).toContain('href="../backtest-2026-12-20-2/scorecard.md"');
     expect(latestScorecard(runsDir, "octocat/none")).toBeUndefined();
   });
+
+  it("finds the scorecard of a scratch ledger's backtest, and not a folder with a mangled name", () => {
+    full();
+    scorecard("backtest-2026-12-20", scored("2026-12-20T00:00:00Z", 1));
+    scorecard("backtest-2026-12-221ngh-packaging", scored("2026-12-22T09:00:00Z", 2));
+    scorecard("backtest-2026-12-21-scratch-night-2", scored("2026-12-21T09:00:00Z", 4));
+    expect(part(page(), "trust")).toContain('href="../backtest-2026-12-21-scratch-night-2/scorecard.md"');
+  });
 });
 
 describe("html", () => {

@@ -6,7 +6,6 @@ import {
   DEFAULT_LEDGER_PATH,
   deferBug,
   earlierBugsIn,
-  endQuotaPause,
   enqueueBugs,
   finishNight,
   getBug,
@@ -16,22 +15,20 @@ import {
   loadCheckpoint,
   moveBug,
   openLedger,
-  openQuotaPause,
   recordCarriedOver,
   recordNightEvent,
   recordOutsideError,
-  recordQuotaPause,
   setNote,
   startOrResumeNight,
   unfinishedBugs,
   type Bug,
   type BugInput,
   type Ledger,
-  type QuotaPause,
 } from "./ledger/index.js";
 import { onRetry, outsideError } from "./net/retry.js";
 import { inGateRound, resumeBug, runGateRound, type BugRunDeps, type StepFns } from "./omega/bug-workflow.js";
 import { DEFAULT_JOURNAL_PATH, openJournal, type Journal } from "./omega/effects.js";
+import { quotaPauser } from "./quota-pause.js";
 import { writeMorningReport } from "./report/report.js";
 import type { HistoryDecision } from "./roles/history.js";
 import { nightLogPath, openRunLog, type RunLog, type RunLogOptions } from "./run-log.js";
@@ -45,8 +42,6 @@ export const GATE_POLL_MS = 30_000;
 export const STOP_BEFORE_MS = 20 * 60_000;
 /** How often the night writes a heartbeat line, so the log has no long silent gaps. */
 export const HEARTBEAT_MS = 10 * 60_000;
-/** After a quota pause, model work starts again this long after the quota's reset time. */
-export const QUOTA_MARGIN_MS = 2 * 60_000;
 /** A bug whose step failed on a transient outside error, after its retries, waits this long (D43). */
 export const OUTSIDE_DEFER_MS = 10 * 60_000;
 /** A bug is deferred for outside errors at most this many times; the next one stops it. */
@@ -75,7 +70,7 @@ export type Fill = (context: GateContext, canStart: () => boolean) => Promise<bo
 /** Calls `fn` every `ms` until the returned function is called. */
 export type Every = (ms: number, fn: () => void) => () => void;
 
-const realEvery: Every = (ms, fn) => {
+export const realEvery: Every = (ms, fn) => {
   const timer = setInterval(fn, ms);
   timer.unref();
   return () => clearInterval(timer);
@@ -207,53 +202,33 @@ export async function runNight(options: NightOptions): Promise<NightSummary> {
       options.gate === undefined
         ? []
         : [...unfinishedBugs(ledger, night.id).filter((bug) => GATE_LANE_STATES.includes(bug.state)), ...earlierBugsIn(ledger, night.id, GATE_LANE_STATES)];
-    let paused: QuotaPause | undefined;
-    const stopHeartbeat = (options.every ?? realEvery)(options.heartbeatMs ?? HEARTBEAT_MS, () => {
-      const left = deadline === undefined ? "" : `; ${Math.max(0, Math.round((Date.parse(deadline) - clock().getTime()) / 60_000))} min to the deadline`;
-      const pause = paused === undefined ? "" : `; paused for the model quota until ${localTime(new Date(paused.resumeAt))}`;
-      log(`heartbeat: ${describe(statesOf(ledger, night.id))}${left}${pause}`);
-    });
-
     // The bug whose step hit the quota goes first once the pause is over.
     let resumeFirst: string | undefined;
-    // Waits out a quota pause in steps of at most `pollMs`, polling the gate lane, which uses no model.
-    const waitOut = async (pause: QuotaPause) => {
-      paused = pause;
-      const resumeAt = Date.parse(pause.resumeAt);
-      while (clock().getTime() < resumeAt && canStart()) {
-        const untilCutoff = cutoff === undefined ? pollMs : cutoff - clock().getTime();
-        await sleep(Math.max(0, Math.min(pollMs, resumeAt - clock().getTime(), untilCutoff)));
+    const pauser = quotaPauser({
+      ledger,
+      nightId: night.id,
+      log,
+      clock,
+      sleep,
+      pollMs,
+      what: "night",
+      ...(cutoff === undefined ? {} : { cutoff }),
+      // The gate lane uses no model, so it goes on during the pause.
+      onPoll: async () => {
         if (gateWaiting().length > 0) {
           await gatePass();
         }
-      }
-      paused = undefined;
-      endQuotaPause(ledger, pause.id);
-      resumeFirst = pause.bugId;
-      log(`model quota pause over${pause.bugId === undefined ? "" : `; resuming bug ${pause.bugId}`}`);
-    };
-    // Records the pause; returns false when the quota comes back after the night's stop time.
-    const pauseFor = async (error: QuotaExhaustedError, bugId: string | undefined): Promise<boolean> => {
-      const resumeAt = new Date(error.resetsAt.getTime() + QUOTA_MARGIN_MS);
-      const endsNight = cutoff !== undefined && resumeAt.getTime() >= cutoff;
-      const pause = recordQuotaPause(ledger, night.id, {
-        ...(bugId === undefined ? {} : { bugId }),
-        resetsAt: error.resetsAt.toISOString(),
-        resumeAt: resumeAt.toISOString(),
-        endsNight,
-      });
-      if (endsNight) {
-        log(
-          `model quota exhausted; it resets at ${localTime(error.resetsAt)}, after the night's stop time ` +
-            `${localTime(new Date(cutoff as number))}: ending the night`,
-          bugId,
-        );
-        return false;
-      }
-      log(`model quota exhausted; pausing until ${localTime(resumeAt)}`, bugId);
-      await waitOut(pause);
-      return true;
-    };
+      },
+      onOver: (bugId) => {
+        resumeFirst = bugId;
+      },
+    });
+    const stopHeartbeat = (options.every ?? realEvery)(options.heartbeatMs ?? HEARTBEAT_MS, () => {
+      const left = deadline === undefined ? "" : `; ${Math.max(0, Math.round((Date.parse(deadline) - clock().getTime()) / 60_000))} min to the deadline`;
+      const paused = pauser.current();
+      const pause = paused === undefined ? "" : `; paused for the model quota until ${localTime(new Date(paused.resumeAt))}`;
+      log(`heartbeat: ${describe(statesOf(ledger, night.id))}${left}${pause}`);
+    });
 
     let running: string | undefined;
     let filling = options.fill !== undefined && cutoff !== undefined;
@@ -311,12 +286,7 @@ export async function runNight(options: NightOptions): Promise<NightSummary> {
     });
     try {
       // A process killed during a pause left it open: keep waiting for the stored time.
-      const open = openQuotaPause(ledger, night.id);
-      if (open !== undefined) {
-        log(`resuming a model quota pause; waiting until ${localTime(new Date(open.resumeAt))}`, open.bugId);
-        await waitOut(open);
-      }
-      let goOn = true;
+      let goOn = await pauser.resumeOpen();
       while (goOn) {
         try {
           goOn = await round();
@@ -326,7 +296,7 @@ export async function runNight(options: NightOptions): Promise<NightSummary> {
           }
           const bugId = running;
           running = undefined;
-          goOn = await pauseFor(error, bugId);
+          goOn = await pauser.pauseFor(error, bugId);
         }
       }
     } finally {

@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import {
   backtestTarget,
   closeLedger,
@@ -10,10 +11,13 @@ import {
   getBug,
   getNight,
   getNote,
+  keepDeadline,
   listBugs,
+  listNightEvents,
   moveBug,
   recordNightEvent,
   recordOutsideError,
+  replaceDeadline,
   openLedger,
   setNote,
   startOrResumeNight,
@@ -22,10 +26,12 @@ import {
   type Ledger,
   type Night,
 } from "../ledger/index.js";
+import { localTime } from "../log.js";
 import { onRetry, outsideError } from "../net/retry.js";
-import { markStarted, MAX_OUTSIDE_DEFERRALS, type Fill } from "../night-runner.js";
+import { GATE_POLL_MS, HEARTBEAT_MS, markStarted, MAX_OUTSIDE_DEFERRALS, realEvery, STOP_BEFORE_MS, type Every, type Fill } from "../night-runner.js";
 import { resumeBug, type StepFns } from "../omega/bug-workflow.js";
 import { DEFAULT_JOURNAL_PATH, openJournal, type Journal } from "../omega/effects.js";
+import { quotaPauser } from "../quota-pause.js";
 import { realSteps, type RealStepDeps } from "../roles/steps.js";
 import type { Reproduction } from "../roles/verifier.js";
 import { openRunLog, type RunLog, type RunLogOptions } from "../run-log.js";
@@ -102,6 +108,12 @@ export function unscoredBugs(ledger: Ledger, nightId: string): Bug[] {
   return listBugs(ledger, nightId).filter((bug) => getNote<Score>(ledger, nightId, bug.id, "score") === undefined);
 }
 
+/** Which bug a batch takes first, before queue order, and who hears that a bug starts. */
+export interface BatchOrder {
+  first?: string;
+  onStart?: (bugId: string) => void;
+}
+
 /**
  * Runs up to `size` unscored bugs: each through triage, reproduce, verify and fix in its own
  * workspace (locate and publish skipped), then the hidden scorer. The scorecard is rewritten after
@@ -113,13 +125,17 @@ export async function runBatch(
   nightId: string,
   canStart: () => boolean = () => true,
   size = BATCH_SIZE,
+  { first, onStart }: BatchOrder = {},
 ): Promise<number> {
   const night = getNight(context.ledger, nightId) as Night;
+  const unscored = unscoredBugs(context.ledger, nightId);
+  const order = [...unscored.filter((bug) => bug.id === first), ...unscored.filter((bug) => bug.id !== first)];
   let ran = 0;
-  for (const bug of unscoredBugs(context.ledger, nightId).slice(0, size)) {
+  for (const bug of order.slice(0, size)) {
     if (!canStart()) {
       break;
     }
+    onStart?.(bug.id);
     await runOne(context, deps, night, bug);
     writeScorecard(context.ledger, nightId, deps.runsDir);
     ran++;
@@ -303,13 +319,95 @@ export interface BacktestOptions {
   nightTag?: string;
   /** Queue cases earlier backtest nights settled too (D57). */
   fresh?: boolean;
+  /** From `--until` or `--hours`: no bug starts in the last `STOP_BEFORE_MS` before it. */
+  deadline?: Date;
   log?: RunLogOptions;
+  /** Waits `ms`; replaced in tests. */
+  sleep?: (ms: number) => Promise<void>;
+  /** The longest single sleep of a quota pause. */
+  pollMs?: number;
+  /** The heartbeat timer; replaced in tests. */
+  every?: Every;
+}
+
+/**
+ * The deadline of this run, kept in the ledger. A run that goes on after a kill or a stop keeps the
+ * one it was given, as a live night does. Once it has passed, or the last run ended by itself, the
+ * new command line decides; otherwise a backtest stopped by its deadline could never be finished.
+ */
+function runDeadline(ledger: Ledger, night: Night, given: Date | undefined): string | undefined {
+  // The last event is this process's own start or resume.
+  const endedCleanly = listNightEvents(ledger, night.id).at(-2)?.kind === "end";
+  if (night.deadline !== undefined && (endedCleanly || Date.parse(night.deadline) <= ledger.now().getTime())) {
+    replaceDeadline(ledger, night.id, given);
+  }
+  return keepDeadline(ledger, night.id, given);
+}
+
+/**
+ * Runs batches until every bug is scored or the stop time has come. When the model quota runs out,
+ * it pauses as a live night does (D40, D62), then resumes the same bug first; a quota that comes
+ * back only after the stop time ends the run.
+ */
+async function runBatches(context: BacktestContext, options: BacktestOptions, nightId: string, deadline: string | undefined): Promise<void> {
+  const { ledger, log } = context;
+  const cutoff = deadline === undefined ? undefined : Date.parse(deadline) - STOP_BEFORE_MS;
+  if (deadline !== undefined) {
+    log(`deadline ${deadline}; no new work after ${new Date(cutoff as number).toISOString()}`);
+  }
+  const canStart = () => cutoff === undefined || ledger.now().getTime() < cutoff;
+  let running: string | undefined;
+  let first: string | undefined;
+  const pauser = quotaPauser({
+    ledger,
+    nightId,
+    log,
+    clock: ledger.now,
+    sleep: options.sleep ?? ((ms) => delay(ms).then(() => undefined)),
+    pollMs: options.pollMs ?? GATE_POLL_MS,
+    what: "backtest",
+    ...(cutoff === undefined ? {} : { cutoff }),
+    onOver: (bugId) => {
+      first = bugId;
+    },
+  });
+  const stopHeartbeat = (options.every ?? realEvery)(HEARTBEAT_MS, () => {
+    const total = listBugs(ledger, nightId).length;
+    const paused = pauser.current();
+    const pause = paused === undefined ? "" : `; paused for the model quota until ${localTime(new Date(paused.resumeAt))}`;
+    log(`heartbeat: ${total - unscoredBugs(ledger, nightId).length} of ${total} past bug(s) scored${pause}`);
+  });
+  const onStart = (bugId: string) => {
+    running = bugId;
+  };
+  try {
+    // A process killed during a pause left it open: keep waiting for the stored time.
+    let goOn = await pauser.resumeOpen();
+    while (goOn) {
+      try {
+        goOn = (await runBatch(context, options.deps, nightId, canStart, BATCH_SIZE, { ...(first === undefined ? {} : { first }), onStart })) > 0;
+        first = undefined;
+        if (!canStart() && unscoredBugs(ledger, nightId).length > 0) {
+          log(`less than ${Math.round(STOP_BEFORE_MS / 60_000)} min to the deadline: starting no new work`);
+          goOn = false;
+        }
+      } catch (error) {
+        if (!(error instanceof QuotaExhaustedError)) {
+          throw error;
+        }
+        goOn = await pauser.pauseFor(error, running);
+      }
+    }
+  } finally {
+    stopHeartbeat();
+  }
 }
 
 /**
  * `npm run night -- --backtest`: starts or resumes the backtest night, mines and queues past bugs
- * once, runs them in batches until every one is scored, and writes the scorecard. Safe to kill and
- * run again: a bug goes on from its last checkpoint, and a scored bug is never run again.
+ * once, runs them in batches until every one is scored or the deadline is near, and writes the
+ * scorecard. It waits out the model quota (D62). Safe to kill and run again: a bug goes on from its
+ * last checkpoint, and a scored bug is never run again.
  */
 export async function runBacktest(options: BacktestOptions): Promise<{ nightId: string; scorecard: string; finished: boolean }> {
   const ledger = openLedger(options.ledgerPath ?? DEFAULT_LEDGER_PATH, { now: options.log?.now });
@@ -323,6 +421,7 @@ export async function runBacktest(options: BacktestOptions): Promise<{ nightId: 
       recordNightEvent(ledger, night.id, "stopped", signal);
       log(`stopped by ${signal}; the same command resumes the backtest`);
     });
+    const deadline = runDeadline(ledger, night, options.deadline);
     const context = { ledger, journal, log };
     const stopRetryLog = onRetry((line) => log(line));
     try {
@@ -333,16 +432,15 @@ export async function runBacktest(options: BacktestOptions): Promise<{ nightId: 
       throw new Error(`backtest: mining past bugs failed: ${(error as Error).message}`, { cause: error });
     }
     try {
-      while ((await runBatch(context, options.deps, night.id)) > 0) {
-        // One batch at a time; the scorecard is rewritten after every bug.
-      }
+      await runBatches(context, options, night.id, deadline);
     } finally {
       stopRetryLog();
     }
     const scorecard = writeScorecard(ledger, night.id, options.deps.runsDir);
     const finished = finishIfScored(ledger, night.id);
     recordNightEvent(ledger, night.id, "end");
-    log(`backtest done; scorecard: ${scorecard}`);
+    const left = unscoredBugs(ledger, night.id).length;
+    log(`${finished ? "backtest done" : `backtest stopped with ${left} bug(s) not scored yet`}; scorecard: ${scorecard}`);
     return { nightId: night.id, scorecard, finished };
   } finally {
     stopListening?.();

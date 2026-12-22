@@ -34,6 +34,12 @@ describe("parseArgs", () => {
     expect(parseArgs(["--target", "a/b", "--limit", "20", "--hours", "6.5"])).toEqual({ ok: true, args: { ...base, hours: 6.5 } });
   });
 
+  it("accepts --until or --hours with --backtest", () => {
+    const base = { target: "a/b", owner: "a", repo: "b", limit: 10, backtest: true };
+    expect(parseArgs(["--target", "a/b", "--backtest", "--hours", "6"])).toEqual({ ok: true, args: { ...base, hours: 6 } });
+    expect(parseArgs(["--target", "a/b", "--backtest", "--until", "06:30"])).toEqual({ ok: true, args: { ...base, until: "06:30" } });
+  });
+
   it("accepts --fresh and --ledger <path>", () => {
     const base = { target: "a/b", owner: "a", repo: "b", limit: 10 };
     expect(parseArgs(["--target", "a/b", "--fresh", "--ledger", "/tmp/scratch.sqlite"])).toEqual({
@@ -95,7 +101,8 @@ describe("parseArgs", () => {
     [["--target", "a/b", "--hours", "x"], '--hours "x" must be a number of hours above 0 and at most 24'],
     [["--target", "a/b", "--hours", "6", "--until", "06:00"], "give --until or --hours, not both"],
     [["--target", "a/b", "--backtest", "--backtest"], "--backtest was given more than once"],
-    [["--target", "a/b", "--backtest", "--hours", "6"], "--backtest runs until every past bug is scored; --until and --hours are for a live night"],
+    [["--target", "a/b", "--backtest", "--mine-only", "--hours", "6"], "--mine-only runs no bug; --until and --hours are for a night or a backtest that does"],
+    [["--target", "a/b", "--backtest", "--hours", "6", "--until", "06:00"], "give --until or --hours, not both"],
     [["--target", "a/b", "--backtest", "--demo", "2"], "--demo and --backtest cannot be used together"],
     [["--target", "a/b", "--fresh", "--fresh"], "--fresh was given more than once"],
     [["--target", "a/b", "--ledger"], "--ledger needs a path to a ledger file"],

@@ -10,9 +10,9 @@ export interface NightArgs {
   backtest?: boolean;
   /** With `backtest`: list the cases the miner finds and their bases, then exit; no Tirion call (D57). */
   mineOnly?: boolean;
-  /** `HH:MM` local time: the night ends at the next such time. */
+  /** `HH:MM` local time: the night, or the backtest, ends at the next such time. */
   until?: string;
-  /** The night ends this many hours after it starts. */
+  /** The night, or the backtest, ends this many hours after it starts. */
   hours?: number;
   /**
    * Ignore earlier nights and queue every open bug; for demos with a scratch ledger (D48). With
@@ -114,9 +114,6 @@ export function parseArgs(argv: readonly string[]): ParseResult {
     return fail(window);
   }
   const backtest = values.has("--backtest");
-  if (backtest && (window.until !== undefined || window.hours !== undefined)) {
-    return fail("--backtest runs until every past bug is scored; --until and --hours are for a live night");
-  }
   const noSkeptic = values.has("--no-skeptic");
   if (noSkeptic && (backtest || values.has("--demo"))) {
     return fail("--no-skeptic is for a live night, not --backtest or --demo");
@@ -124,6 +121,9 @@ export function parseArgs(argv: readonly string[]): ParseResult {
   const mineOnly = values.has("--mine-only");
   if (mineOnly && !backtest) {
     return fail("--mine-only is for --backtest");
+  }
+  if (mineOnly && Object.keys(window).length > 0) {
+    return fail("--mine-only runs no bug; --until and --hours are for a night or a backtest that does");
   }
   const history = historyFlags(values);
   const modes = { ...(backtest ? { backtest } : {}), ...(mineOnly ? { mineOnly } : {}), ...(noSkeptic ? { noSkeptic } : {}) };

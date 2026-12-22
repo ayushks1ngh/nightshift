@@ -345,6 +345,7 @@ export async function runRealBacktest(args: NightArgs, config: TargetConfig, log
     journalPath: journalPathFor(args.ledger),
     nightTag: nightTagFor(args.ledger),
     fresh: args.fresh,
+    deadline: deadlineFrom(args, (logOptions.now ?? (() => new Date()))()),
     log: logOptions,
   });
   say(`scorecard: ${result.scorecard}${result.finished ? "" : " (some bugs are not scored yet; run again to go on)"}`);

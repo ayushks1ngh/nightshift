@@ -592,6 +592,21 @@ The environment has pytest 9.2.0, and the empty extras string installs `-e .`. *
 
 **Gave up:** Guessing a stop from the log (the reports read only the ledger); handling SIGHUP or a crash of the night's own code, which still count as kills; one row for each of the 30 bugs that could not run.
 
+## D62. A backtest run on its own waits out the model quota; scorecard folders carry the scratch tag (22 Dec 2026)
+
+**Decision:** The first real backtest of `ayushks1ngh/packaging`, on a scratch ledger, wrote its scorecard to `runs/backtest-2026-12-221ngh-packaging/` and died when the model quota ran out.
+
+- **Folder names.** `nightIdParts` takes a night's id apart by its target's name, not by length. Without a tag the folder is `runs/backtest-<date>[-N]`, as before; a scratch ledger's is `runs/backtest-<date>-<tag>[-N]`. Nothing else cut ids by length: run logs, workspaces and branches use the whole id. The handover's "How far to trust this" accepted only untagged folders, so it now finds tagged ones too, and still takes the newest scorecard of its own target.
+- **One pause for both.** The pause of D40 moved from the night runner to `src/quota-pause.ts`, and a backtest run on its own uses it too: the same `quota_pauses` row, log lines, 2-minute margin and wait in short sleeps, the same bug first afterwards, and a restart that goes on with an open pause. It holds the lock all the while (D53), and logs a heartbeat every 10 minutes.
+- **`--until` and `--hours` now work with `--backtest`** (they were refused with exit 2), but not with `--mine-only`, which runs no bug. As on a live night, no bug starts in the last 20 minutes. A quota that comes back after that stop time ends the run at once, with a log line, a scorecard of the cases done and exit 0. Without either flag it waits however long the reset is.
+- **Which deadline a rerun has.** After a kill or a stop by a signal, the one in the ledger, as on a live night. Once that has passed, or when the last run ended by itself, the new command line decides; otherwise a backtest its deadline had stopped could never be finished.
+
+**Why:** A backtest is long and unattended too. The quota is not a failure, and a person should not have to come back to start it again.
+
+**What it does not fix:** The folder name has no target in it, so backtests of two targets on the same day write to the same folder when both use the default ledger, or scratch ledgers with the same file name in different folders. `night-2.sqlite` and the second night of `night.sqlite` share one too. The later run overwrites the earlier scorecard; give scratch ledgers different names. `npm run scorecard` can rebuild one from its ledger.
+
+**Gave up:** Adding the target to the folder name (existing folders, and links to them, must stay valid); a second copy of the pause in the backtest lane.
+
 ---
 
 ## Open decisions

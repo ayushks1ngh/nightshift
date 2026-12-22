@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { backtestFill, BATCH_SIZE, MINE_AGAIN_MS, openBacktestNight, queueCases, runBacktest, runBatch, type BacktestDeps } from "../src/backtest/lane.js";
 import { SCORECARD_USAGE, scorecardMain } from "../src/backtest/cli.js";
 import type { BacktestCase } from "../src/backtest/miner.js";
-import { buildScorecard, scorecardMarkdown } from "../src/backtest/scorecard.js";
+import { buildScorecard, scorecardDir, scorecardMarkdown } from "../src/backtest/scorecard.js";
 import { ORACLE_CANNOT_RUN, type Score } from "../src/backtest/scorer.js";
 import {
   closeLedger,
@@ -425,6 +425,28 @@ function tree(dir: string): Record<string, string> {
       }),
   );
 }
+
+describe("scorecardDir", () => {
+  it.each([
+    [undefined, "ayushks1ngh/black", ["backtest-2026-12-20", "backtest-2026-12-20-2"]],
+    ["scratch-night", "ayushks1ngh/packaging", ["backtest-2026-12-20-scratch-night", "backtest-2026-12-20-scratch-night-2"]],
+    ["scratch", "a/repo-2", ["backtest-2026-12-20-scratch", "backtest-2026-12-20-scratch-2"]],
+  ])("names the folder of a first and a second night with tag %s for %s", (tag, key, names) => {
+    withLedger((ledger) => {
+      const dirs = names.map(() => {
+        const { night } = openBacktestNight(ledger, key, tag);
+        finishNight(ledger, night.id);
+        return scorecardDir(night, "runs");
+      });
+      expect(dirs).toEqual(names.map((name) => join("runs", name)));
+    });
+  });
+
+  it("refuses a night id that does not name its target", () => {
+    const night = { id: "2026-12-20-x", target: "backtest:a/b", baseSha: "history", startedAt: "2026-12-20T21:30:00.000Z", status: "running" as const };
+    expect(() => scorecardDir(night)).toThrow("night id 2026-12-20-x does not name backtest:a/b on 2026-12-20");
+  });
+});
 
 describe("npm run scorecard", () => {
   it("rewrites only the scorecard files, from the corrected costs, and returns 2 for anything but a backtest night", async () => {

@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { bugCostMicros, COST_NOTE, getNight, getNote, listBugs, listEvents, nightIdFor, type Ledger, type Night } from "../ledger/index.js";
+import { bugCostMicros, COST_NOTE, getNight, getNote, listBugs, listEvents, nightIdParts, type Ledger, type Night } from "../ledger/index.js";
 import { DEFAULT_RUNS_DIR } from "../run-log.js";
 import type { TriageVerdict } from "../roles/steps.js";
 import type { BacktestCase } from "./miner.js";
@@ -162,10 +162,10 @@ export function scorecardMarkdown(card: Scorecard): string {
   return lines.join("\n");
 }
 
-/** `runs/backtest-<date>`, with the night's `-2`, `-3` suffix when it has one. */
+/** `runs/backtest-<date>`, then a scratch ledger's `-<tag>` and the night's `-2`, `-3` when it has them (D62). */
 export function scorecardDir(night: Night, runsDir = DEFAULT_RUNS_DIR): string {
-  const suffix = night.id.slice(nightIdFor(night.target, night.startedAt).length);
-  return join(runsDir, `backtest-${night.startedAt.slice(0, 10)}${suffix}`);
+  const { tag, suffix } = nightIdParts(night);
+  return join(runsDir, `backtest-${night.startedAt.slice(0, 10)}${tag === undefined ? "" : `-${tag}`}${suffix}`);
 }
 
 /** Writes `scorecard.md` and `scorecard.json` for a backtest night, and returns the Markdown path. */

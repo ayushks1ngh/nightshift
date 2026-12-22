@@ -39,7 +39,8 @@ export function latestScorecard(runsDir: string, target: string): ScorecardHeadl
     return undefined;
   }
   return readdirSync(runsDir)
-    .filter((dir) => /^backtest-\d{4}-\d{2}-\d{2}(-\d+)?$/.test(dir))
+    // `scorecardDir`'s names: a scratch ledger's tag and a `-2` are both optional.
+    .filter((dir) => /^backtest-\d{4}-\d{2}-\d{2}(-[a-z0-9-]+)?$/.test(dir))
     .flatMap((dir) => read(runsDir, dir, target) ?? [])
     .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))[0];
 }
