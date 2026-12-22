@@ -23,6 +23,7 @@ import {
   type Ledger,
 } from "./ledger/index.js";
 import { formatLine, log, type Clock, type Writer } from "./log.js";
+import { DEFAULT_MEMORY_DIR, openCrewMemory } from "./memory/crew-memory.js";
 import { outsideError, withRetry } from "./net/retry.js";
 import { runNight } from "./night-runner.js";
 import { DEFAULT_JOURNAL_PATH } from "./omega/effects.js";
@@ -186,6 +187,14 @@ export function journalPathFor(ledgerPath: string | undefined, defaultPath = DEF
   return join(dirname(ledgerPath), `${basename(ledgerPath, extname(ledgerPath))}.journal.sqlite`);
 }
 
+/** The lesson stores that go with a ledger: the default ones, or `<name>.memory/` beside a scratch ledger. */
+export function memoryDirFor(ledgerPath: string | undefined, defaultPath = DEFAULT_LEDGER_PATH): string {
+  if (ledgerPath === undefined || isDefaultLedger(ledgerPath, defaultPath)) {
+    return DEFAULT_MEMORY_DIR;
+  }
+  return join(dirname(ledgerPath), `${basename(ledgerPath, extname(ledgerPath))}.memory`);
+}
+
 /** The tag a scratch ledger's nights carry in their ids (`scratch-<file name>`), so no branch or worktree is shared. */
 export function nightTagFor(ledgerPath: string | undefined, defaultPath = DEFAULT_LEDGER_PATH): string | undefined {
   if (ledgerPath === undefined || isDefaultLedger(ledgerPath, defaultPath)) {
@@ -228,6 +237,7 @@ export async function runRealNight(args: NightArgs, config: TargetConfig, logOpt
   });
   const github = { repo: config.fork, token: tokens.github };
   const mine = (limit: number) => mineBacktestBugs(config, { limit, token: tokens.github, log: say });
+  const memory = openCrewMemory(config.key, memoryDirFor(args.ledger));
   const summary = await runNight({
     target: config.key,
     baseSha: base,
@@ -236,9 +246,10 @@ export async function runRealNight(args: NightArgs, config: TargetConfig, logOpt
     ledgerPath,
     journalPath: journalPathFor(args.ledger),
     nightTag: nightTagFor(args.ledger),
-    steps: realSteps({ config, clone, env, baseline, github, bank: true, skeptic: args.noSkeptic !== true }),
+    steps: realSteps({ config, clone, env, baseline, github, bank: true, skeptic: args.noSkeptic !== true, memory }),
+    purgeLessons: memory.purge,
     bank: ({ ledger, nightId, log: say }) => rerunBank({ ledger, nightId, config, clone, python: env.python, log: say }),
-    gate: gateLane({ github, sonar: { projectKey: config.sonarProjectKey, token: tokens.sonar } }),
+    gate: gateLane({ github, sonar: { projectKey: config.sonarProjectKey, token: tokens.sonar }, memory }),
     log: logOptions,
     deadline: deadlineFrom(args, now()),
     // Used only when the night has a deadline, from the flags or kept in the ledger.

@@ -218,7 +218,7 @@ Known limits: triage is strict and sometimes wrong, and a formatting fix can dif
 ## Built with
 
 - **Tirion**, Sonar's coding agent, is the coding agent. At night it triages, writes the reproduction tests and writes the fixes. It also built this codebase, task by task; every prompt is in [`docs/prompts/`](docs/prompts/).
-- **[Omega](https://www.npmjs.com/package/@future-agi/omega-core)** (`@future-agi/omega-core`) provides the durable workflows, checkpoints, the effect journal, and the sandboxed supervision of each agent run.
+- **[Omega](https://www.npmjs.com/package/@future-agi/omega-core)** (`@future-agi/omega-core`) provides the durable workflows, checkpoints, the effect journal, and the sandboxed supervision of each agent run. `@future-agi/omega-memory` keeps the lessons learned from rejected work for later nights.
 - **[SonarQube Cloud](https://sonarcloud.io)** is the quality gate on every fix the crew proposes, and on this repository.
 - **GitHub Actions** runs CI with tests and coverage. **Claude Code** was used for research, planning and review.
 
@@ -226,7 +226,6 @@ Design notes: [PRD](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Dec
 
 ## Roadmap
 
-- Lessons across nights: rejections that code has proved become expiring lessons for the next night (`@future-agi/omega-memory`).
 - Several bugs at once within a night.
 - A GitHub App with a scheduled nightly run.
 - Draft "needs more info" replies for reports that can't be reproduced, for a person to post.

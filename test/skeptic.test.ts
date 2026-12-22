@@ -2,6 +2,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { closeLedger, enqueueBugs, freezeTest, getBug, getNote, listTirionRuns, moveBug, openLedger, setNote, startOrResumeNight, type Ledger } from "../src/ledger/index.js";
+import { listLearned, listUsed } from "../src/ledger/index.js";
+import { openCrewMemory } from "../src/memory/crew-memory.js";
 import { openJournal } from "../src/omega/effects.js";
 import {
   answerTests,
@@ -371,6 +373,25 @@ describe("the challenge step", () => {
     expect(prompts).toHaveLength(2);
     expect(noteNow()).toMatchObject({ sentBack: true, done: true });
     expect(outcomes()).toEqual({ test_regression: "regression" });
+  });
+
+  it("teaches the Fixer each regression, by the code it changed and never by the Skeptic's words", async () => {
+    const memory = openCrewMemory(BLACK.key, join(temp.dir, "memory"));
+    await steps({ tests: ["test_regression"], refixes: ["fix one, again"] }, { memory }).challenge(context());
+    const learned = listLearned(ledger, nightId);
+    expect(learned.map((l) => [l.role, l.content, l.occurrences])).toEqual([
+      ["fixer", "AVOID: fixes in src/black/__init__.py that break nearby inputs that worked before (AssertionError)", 1],
+      ["fixer", "AVOID: fixes in src/black/__init__.py that break nearby inputs that worked before (AssertionError)", 2],
+    ]);
+    expect(learned.map((l) => l.content).join()).not.toContain("probes");
+    // The bug's own lesson is in its session already, as the findings.
+    expect(listUsed(ledger, nightId)).toEqual([]);
+  });
+
+  it("teaches the Skeptic why its answer was rejected", async () => {
+    const memory = openCrewMemory(BLACK.key, join(temp.dir, "memory"));
+    await steps({ tests: ["test_proof"], also: (cwd) => setSource(cwd, "hacked") }, { memory }).challenge(context());
+    expect(listLearned(ledger, nightId).map((l) => [l.role, l.content])).toEqual([["skeptic", "AVOID: changing any file but the Skeptic's own test file"]]);
   });
 
   it("stops the bug as a regression when the second fix is not accepted", async () => {

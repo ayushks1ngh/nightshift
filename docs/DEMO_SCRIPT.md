@@ -46,7 +46,7 @@ Add to the 30-second version:
    - No live culprit commit yet.
    - Small samples.
    - The model quota limits throughput.
-   - Next: lessons across nights with `omega-memory`, parallel bugs, a GitHub App.
+   - Next: parallel bugs, a GitHub App.
 
 ## Before recording
 

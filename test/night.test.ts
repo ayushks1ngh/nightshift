@@ -24,6 +24,7 @@ import {
   EXIT_OK,
   isEntryPoint,
   journalPathFor,
+  memoryDirFor,
   loadDotEnv,
   logOutcomes,
   main,
@@ -319,7 +320,10 @@ describe("--fresh and --ledger", () => {
     }
   });
 
-  it("gives a scratch ledger its own journal and night ids", () => {
+  it("gives a scratch ledger its own journal, lessons and night ids", () => {
+    expect(memoryDirFor(undefined)).toBe(".omega/memory");
+    expect(memoryDirFor("./.omega/night.sqlite")).toBe(".omega/memory");
+    expect(memoryDirFor("/tmp/demo/Night 2.sqlite")).toBe("/tmp/demo/Night 2.memory");
     expect(journalPathFor(undefined)).toBe(".omega/journal.sqlite");
     expect(journalPathFor(".omega/night.sqlite")).toBe(".omega/journal.sqlite");
     expect(journalPathFor("/tmp/demo/Night 2.sqlite")).toBe("/tmp/demo/Night 2.journal.sqlite");

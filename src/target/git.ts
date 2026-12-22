@@ -189,6 +189,15 @@ export async function changedFiles(worktree: string, base: string, exec: Exec = 
   return [...all].sort(byCodeUnit);
 }
 
+/** Those of `paths` (files or folders) that exist in the tree of `commit`, in the given order. */
+export async function existingAt(worktree: string, commit: string, paths: readonly string[], exec: Exec = realExec): Promise<string[]> {
+  if (paths.length === 0) {
+    return [];
+  }
+  const found = new Set((await git(exec, worktree, ["ls-tree", "-z", "--name-only", commit, "--", ...paths])).split("\0"));
+  return paths.filter((path) => found.has(path));
+}
+
 // Git quotes paths with unusual characters; such a path never matches our expected test path anyway.
 function unquote(path: string): string {
   return path.startsWith('"') && path.endsWith('"') ? path.slice(1, -1) : path;

@@ -537,6 +537,26 @@ The environment has pytest 9.2.0, and the empty extras string installs `-e .`. *
 
 **Gave up:** A chart library or any script (the page must work offline, in print and years from now); a model-written summary (rule 4); guessing the results of checks that older nights did not record.
 
+## D59. Crew memory: rejections by code become expiring lessons for later prompts, with `@future-agi/omega-memory` (22 Dec 2026)
+
+**Decision:** Each target has a lesson store at `.omega/memory/<owner>__<repo>.json` (`src/memory/crew-memory.ts`), a `FileMemoryStore` from `@future-agi/omega-memory`, pinned at 1.9.0 (npm's latest; it needs Node 22.18 or later, and so do we). A scratch ledger gets its own stores in `<name>.memory/` beside it, as it has its own journal (D48).
+
+- **What is recorded.** Only work that code rejected: by the Verifier, by the Fixer's checks (the bug bank's cross-fix check included), by the checks on the Skeptic's answer, by a Skeptic test that regresses, and by the SonarQube gate. Each rejection carries facts (`Lesson`, `src/memory/lessons.ts`), and `lessonText` puts them in a fixed sentence that starts with `AVOID:`. `recordOperationalLesson` merges repeats, keeps the count, ranks lessons below taught policy and lets them expire after 14 days.
+- **What a lesson may hold.** Fixed words, numbers, SonarQube rule keys with SonarQube's own name for the rule, metric keys, the names of Python's built-in exceptions, and paths that exist in the target at the base commit. Everything else is left out, and a lesson is one line of plain characters, at most 160. A new file's name or a made-up exception class is a model's text, so neither is ever used.
+- **Recall.** Each Tirion prompt ends with at most 5 live lessons for its target and role, those seen most first, in a block of at most 800 characters marked as data. What only the same bug taught on the same night is left out: its session already has the rejection. Triage has no check by code, so it has no lessons yet.
+- **Report.** The ledger keeps what each night learned and which prompt got what (`lessons_learned`, `lessons_used`, append-only). Both reports have the sections "Lessons learned tonight" and "Lessons used", built from those rows.
+- **Safe to run twice.** Each rejection has a name (`<night>/<bug>/fix-1#2`), kept in the ledger and on the stored lesson, so a step that runs again never counts it twice, even after a kill between the two writes.
+- **Never in the way.** A store that cannot be read or written is logged, and the night goes on without lessons. Expired lessons are deleted at the start of each live night, and the count is logged.
+- **Live nights only.** A backtest neither reads nor writes lessons, so its scores do not depend on what earlier nights happened to learn. Packaging has no live nights (D57), so it has no lessons yet.
+
+**Where the build differs from the task:** The task's example for a Skeptic regression was the one-line intent of the test that found it. The intent is a model's text, written after it read the report, so a hostile report could reach every later prompt through it. The lesson names the changed file and the error class instead.
+
+**Why:** The crew made the same mistakes on every bug, because each session starts knowing nothing of the ones before.
+
+**Not checked yet:** The effect on fix quality; no real night has run with lessons. The rule names come from `api/issues/search` with `additionalFields=rules`, which has not been tried against SonarQube Cloud from here; if that call fails, the lesson has the rule key alone.
+
+**Gave up:** Lessons from a failed CI job (it can be a flaky runner, not the fix); a model that sums up what went wrong (rule 4); lessons in the ledger alone (expiry, merging and ranking are what the package is for); moving `omega-core` to 1.9.0 with it (roadmap P2-2; npm keeps core's own 1.5.0 copy of the memory package beside ours).
+
 ---
 
 ## Open decisions

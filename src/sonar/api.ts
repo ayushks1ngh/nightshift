@@ -88,6 +88,20 @@ export async function newIssues(sonar: Sonar, prNumber: number): Promise<SonarIs
   return raw.issues ?? [];
 }
 
+/** The rules behind a pull request's open issues, each once, with SonarQube's own name for the rule when it gives one. */
+export async function newIssueRules(sonar: Sonar, prNumber: number): Promise<{ key: string; name?: string }[]> {
+  const raw = await get<{ issues?: SonarIssue[]; rules?: { key: string; name?: string }[] }>(
+    sonar,
+    `/api/issues/search?componentKeys=${key(sonar)}&pullRequest=${prNumber}&resolved=false&ps=100&additionalFields=rules`,
+    `listing the broken rules of PR ${prNumber}`,
+  );
+  const names = new Map((raw.rules ?? []).map((rule) => [rule.key, rule.name]));
+  return [...new Set((raw.issues ?? []).map((issue) => issue.rule))].map((rule) => {
+    const name = names.get(rule);
+    return { key: rule, ...(name === undefined ? {} : { name }) };
+  });
+}
+
 /** The PR's new-code coverage measures (`new_coverage`, `new_uncovered_lines`) that SonarQube has. */
 export async function newCoverage(sonar: Sonar, prNumber: number): Promise<Record<string, string>> {
   const raw = await get<{ component?: { measures?: { metric: string; value?: string; period?: { value?: string } }[] } }>(

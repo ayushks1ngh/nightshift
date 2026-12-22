@@ -233,6 +233,45 @@ CREATE TABLE IF NOT EXISTS bank_migrations (
   at TEXT NOT NULL
 );
 
+-- Lessons a night recorded from rejections by code, and the prompts that got lessons (D59). The lessons
+-- themselves live in the target's memory store, where they expire; these rows are the night's evidence.
+-- The gate lane may learn from an earlier night's bug, so bug_id has no foreign key to this night's bugs.
+CREATE TABLE IF NOT EXISTS lessons_learned (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  night_id TEXT NOT NULL REFERENCES nights (id),
+  bug_id TEXT NOT NULL,
+  role TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  content TEXT NOT NULL,
+  outcome TEXT NOT NULL CHECK (outcome IN ('stored', 'refreshed')),
+  occurrences INTEGER NOT NULL,
+  expires_at TEXT NOT NULL,
+  observation TEXT NOT NULL,
+  at TEXT NOT NULL,
+  UNIQUE (observation, role, content)
+);
+CREATE TRIGGER IF NOT EXISTS lessons_learned_no_update BEFORE UPDATE ON lessons_learned
+BEGIN SELECT RAISE(ABORT, 'learned lessons are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS lessons_learned_no_delete BEFORE DELETE ON lessons_learned
+BEGIN SELECT RAISE(ABORT, 'learned lessons are append-only'); END;
+
+CREATE TABLE IF NOT EXISTS lessons_used (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  night_id TEXT NOT NULL REFERENCES nights (id),
+  bug_id TEXT NOT NULL,
+  step TEXT NOT NULL,
+  prompt TEXT NOT NULL,
+  role TEXT NOT NULL,
+  content TEXT NOT NULL,
+  occurrences INTEGER NOT NULL,
+  at TEXT NOT NULL,
+  UNIQUE (night_id, bug_id, step, prompt, content)
+);
+CREATE TRIGGER IF NOT EXISTS lessons_used_no_update BEFORE UPDATE ON lessons_used
+BEGIN SELECT RAISE(ABORT, 'used lessons are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS lessons_used_no_delete BEFORE DELETE ON lessons_used
+BEGIN SELECT RAISE(ABORT, 'used lessons are append-only'); END;
+
 -- The full suite at a base commit, run once and reused by every night at that base.
 CREATE TABLE IF NOT EXISTS baselines (
   target TEXT NOT NULL,

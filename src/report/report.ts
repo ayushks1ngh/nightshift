@@ -28,6 +28,7 @@ import type { Reproduction } from "../roles/verifier.js";
 import { DEFAULT_RUNS_DIR } from "../run-log.js";
 import { costOf, duration, loadFacts, note, oneLine, reached, usd, wallTimeMs, type Facts } from "./facts.js";
 import { buildHandover } from "./handover.js";
+import { LEARNED_NOTE, learnedTonight, NOTHING_LEARNED, NOTHING_USED, usedTonight } from "./lessons.js";
 
 /** How much of the frozen test's failure output a case file shows. */
 export const FAILURE_LINES = 15;
@@ -86,6 +87,8 @@ export function buildMorningReport(ledger: Ledger, nightId: string): string {
     ...bugBank(ledger, facts),
     ...caseFiles(ledger, facts, pastTriage),
     ...stoppedTable(ledger, facts, pastTriage),
+    ...lessonsLearned(ledger, nightId),
+    ...lessonsUsed(ledger, nightId),
     ...costAndTime(ledger, facts),
     ...nightFacts(ledger, facts),
   ].join("\n");
@@ -301,6 +304,29 @@ function stoppedTable(ledger: Ledger, facts: Facts, pastTriage: readonly Bug[]):
         ? ["not started", "the night ended before this bug was reached"]
         : [outside ? BASELINE_STOP : STEP_IN[stop.from], bug.stopReason ?? stop.reason ?? ""];
     out.push(`| ${bug.id} | ${cell(bug.title)} | ${step} | ${cell(reason)} |`);
+  }
+  return [...out, ""];
+}
+
+function lessonsLearned(ledger: Ledger, nightId: string): string[] {
+  const lines = learnedTonight(ledger, nightId);
+  const out = ["## Lessons learned tonight", ""];
+  if (lines.length === 0) {
+    return [...out, NOTHING_LEARNED, ""];
+  }
+  out.push(LEARNED_NOTE, "", "| Lesson | For | Tonight | Times seen | Bugs |", "|---|---|---|---|---|");
+  out.push(...lines.map((l) => `| ${cell(l.content)} | ${l.role} | ${l.isNew ? "new" : "refreshed"} | ${l.seen} | ${l.bugs.join(", ")} |`));
+  return [...out, ""];
+}
+
+function lessonsUsed(ledger: Ledger, nightId: string): string[] {
+  const prompts = usedTonight(ledger, nightId);
+  const out = ["## Lessons used", ""];
+  if (prompts.length === 0) {
+    return [...out, NOTHING_USED, ""];
+  }
+  for (const p of prompts) {
+    out.push(`- ${p.bugId}, step \`${p.step}\`, prompt \`${p.prompt}\`:`, ...p.lessons.map((l) => `  - ${oneLine(l.content)}`));
   }
   return [...out, ""];
 }

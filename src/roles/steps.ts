@@ -16,6 +16,8 @@ import {
   type Baseline,
   type Bug,
 } from "../ledger/index.js";
+import type { CrewMemory } from "../memory/crew-memory.js";
+import { errorClassOf, type CrewRole, type Lesson } from "../memory/lessons.js";
 import type { StepContext, StepFn, StepFns, StepResult } from "../omega/bug-workflow.js";
 import type { TargetConfig } from "../target/config.js";
 import type { TargetEnv } from "../target/env.js";
@@ -26,6 +28,7 @@ import {
   commitPaths,
   DEFAULT_WORKTREES_ROOT,
   ensureWorktree,
+  existingAt,
   freshDetachedWorktree,
   git,
   removeWorktree,
@@ -139,6 +142,11 @@ export interface RealStepDeps {
    * `--no-skeptic`, and the report says the step was skipped.
    */
   skeptic?: boolean;
+  /**
+   * Live nights only: what the crew learned about the target. Rejections by code add to it, and each
+   * prompt gets the lessons for its role (D59).
+   */
+  memory?: CrewMemory;
 }
 
 /** The fix note: Tirion's answer, the round, and the diffstat of the accepted fix against the base. */
@@ -155,6 +163,9 @@ export const sessionFor = (nightId: string, bugId: string, step?: "triage" | "sk
 const formatUsd = (micros: number) => `$${(micros / 1_000_000).toFixed(4)}`;
 
 type TirionStep = keyof typeof TIRION_TIMEOUT_SEC;
+
+/** Whose lessons a prompt gets: a retry after the Verifier's rejection is still the Reproducer's work. */
+const ROLE_OF: Readonly<Record<TirionStep, CrewRole>> = { triage: "triage", reproduce: "reproducer", verify: "reproducer", fix: "fixer", skeptic: "skeptic" };
 
 interface Ask {
   /** Which timeout and session: triage and the Skeptic have their own sessions; the others share the bug's. */
@@ -192,13 +203,26 @@ export function realSteps(deps: RealStepDeps): StepFns {
     return { worktree, base, bug: getBug(context.ledger, context.nightId, context.bug.id) as Bug };
   }
 
+  const memoryContext = (context: StepContext) => ({
+    ledger: context.ledger,
+    nightId: context.nightId,
+    bugId: context.bug.id,
+    log: (message: string) => context.log(message, context.bug.id),
+  });
+
+  /** Keeps what one rejection by code taught; `which` names the rejection within the bug, the same after a restart. */
+  async function learn(context: StepContext, role: CrewRole, which: string, lessons: readonly Lesson[] | (() => Promise<Lesson[]>) = []): Promise<void> {
+    await deps.memory?.record(memoryContext(context), { role, observation: `${context.nightId}/${context.bug.id}/${which}`, lessons });
+  }
+
   async function ask<T>(context: StepContext, worktree: string, how: Ask, values: Record<string, string>): Promise<T> {
     const { bug, nightId, ledger, log } = context;
     const sessionId = sessionFor(nightId, bug.id, how.kind === "triage" || how.kind === "skeptic" ? how.kind : undefined);
+    const lessons = (await deps.memory?.promptBlock(memoryContext(context), { role: ROLE_OF[how.kind], step: how.recordAs, prompt: how.prompt })) ?? "";
     const result = await tirion<T>({
       cwd: worktree,
       sessionId,
-      prompt: buildPrompt(how.prompt, { ...targetValues(deps.config), ...values }),
+      prompt: `${buildPrompt(how.prompt, { ...targetValues(deps.config), ...values })}${lessons}`,
       schemaPath: schemaPath(how.schema),
       timeoutSec: TIRION_TIMEOUT_SEC[how.kind],
       // A reproduction or a fix is checked by our code running the tests, so an `incomplete` run's
@@ -290,6 +314,7 @@ export function realSteps(deps: RealStepDeps): StepFns {
       // A regression's test asserts the earlier stable output, without preview (D46).
       preview: triageArea(context) === STYLE_AREA ? deps.config.preview : undefined,
       log: (message) => context.log(message, context.bug.id),
+      onReject: (verdict, retries) => learn(context, "reproducer", `verify#${retries}`, verdict.lessons),
       retry: (reason) =>
         ask<Reproduction>(context, worktree, { kind: "verify", recordAs: "verify", prompt: "retry", schema: "reproduce" }, {
           reason,
@@ -440,7 +465,7 @@ export function realSteps(deps: RealStepDeps): StepFns {
         });
         // A gate round must change something, or the same commit would be pushed and fail again.
         if (verdict.ok && r.lastPushed !== undefined && (await changedFiles(r.worktree, r.lastPushed, exec)).length === 0) {
-          return { ok: false, reason: `nothing changed since commit ${r.lastPushed.slice(0, 12)}, the one the gate failed on` };
+          return { ok: false, reason: `nothing changed since commit ${r.lastPushed.slice(0, 12)}, the one the gate failed on`, lessons: [{ kind: "no_change" }] };
         }
         return verdict.ok && deps.bank === true ? crossCheck(context, r.worktree, r.base) : verdict;
       },
@@ -452,6 +477,7 @@ export function realSteps(deps: RealStepDeps): StepFns {
         setNote(ledger, nightId, bug.id, "fix", { summary: "", filesChanged: [], ...note, round: r.round, commit, diffstat });
         return commit;
       },
+      onReject: (verdict, attempt) => learn(context, "fixer", `${r.recordAs}#${attempt}`, verdict.lessons),
       log: (message) => context.log(message, bug.id),
     });
   }
@@ -566,6 +592,7 @@ export function realSteps(deps: RealStepDeps): StepFns {
     const regressions = note.tests.filter((t) => t.outcome === "regression");
     if (regressions.length > 0 && note.refixed !== true) {
       if (note.sentBack !== true) {
+        await learn(context, "fixer", "skeptic#1", () => regressionLessons(c, regressions));
         note = { ...note, sentBack: true };
         saveSkeptic(context, note);
         say(`challenge: ${regressions.length} Skeptic test(s) pass without the fix and fail with it; sending the fix back to the Fixer once`);
@@ -578,6 +605,15 @@ export function realSteps(deps: RealStepDeps): StepFns {
     await keep(context, c, note);
     return { data: {} };
   };
+
+  // The code the fix changed and the error it caused, never the test's intent: that is a model's text,
+  // written after it read the report (D59).
+  async function regressionLessons(c: Challenge, regressions: readonly SkepticTest[]): Promise<Lesson[]> {
+    const changed = (await changedFiles(c.worktree, c.base, exec)).filter((path) => path.startsWith(FIX_DIR));
+    const paths = await existingAt(c.worktree, c.base, changed, exec);
+    const side = regressions[0]?.fixed;
+    return [{ kind: "skeptic_regression", paths, error: side?.status === "fail" ? errorClassOf(side.gist) : undefined }];
+  }
 
   // Puts the worktree back at the commit, dropping whatever the Skeptic changed. Ignored files (hs-test) stay.
   async function restore(worktree: string, commit: string): Promise<void> {
@@ -617,36 +653,41 @@ export function realSteps(deps: RealStepDeps): StepFns {
         return { path: c.path, rejected: `the Skeptic's turn failed: ${(error as Error).message}`, tests: [] };
       }
     }
-    const why = await skepticProblem(c, style);
-    if (why !== undefined) {
+    const rejected = async (why: string, ...lessons: Lesson[]): Promise<SkepticNote> => {
+      await learn(context, "skeptic", "skeptic-answer", lessons);
       return { path: c.path, rejected: why, tests: [] };
+    };
+    const problem = await skepticProblem(c, style);
+    if (problem !== undefined) {
+      return rejected(problem.why, ...problem.lessons);
     }
     const text = readSkepticFile(c.worktree, c.path);
     const file = parseTestFile(text);
     if (typeof file === "string") {
-      return { path: c.path, rejected: `${c.path}: ${file}`, tests: [] };
+      return rejected(`${c.path}: ${file}`, { kind: "skeptic_file_shape" });
     }
     const tests =
       answer === undefined
         ? file.tests.map((t) => ({ testId: `${c.path}::${t.name}`, intent: "(intent not kept: the answer was lost in a restart)" }))
         : answerTests(answer, file, c.path);
-    return typeof tests === "string" ? { path: c.path, rejected: tests, tests: [] } : { path: c.path, text, tests };
+    return typeof tests === "string" ? rejected(tests, { kind: "skeptic_file_shape" }) : { path: c.path, text, tests };
   }
 
   // Why the worktree breaks the Skeptic's rules: only its own file is new, and the frozen test is as it was.
-  async function skepticProblem(c: Challenge, style: boolean): Promise<string | undefined> {
+  async function skepticProblem(c: Challenge, style: boolean): Promise<{ why: string; lessons: Lesson[] } | undefined> {
     const changed = await changedFiles(c.worktree, c.fixCommit, exec);
     const others = changed.filter((p) => p !== c.path);
     if (others.length > 0) {
-      return `the Skeptic may only add ${c.path}, but the worktree also changes ${others.join(", ")}`;
+      return { why: `the Skeptic may only add ${c.path}, but the worktree also changes ${others.join(", ")}`, lessons: [{ kind: "skeptic_other_files" }] };
     }
     if (!changed.includes(c.path)) {
-      return `the Skeptic wrote no ${c.path}`;
+      return { why: `the Skeptic wrote no ${c.path}`, lessons: [] };
     }
     if (sha256File(join(c.worktree, c.testPath)) !== c.frozenTestSha) {
-      return `the frozen test ${c.testPath} was changed`;
+      return { why: `the frozen test ${c.testPath} was changed`, lessons: [{ kind: "frozen_test_changed" }] };
     }
-    return previewProblem(c.worktree, c.path, style ? deps.config.preview : undefined);
+    const preview = previewProblem(c.worktree, c.path, style ? deps.config.preview : undefined);
+    return preview === undefined ? undefined : { why: preview, lessons: [{ kind: "no_preview" }] };
   }
 
   // Each test on the base tree (once; kept in the note) and on the fixed tree, with the Verifier's harness.
@@ -701,9 +742,12 @@ export function realSteps(deps: RealStepDeps): StepFns {
       return regressionStop(context, note, regressions, `; the Fixer's second fix was not accepted: ${outcome.reason}`);
     }
     const again: SkepticNote = { ...note, refixed: true, tests: await judgeAll(context, c, { ...note, tests: note.tests.map((t) => ({ ...t, outcome: undefined })) }) };
+    const left = again.tests.filter((t) => t.outcome === "regression");
+    if (left.length > 0) {
+      await learn(context, "fixer", "skeptic#2", () => regressionLessons(c, left));
+    }
     saveSkeptic(context, again);
     context.log(`challenge: after the Fixer's second fix: ${skepticLine(again)}`, context.bug.id);
-    const left = again.tests.filter((t) => t.outcome === "regression");
     if (left.length > 0) {
       return regressionStop(context, again, left);
     }
@@ -764,7 +808,9 @@ export function realSteps(deps: RealStepDeps): StepFns {
       runTests: deps.runTests,
     });
     setNote(context.ledger, context.nightId, context.bug.id, "also_fixes", result.alsoFixes);
-    return result.regressions.length === 0 ? { ok: true } : { ok: false, reason: regressionReason(result.regressions) };
+    return result.regressions.length === 0
+      ? { ok: true }
+      : { ok: false, reason: regressionReason(result.regressions), lessons: [{ kind: "banked_tests", count: result.regressions.length }] };
   }
 
   const publish: StepFn = async (context) => {

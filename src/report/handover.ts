@@ -22,6 +22,7 @@ import { proofChecks, type Check, type Mark } from "./evidence.js";
 import { costOf, duration, loadFacts, nightSpan, note, oneLine, reached, usd, wallTimeMs, type Facts, type NightSpan } from "./facts.js";
 import { html, prLink, type Html, type HtmlValue } from "./html.js";
 import { latestScorecard } from "./latest-scorecard.js";
+import { LEARNED_NOTE, learnedTonight, NOTHING_LEARNED, NOTHING_USED, usedTonight } from "./lessons.js";
 import { groupStops } from "./stops.js";
 import { CSS } from "./style.js";
 import { clockTime, timeline } from "./timeline.js";
@@ -55,7 +56,7 @@ export function buildHandover(ledger: Ledger, nightId: string, runsDir: string =
 </head>
 <body>
 <main>
-${[theNight, wentWrong, needsYou, fixedUpstream, picture, trust, cost].map((section) => section(page)).join("\n")}
+${[theNight, wentWrong, needsYou, fixedUpstream, lessonsLearned, lessonsUsed, picture, trust, cost].map((section) => section(page)).join("\n")}
 <footer>${footer(page)}</footer>
 </main>
 </body>
@@ -250,6 +251,31 @@ function fixedUpstream(page: Page): Html {
     return html`<tr><td>upstream issue ${entries.get(bugId)?.issue ?? bugId}</td>${commit}</tr>`;
   });
   return section("fixed-upstream", title, summary, html`<table><thead><tr><th>Report</th><th>Fixed by, from git bisect</th><th>Date</th></tr></thead><tbody>${rows}</tbody></table>`);
+}
+
+function lessonsLearned({ ledger, facts }: Page): Html {
+  const lines = learnedTonight(ledger, facts.night.id);
+  const title = "Lessons learned tonight";
+  if (lines.length === 0) {
+    return section("lessons", title, html`<p>${NOTHING_LEARNED}</p>`);
+  }
+  const rows = lines.map(
+    (l) => html`<tr><td>${l.content}</td><td>${l.role}</td><td>${l.isNew ? "new" : "refreshed"}</td><td>${l.seen}</td><td>${l.bugs.join(", ")}</td></tr>`,
+  );
+  return section(
+    "lessons",
+    title,
+    html`<p>${LEARNED_NOTE}</p>
+<table><thead><tr><th>Lesson</th><th>For</th><th>Tonight</th><th>Times seen</th><th>Bugs</th></tr></thead><tbody>${rows}</tbody></table>`,
+  );
+}
+
+function lessonsUsed({ ledger, facts }: Page): Html {
+  const prompts = usedTonight(ledger, facts.night.id);
+  const items = prompts.map(
+    (p) => html`<li>${p.bugId}, step <code>${p.step}</code>, prompt <code>${p.prompt}</code>:<ul>${p.lessons.map((l) => html`<li>${l.content}</li>`)}</ul></li>`,
+  );
+  return section("lessons-used", "Lessons used", prompts.length === 0 ? html`<p>${NOTHING_USED}</p>` : html`<ul>${items}</ul>`);
 }
 
 const picture = ({ ledger, facts }: Page): Html => section("picture", "The night as a picture", timeline(ledger, facts));

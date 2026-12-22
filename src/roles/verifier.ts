@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { freezeTest, type Ledger } from "../ledger/index.js";
+import type { Lesson } from "../memory/lessons.js";
 import type { PreviewRules, TargetConfig } from "../target/config.js";
 import { exec as realExec, type Exec } from "../target/exec.js";
 import { changedFiles, commitFile } from "../target/git.js";
@@ -17,9 +18,16 @@ export interface Reproduction {
 
 /**
  * A check's result. An accepted reproduction carries the failure output, for the morning report. A
- * `final` rejection is one no further try can fix, so no try is spent on it.
+ * `final` rejection is one no further try can fix, so no try is spent on it. `lessons` is what the
+ * rejection teaches later work, as facts the check itself established (D59).
  */
-export type Verdict = { ok: true; failure?: string } | { ok: false; reason: string; final?: boolean };
+export type Verdict = { ok: true; failure?: string } | Rejected;
+export interface Rejected {
+  ok: false;
+  reason: string;
+  final?: boolean;
+  lessons?: readonly Lesson[];
+}
 
 /** How many times a rejected reproduction goes back to Tirion. */
 export const MAX_VERIFY_RETRIES = 2;
@@ -37,17 +45,19 @@ const MISSING_FIXTURE = /fixture '[^']*' not found/;
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Why a failure is a broken test rather than the bug, or undefined when it looks like the bug. */
-export function setupProblem(failureText: string, testPath: string): string | undefined {
-  const setup = SETUP_ERRORS.exec(failureText);
-  if (setup !== null) {
-    return `the test fails with ${setup[1]}, which means the test is broken, not that it shows the bug`;
+export const setupProblem = (failureText: string, testPath: string): string | undefined => setupFault(failureText, testPath)?.reason;
+
+function setupFault(failureText: string, testPath: string): { reason: string; lesson: Lesson } | undefined {
+  const error = SETUP_ERRORS.exec(failureText)?.[1];
+  if (error !== undefined) {
+    return { reason: `the test fails with ${error}, which means the test is broken, not that it shows the bug`, lesson: { kind: "setup_error", error } };
   }
   if (MISSING_FIXTURE.test(failureText)) {
-    return "the test uses a fixture that does not exist";
+    return { reason: "the test uses a fixture that does not exist", lesson: { kind: "missing_fixture" } };
   }
   // pytest ends a traceback with `<file>:<line>: <exception>` for the frame that raised.
   if (new RegExp(`^${escapeRegExp(testPath)}:\\d+: AttributeError`, "m").test(failureText)) {
-    return "the test fails with an AttributeError raised in the test file itself";
+    return { reason: "the test fails with an AttributeError raised in the test file itself", lesson: { kind: "setup_error", error: "AttributeError" } };
   }
   return undefined;
 }
@@ -65,7 +75,7 @@ export interface CheckInput {
 /** Checks one reproduction by running it. Plain code: no model decides whether it passed. */
 export async function checkReproduction(input: CheckInput): Promise<Verdict> {
   const { repro, expectedPath } = input;
-  const reject = (reason: string): Verdict => ({ ok: false, reason });
+  const reject = (reason: string, ...lessons: Lesson[]): Verdict => ({ ok: false, reason, ...(lessons.length === 0 ? {} : { lessons }) });
   if (repro.testPath !== expectedPath) {
     return reject(`the test must be the new file ${expectedPath}, not ${repro.testPath}`);
   }
@@ -79,29 +89,29 @@ export async function checkReproduction(input: CheckInput): Promise<Verdict> {
   const changed = await changedFiles(input.worktree, input.base, input.exec ?? realExec);
   if (changed.length !== 1 || changed[0] !== expectedPath) {
     const list = changed.length === 0 ? "nothing" : changed.join(", ");
-    return reject(`the only change must be the new file ${expectedPath}; the worktree changes ${list}`);
+    return reject(`the only change must be the new file ${expectedPath}; the worktree changes ${list}`, ...(changed.length === 0 ? [] : [{ kind: "extra_files" } as const]));
   }
   const run: TestRun = await (input.runTests ?? realRunTests)(input.worktree, repro.testId, input.timeoutMs ?? VERIFY_TEST_MS);
   if (run.status === "cannot_run") {
-    return reject(`the test could not run: ${run.reason ?? "unknown reason"}\n${run.output}`);
+    return reject(`the test could not run: ${run.reason ?? "unknown reason"}\n${run.output}`, { kind: "cannot_run" });
   }
   if (run.status === "pass") {
-    return reject(`${repro.testId} passes on the current code, so it does not show the bug`);
+    return reject(`${repro.testId} passes on the current code, so it does not show the bug`, { kind: "not_reproduced" });
   }
   const test = run.tests.find((t) => isNode(t, repro.testId));
   if (test === undefined) {
     return reject(`${repro.testId} did not run; the tests that ran were ${run.tests.map((t) => t.id).join(", ") || "none"}`);
   }
   if (test.outcome !== "failed") {
-    return reject(`${repro.testId} ended as ${test.outcome}, not failed: ${test.message}`);
+    return reject(`${repro.testId} ended as ${test.outcome}, not failed: ${test.message}`, { kind: "cannot_run" });
   }
   const failure = `${test.message}\n${test.text}`;
-  const problem = setupProblem(failure, expectedPath);
-  if (problem !== undefined) {
-    return reject(`${problem}: ${test.message}`);
+  const fault = setupFault(failure, expectedPath);
+  if (fault !== undefined) {
+    return reject(`${fault.reason}: ${test.message}`, fault.lesson);
   }
   if (!normalizeSpace(failure).includes(symptom)) {
-    return reject(`the failure output does not contain the expected symptom "${repro.expectedSymptom}". It was:\n${failure.slice(-2000)}`);
+    return reject(`the failure output does not contain the expected symptom "${repro.expectedSymptom}". It was:\n${failure.slice(-2000)}`, { kind: "wrong_symptom" });
   }
   return { ok: true, failure };
 }
@@ -117,6 +127,8 @@ export interface VerifyInput extends Omit<CheckInput, "repro"> {
   /** Resumes the same Tirion session with the rejection, and returns its new answer. */
   retry: (reason: string) => Promise<Reproduction>;
   log: (message: string) => void;
+  /** Called with each rejection and the retries used before it. */
+  onReject?: (verdict: Rejected, retries: number) => Promise<void>;
   check?: (repro: Reproduction) => Promise<Verdict>;
   /**
    * Set for a formatting style bug on a target with a preview style: the test must turn preview on,
@@ -161,12 +173,13 @@ export async function verifyReproduction(input: VerifyInput): Promise<VerifyOutc
   let failure: string | undefined;
   for (;;) {
     const problem = previewProblem(input.worktree, input.expectedPath, input.preview);
-    const verdict: Verdict = problem === undefined ? await check(repro) : { ok: false, reason: problem };
+    const verdict: Verdict = problem === undefined ? await check(repro) : { ok: false, reason: problem, lessons: [{ kind: "no_preview" }] };
     if (verdict.ok) {
       failure = verdict.failure;
       break;
     }
     input.log(`reproduction rejected: ${verdict.reason.split("\n")[0]}`);
+    await input.onReject?.(verdict, retries);
     if (retries >= MAX_VERIFY_RETRIES) {
       return { accepted: false, reason: `reproduction rejected after ${retries} retries: ${verdict.reason.split("\n")[0]}` };
     }

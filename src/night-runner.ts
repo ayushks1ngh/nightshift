@@ -103,6 +103,8 @@ export interface NightOptions {
    * night goes on; the work lane never waits on it beyond its own time limit.
    */
   bank?: (context: GateContext) => Promise<unknown>;
+  /** Live nights: deletes the target's expired lessons before any work starts (D59). */
+  purgeLessons?: (now: Date, log: (message: string) => void) => Promise<void>;
   /** The wait between gate passes once the work lane is empty; `GATE_POLL_MS` by default. */
   pollMs?: number;
   /** Waits `ms`; replaced in tests. */
@@ -167,6 +169,7 @@ export async function runNight(options: NightOptions): Promise<NightSummary> {
       log(`keeping the night's base ${night.baseSha}; ignoring ${options.baseSha}`);
     }
     recordNightEvent(ledger, night.id, resumed ? "resume" : "start");
+    await options.purgeLessons?.(ledger.now(), log);
     if (options.bank !== undefined) {
       try {
         await options.bank({ ledger, journal, nightId: night.id, log });

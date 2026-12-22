@@ -94,7 +94,7 @@ All were checked on 21 Dec 2026 by reading their READMEs.
   - Witness Shift has an HTML morning report, results at the top of its README and a recorded video.
   - Graveyard Shift has a dashboard and a one-command tokenless try-out.
   - Fixes in roadmap: P0-2 (`npm run demo:plug`), P1-1 (HTML report), P0-4 (video).
-- **Omega package coverage.** We use `omega-core` only; some rivals use all three packages. Fix: roadmap P1-3 (`omega-memory` lessons).
+- **Omega package coverage.** We use `omega-core` and, since 22 Dec, `omega-memory` (D59); some rivals use all three packages.
 - **Culprit commit.** We haven't yet shown a culprit commit found in a live run. No live bug so far was a regression with a passing older release, so bisect has named a culprit only in tests. The report says so.
 
 ## 4. Positioning

@@ -81,8 +81,8 @@ The second one exits with code 3 and says which pid holds the lock. A lock left 
 - Only the roles that write code or make judgements use a model (Tirion).
 - Decisions about pass or fail are code, because that is what makes the output trustworthy.
 
-**15. Why not `omega-memory`?**
-It isn't used yet, and we won't claim it is. The roadmap item (P1-3) is concrete: rejections that code has proved become expiring, deduplicated lessons, recorded with `recordOperationalLesson`, which the next night's Tirion prompts include.
+**15. How do you use `omega-memory`?**
+Work that code rejected becomes an expiring, deduplicated lesson for that target and role, recorded with `recordOperationalLesson`, and later Tirion prompts include it (decision D59). Lessons come from fixed templates, so a bug report's text can't get into one. It was added on 22 Dec; no real night has run with it yet, so we claim no effect on results.
 
 **16. How long was the unattended run?**
 Official night: 21 Dec 21:30 to 22 Dec 07:00 IST. The exact length is in its log: first to last timestamp, never rounded up.
@@ -149,7 +149,6 @@ No:
 - every number in the docs links to a run file or a PR.
 
 **28. What would you build next?**
-- Lessons across nights (`omega-memory`).
 - Bugs run in parallel.
 - A GitHub App with a scheduled run.
 - Drafts of "needs info" replies for a person to post.

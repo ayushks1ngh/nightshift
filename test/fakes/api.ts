@@ -34,6 +34,8 @@ export interface FakeState {
   analyses: { key: string; analysisDate?: string; commit?: { sha: string } }[];
   gates: Record<string, { status: string; conditions?: unknown[] }>;
   issues: Record<string, unknown[]>;
+  /** Rule names, given only when a call asks for `additionalFields=rules`. */
+  rules?: { key: string; name: string }[];
   measures: Record<string, { metric: string; value?: string; period?: { value: string } }[]>;
 }
 
@@ -139,7 +141,8 @@ export function fakeApi(options: FakeApiOptions): FakeApi {
       return json({ projectStatus: state.gates[q.get("pullRequest") ?? ""] ?? { status: "NONE" } });
     }
     if (path === "/api/issues/search") {
-      return json({ issues: state.issues[q.get("pullRequest") ?? ""] ?? [] });
+      const rules = q.get("additionalFields") === "rules" ? { rules: state.rules ?? [] } : {};
+      return json({ issues: state.issues[q.get("pullRequest") ?? ""] ?? [], ...rules });
     }
     if (path === "/api/measures/component") {
       return json({ component: { measures: state.measures[q.get("pullRequest") ?? ""] ?? [] } });

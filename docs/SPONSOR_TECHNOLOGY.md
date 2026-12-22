@@ -44,6 +44,7 @@ Sources:
 | `defineWorkflow` and `AgentWorkflowRunner` with an `OmegaRuntime` | `docs/public-docs/orchestration/workflows.md`: "recording a checkpoint after each round so a run can wait, fail and resume" | [`src/omega/bug-workflow.ts:102-183`](../src/omega/bug-workflow.ts) | One durable workflow per bug: triage → reproduce → verify → locate → fix → challenge → publish. Each step is a role with typed input and output. |
 | `runOmegaDurableTaskEpoch` and `SqliteOmegaDurableTaskJournalStore` | `docs/public-docs/orchestration/durable-runs.md`; cookbook 39, "crash-safe workflow" | [`src/omega/effects.ts:61-78`](../src/omega/effects.ts) (`runEffectOnce`) | Every outside effect is journalled under an idempotency key: push, open PR, PR comment, gate rework. A restart replays the receipt instead of doing the effect again. |
 | `CommandSubagentRunner`, `createShellSubagentProfile` and `LocalSandbox` | `docs/public-docs/orchestration/subagents.md`; `integrations/tools/code-workers.md`; cookbook 52, "supervise CLI subagents" | [`src/tirion/runner.ts`](../src/tirion/runner.ts) | Omega supervises Tirion as a worker: timeout, sandbox, a scrubbed environment and the exit code. |
+| `recordOperationalLesson`, `FileMemoryStore` and `purgeExpired` from `@future-agi/omega-memory` | cookbook 32, "time travel and expiring lessons"; the package's own type docs | [`src/memory/crew-memory.ts`](../src/memory/crew-memory.ts), called from `src/roles/steps.ts` and `src/lanes/gate.ts` | Work that code rejected becomes a lesson for that target and role: merged, counted, expired after 14 days. Later Tirion prompts get at most 5 (decision D59). |
 | A nightly schedule | cookbook 41, "nightly scheduled agent" | `npm run night -- --until 07:00`, with checks before the run ([`src/preflight.ts`](../src/preflight.ts)) | One night runs once and stops before the deadline; the run log is in `runs/<night>/`. |
 
 ### Roles that hand work to each other
@@ -71,7 +72,9 @@ Crash safety has been shown three ways:
 
 We pinned `@future-agi/omega-core@^1.5.0`, which resolves to 1.5.0, because that was current when we started. Version 1.9.0 came out during the event, but we didn't upgrade two days before the deadline.
 
-`@future-agi/omega-sdk` and `@future-agi/omega-memory` are not used yet. Using `omega-memory`'s `recordOperationalLesson` for crew lessons across nights is on the roadmap ([IMPROVEMENT_ROADMAP.md](IMPROVEMENT_ROADMAP.md), P1-3). It would store expiring, deduplicated lessons as in cookbook 32, "time travel and expiring lessons". We won't claim it as used until it is merged.
+`@future-agi/omega-memory` was added on 22 Dec and is pinned at 1.9.0, its latest version. It runs on live nights only, and so far only tests have exercised it: no real night has run with lessons yet.
+
+`@future-agi/omega-sdk` is not used.
 
 ## 3. SonarQube Cloud: decides what may be merged
 

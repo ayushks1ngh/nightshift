@@ -54,7 +54,7 @@ describe("the handover page", () => {
     full();
     const report = page();
     const found = [...report.matchAll(/<(?:header|section) id="([\w-]+)"/g)].map((m) => m[1]);
-    expect(found).toEqual(["night", "wrong", "needs-you", "fixed-upstream", "picture", "trust", "cost"]);
+    expect(found).toEqual(["night", "wrong", "needs-you", "fixed-upstream", "lessons", "lessons-used", "picture", "trust", "cost"]);
     expect(report).toContain(
       '<p class="lead">8h 02m · 5 bugs read · 1 not reached · 1 fix waiting for you · 2 already fixed upstream · paused 3h 45m for the model quota · killed once, resumed cleanly</p>',
     );

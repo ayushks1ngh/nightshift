@@ -1,12 +1,14 @@
 import { MAX_GATE_ROUNDS } from "../bug/states.js";
 import { createComment, jobLog, prComments, runJobs, workflowRuns, type GitHub, type WorkflowRun } from "../github/api.js";
 import { earlierBugsIn, getBug, getNote, listEvents, moveBug, recordOutsideError, setNote, unfinishedBugs, type Bug } from "../ledger/index.js";
+import type { CrewMemory } from "../memory/crew-memory.js";
+import type { Lesson } from "../memory/lessons.js";
 import { outsideError, withRetry } from "../net/retry.js";
 import type { Clock } from "../log.js";
 import type { GateContext, GatePass } from "../night-runner.js";
 import { EffectClaimedError, runEffectOnce } from "../omega/effects.js";
 import { EFFECT_LEASE_MS } from "../roles/publisher.js";
-import { gateStatus, newCoverage, newIssues, pullRequestAnalyses, type GateCondition, type Sonar } from "../sonar/api.js";
+import { gateStatus, newCoverage, newIssueRules, newIssues, pullRequestAnalyses, type GateCondition, type Sonar } from "../sonar/api.js";
 import { tail } from "../target/exec.js";
 
 /** The fork's CI workflow that runs the tests and the SonarQube scan. */
@@ -23,6 +25,8 @@ export interface GateDeps {
   sonar: Sonar;
   now?: Clock;
   claimLeaseMs?: number;
+  /** Keeps the rules a fix broke as lessons for the Fixer (D59). */
+  memory?: CrewMemory;
 }
 
 /** The note kept once CI passed for a head commit: when, and the CI run's start (to date the analysis). */
@@ -60,7 +64,7 @@ export function gateLane(deps: GateDeps): GatePass {
     for (const bug of bugs) {
       const own = bug.nightId === context.nightId ? context : { ...context, nightId: bug.nightId };
       try {
-        await (bug.state === "pr_open" ? checkPr(deps, own, bug) : finishPassed(deps, own, bug));
+        await (bug.state === "pr_open" ? checkPr(deps, own, bug, context.nightId) : finishPassed(deps, own, bug));
       } catch (error) {
         handleError(deps, own, bug, error as Error);
       }
@@ -105,7 +109,8 @@ function handleError(deps: GateDeps, context: GateContext, bug: Bug, error: Erro
   }
 }
 
-async function checkPr(deps: GateDeps, context: GateContext, bug: Bug): Promise<void> {
+// `tonight` is the night that is running: what an earlier night's PR teaches is learned tonight.
+async function checkPr(deps: GateDeps, context: GateContext, bug: Bug, tonight: string): Promise<void> {
   const sha = getNote<string>(context.ledger, context.nightId, bug.id, "head_sha");
   if (sha === undefined || bug.prNumber === undefined) {
     stop(context, bug, "gate: no PR number or head commit was recorded");
@@ -144,7 +149,13 @@ async function checkPr(deps: GateDeps, context: GateContext, bug: Bug): Promise<
     await finishPassed(deps, context, getBug(context.ledger, context.nightId, bug.id) as Bug);
   } else if (gate.status === "ERROR") {
     keepResult(context, bug, sha, "ERROR", gate.conditions);
-    await fail(context, bug, await sonarFindings(deps.sonar, bug.prNumber, gate.conditions));
+    const { prNumber } = bug;
+    const findings = await sonarFindings(deps.sonar, prNumber, gate.conditions);
+    await deps.memory?.record(
+      { ledger: context.ledger, nightId: tonight, bugId: bug.id, log: (message) => context.log(message, bug.id) },
+      { role: "fixer", observation: `${bug.nightId}/${bug.id}/gate#${round(bug)}`, lessons: () => gateLessons(deps.sonar, prNumber, gate.conditions) },
+    );
+    await fail(context, bug, findings);
   } else if (sonarExpired) {
     stop(context, bug, `SonarQube timed out: the quality gate is still ${gate.status}`);
   }
@@ -228,6 +239,19 @@ export async function sonarFindings(sonar: Sonar, prNumber: number, conditions: 
     // Coverage detail is extra; the failed conditions already say what is wrong.
   }
   return lines.join("\n");
+}
+
+/** The rules the PR's new issues broke, and the failed conditions they do not explain, such as coverage. */
+async function gateLessons(sonar: Sonar, prNumber: number, conditions: readonly GateCondition[]): Promise<Lesson[]> {
+  // The names are extra: without them, the rule keys come from the call the findings use.
+  const rules: { key: string; name?: string }[] = await newIssueRules(sonar, prNumber).catch(async () =>
+    [...new Set((await newIssues(sonar, prNumber)).map((issue) => issue.rule))].map((key) => ({ key })),
+  );
+  const failed = conditions.filter((c) => c.status === "ERROR" && !(c.metricKey === "new_violations" && rules.length > 0));
+  return [
+    ...failed.map((c): Lesson => ({ kind: "gate_condition", metric: c.metricKey })),
+    ...rules.map((rule): Lesson => ({ kind: "sonar_rule", rule: rule.key, ...(rule.name === undefined ? {} : { name: rule.name }) })),
+  ];
 }
 
 const marker = (context: GateContext, bug: Bug) => `<!-- hindsight-gate ${context.nightId}/${bug.id} -->`;

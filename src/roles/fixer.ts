@@ -1,12 +1,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Baseline } from "../ledger/index.js";
+import { errorClassOf, type Lesson } from "../memory/lessons.js";
 import type { PreviewRules } from "../target/config.js";
 import { exec as realExec, type Exec } from "../target/exec.js";
-import { changedFiles } from "../target/git.js";
+import { changedFiles, existingAt } from "../target/git.js";
 import { isNode } from "../target/junit.js";
 import { runTests as realRunTests, type TestRun } from "../target/run-tests.js";
-import { sha256File, VERIFY_TEST_MS, type Verdict } from "./verifier.js";
+import { sha256File, VERIFY_TEST_MS, type Rejected, type Verdict } from "./verifier.js";
 
 /** What the Fixer's checks need of the preview rules: how to tell preview tests by code. */
 type PreviewTests = Pick<PreviewRules, "testText" | "testId">;
@@ -64,6 +65,20 @@ export interface KeptTest {
 const firstLines = (text: string, n = 10) => text.trim().split("\n").slice(0, n).join("\n");
 
 /**
+ * What a change outside `src/` teaches: the top-level folder or file, named only when the project has it
+ * at the base, since a new name is the model's own text.
+ */
+async function outsideLessons(input: FixCheckInput, outside: readonly string[]): Promise<Lesson[]> {
+  const tops = [...new Set(outside.map((path) => path.split("/")[0] as string))];
+  const known = await existingAt(input.worktree, input.base, tops, input.exec ?? realExec);
+  const isFolder = (top: string) => outside.some((path) => path.startsWith(`${top}/`));
+  return [
+    ...known.map((top): Lesson => ({ kind: "outside_src", path: isFolder(top) ? `${top}/` : top })),
+    ...(known.length < tops.length ? [{ kind: "outside_src" } as const] : []),
+  ];
+}
+
+/**
  * Checks a fix by running code; no model decides. In order: the frozen test is unchanged, every
  * other changed path is under `src/`, the frozen test passes, the full suite has no failure beyond
  * the baseline's, and no fewer passing tests than the baseline. For a style bug (`stableStyle`), also:
@@ -71,13 +86,13 @@ const firstLines = (text: string, n = 10) => text.trim().split("\n").slice(0, n)
  * baseline's results. For a regression (`regression` too), the frozen test may run without preview.
  */
 export async function checkFix(input: FixCheckInput): Promise<Verdict> {
-  const reject = (reason: string): Verdict => ({ ok: false, reason });
+  const reject = (reason: string, ...lessons: Lesson[]): Verdict => ({ ok: false, reason, lessons });
   const testFile = join(input.worktree, input.testPath);
   if (!existsSync(testFile)) {
-    return reject(`the frozen test ${input.testPath} was deleted`);
+    return reject(`the frozen test ${input.testPath} was deleted`, { kind: "frozen_test_changed" });
   }
   if (sha256File(testFile) !== input.frozenSha) {
-    return reject(`the frozen test ${input.testPath} was changed; it must stay exactly as it was verified`);
+    return reject(`the frozen test ${input.testPath} was changed; it must stay exactly as it was verified`, { kind: "frozen_test_changed" });
   }
   if (input.stableStyle !== undefined && input.regression !== true && !input.stableStyle.testText.test(readFileSync(testFile, "utf8"))) {
     // The frozen test failed at the base in the stable style, so any fix that makes it pass changes stable output.
@@ -93,36 +108,40 @@ export async function checkFix(input: FixCheckInput): Promise<Verdict> {
   for (const test of kept) {
     const file = join(input.worktree, test.path);
     if (!existsSync(file) || sha256File(file) !== test.sha256) {
-      return reject(`the Skeptic's tests ${test.path} were changed or deleted; they must stay exactly as they are`);
+      return reject(`the Skeptic's tests ${test.path} were changed or deleted; they must stay exactly as they are`, { kind: "skeptic_tests_changed" });
     }
   }
   const fixed = new Set([input.testPath, ...kept.map((test) => test.path)]);
   const changed = (await changedFiles(input.worktree, input.base, input.exec ?? realExec)).filter((path) => !fixed.has(path));
   const outside = changed.filter((path) => !path.startsWith(FIX_DIR));
   if (outside.length > 0) {
-    return reject(`only files under ${FIX_DIR} may change, but the worktree also changes ${outside.join(", ")}`);
+    return reject(`only files under ${FIX_DIR} may change, but the worktree also changes ${outside.join(", ")}`, ...(await outsideLessons(input, outside)));
   }
   if (changed.length === 0) {
-    return reject(`nothing under ${FIX_DIR} changed, so there is no fix`);
+    return reject(`nothing under ${FIX_DIR} changed, so there is no fix`, { kind: "no_change" });
   }
   const run = input.runTests ?? realRunTests;
   const test = await run(input.worktree, input.testId, VERIFY_TEST_MS);
   if (test.status !== "pass") {
     const failed = test.tests.find((t) => isNode(t, input.testId));
     const why = test.reason ?? (failed === undefined ? test.output : `${failed.outcome}: ${failed.message}\n${failed.text}`);
-    return reject(`the frozen test ${input.testId} does not pass (${test.status}):\n${firstLines(why, 30)}`);
+    return reject(`the frozen test ${input.testId} does not pass (${test.status}):\n${firstLines(why, 30)}`, {
+      kind: "frozen_test_fails",
+      error: errorClassOf(failed?.message ?? ""),
+    });
   }
   // The full suite does not collect the Skeptic's files, so each runs by its path.
   for (const keep of kept.filter((k) => k.mustPass === true)) {
     const result = await run(input.worktree, keep.path, VERIFY_TEST_MS);
     if (result.status !== "pass") {
       const failed = result.tests.find((t) => t.outcome !== "passed");
-      return reject(`the Skeptic's kept tests ${keep.path} do not pass (${result.status}):\n${firstLines(failed === undefined ? result.output : `${failed.id}: ${failed.message}\n${failed.text}`, 30)}`);
+      const why = failed === undefined ? result.output : `${failed.id}: ${failed.message}\n${failed.text}`;
+      return reject(`the Skeptic's kept tests ${keep.path} do not pass (${result.status}):\n${firstLines(why, 30)}`, { kind: "skeptic_tests_fail" });
     }
   }
   const suite = await run(input.worktree, input.testDir, SUITE_MS);
   if (suite.status === "cannot_run") {
-    return reject(`the full suite could not run: ${suite.reason ?? "unknown reason"}\n${firstLines(suite.output)}`);
+    return reject(`the full suite could not run: ${suite.reason ?? "unknown reason"}\n${firstLines(suite.output)}`, { kind: "suite_cannot_run" });
   }
   const known = new Set(input.baseline.failingIds);
   const broken = suite.tests.filter((t) => (t.outcome === "failed" || t.outcome === "error") && !known.has(t.id));
@@ -132,13 +151,17 @@ export async function checkFix(input: FixCheckInput): Promise<Verdict> {
     return reject(
       `the full suite has ${broken.length} failure(s) it did not have before: ${names}\n` +
         `${first.id}: ${first.message}\n${firstLines(first.text, 30)}`,
+      { kind: "new_failures", count: broken.length },
     );
   }
   if (suite.counts.passed < input.baseline.passed) {
-    return reject(`the full suite passed ${suite.counts.passed} tests, fewer than the ${input.baseline.passed} that pass at the base`);
+    return reject(`the full suite passed ${suite.counts.passed} tests, fewer than the ${input.baseline.passed} that pass at the base`, {
+      kind: "fewer_passed",
+      count: input.baseline.passed - suite.counts.passed,
+    });
   }
   const changedStable = input.stableStyle === undefined ? undefined : stableChange(input, input.stableStyle, suite);
-  return changedStable === undefined ? { ok: true } : reject(changedStable);
+  return changedStable === undefined ? { ok: true } : reject(changedStable, { kind: input.regression === true ? "regression_scope" : "stable_output" });
 }
 
 /**
@@ -176,6 +199,8 @@ export interface FixerInput {
   /** Commits the accepted fix and returns the commit. */
   commit: () => Promise<string>;
   log: (message: string) => void;
+  /** Called with each rejection and the try it is for. */
+  onReject?: (verdict: Rejected, attempt: number) => Promise<void>;
 }
 
 export type FixOutcome = { accepted: true; commit: string } | { accepted: false; reason: string };
@@ -198,6 +223,7 @@ export async function runFixer(input: FixerInput): Promise<FixOutcome> {
     }
     const first = verdict.reason.split("\n")[0] as string;
     input.log(`fix rejected: ${first}`);
+    await input.onReject?.(verdict, attempts);
     if (attempts >= MAX_FIX_ATTEMPTS || verdict.final === true) {
       return { accepted: false, reason: `fix rejected after ${attempts} tries: ${first}` };
     }

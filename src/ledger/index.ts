@@ -72,6 +72,7 @@ export {
   recordOutsideError,
   type OutsideErrorKind,
 } from "./outside-errors.js";
+export { hasLearned, listLearned, listUsed, recordLearned, recordUsed, type LearnedLesson, type UsedLesson } from "./lessons.js";
 export { bugsWithNote, getBaseline, getNote, notesOf, saveBaseline, setNote, type Baseline, type NightNote, type NoteKey } from "./notes.js";
 export {
   bugCostMicros,

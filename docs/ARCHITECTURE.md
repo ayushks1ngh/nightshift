@@ -143,6 +143,7 @@ Every state change is written to the ledger before the next step starts. `stoppe
 - **Alternation** (`src/night-runner.ts`): after each work-lane bug, the gate lane gets one non-blocking pass. The work order is gate rounds, interrupted bugs, untouched bugs, then deferred bugs whose wait is over. When the work queue is empty, the night polls the gate lane every 30 seconds until every PR is final or its time limits expire, and waits out any deferred bug.
 - **Backtest lane:** fills the night when the live queue is empty (section 8).
 - **Bug bank** (`src/bank/`, D55): every accepted reproduction is kept in the ledger's `test_bank`. Before a live night queues new bugs, plain code reruns each banked test at upstream's default branch (fetched read-only), checkpointed per test and capped at 25 minutes; a test that now passes gets its fixing commit from `git bisect --term-old broken --term-new fixed`. Each accepted fix is also run against the other banked tests: one it makes pass is "also fixes upstream issue N" in the PR, one it breaks rejects the fix.
+- **Crew memory** (`src/memory/`, D59): on live nights, each rejection by code (Verifier, the Fixer's checks, Skeptic, SonarQube gate) becomes an `AVOID: ...` lesson for that target and role, written from a fixed template and never from report or model text. It is kept with `@future-agi/omega-memory`, merged with repeats, and expires after 14 days; expired lessons are deleted when a night starts. Each Tirion prompt ends with at most 5 lessons for its role, in at most 800 characters, as data. The ledger keeps what was learned and which prompt got what, for both reports. A failing store never stops the night.
 - **Across nights** (D48): a new night does not queue a bug an earlier night of the target already settled (an open, merged or closed PR, a triage verdict on an unchanged issue, or a stop less than 24 hours old), and its gate lane also polls earlier nights' PRs that still wait. The report lists those bugs as carried over.
 
 ## 5. Crash safety: how the pull-the-plug test passes
@@ -265,6 +266,7 @@ src/
   roles/              dispatcher, triage, reproducer, verifier, locator, fixer, publisher, gatekeeper, reporter
   omega/              workflow definition, checkpoint store, journal
   tirion/             runner, process cleanup, prompts, schemas/
+  memory/             lesson templates, and the lesson store per target
   sonar/              gate polling, MCP readiness check
   target/             fork sync, worktrees, hs-test wrapper, bisect script
   report/             morning report builders, Markdown and HTML; npm run report
@@ -292,7 +294,7 @@ From the environment or a local `.env` that Git ignores. Never in code, prompts,
 |---|---|
 | Omega's cookbook imports `@omega/core`, a name owned by an unrelated npm package | Import only `@future-agi/omega-*` |
 | Omega 1.4.2 has a security bug fixed in 1.5.0 | Use 1.5.0 or later (1.5.0 checked 19 Dec) |
-| Omega file stores give up on a lock after 15 s | SQLite stores only |
+| Omega file stores give up on a lock after 15 s | SQLite stores for the night's state. The crew memory is a file store, but only advice: a failure is logged and the night goes on (D59) |
 | Durable-task claims expire after 10 minutes (Omega 1.5.0 default, checked 20 Dec) | Journal only short effects (push, PR, comment) with a 3-minute lease; a rerun inside a dead attempt's lease defers the bug (section 5); Tirion runs are workflow steps, not journal claims |
 | Tirion ignores allow rules for MCP servers passed with `--mcp-config` | Add the SonarQube MCP server in Tirion's user settings |
 | pytest does not collect `skeptic_*.py`, and pytest 9 drops a file given beside its own folder | The full suite with the Skeptic's file runs with `-o python_files=...` naming it; a gate round runs the file by its path (D56) |
