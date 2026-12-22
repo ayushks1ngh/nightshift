@@ -1,0 +1,123 @@
+2026-12-22T01:32:56.513Z [night] starting backtest night 2026-12-22-scratch-night-backtest-ayushks1ngh-packaging for ayushks1ngh/packaging
+2026-12-22T01:33:10.971Z [night] backtest: queued 7 past bug(s) in 2026-12-22-scratch-night-backtest-ayushks1ngh-packaging
+2026-12-22T01:33:10.973Z [bt-packaging-577] backtest: base 826426fc8877, maintainers' fix in upstream PR 1351 (hidden)
+2026-12-22T01:33:11.055Z [bt-packaging-577] building the ayushks1ngh/packaging environment at /home/ayush/nightshift/.omega/envs/packaging-826426fc8877 with uv
+2026-12-22T01:33:12.058Z [bt-packaging-577] running the full suite at the base 826426fc8877 for the baseline
+2026-12-22T01:34:01.480Z [bt-packaging-577] baseline at 826426fc8877: 62397 passed, 0 failed, 0 skipped
+2026-12-22T01:34:01.622Z [bt-packaging-577] triage started
+2026-12-22T01:34:30.364Z [bt-packaging-577] tirion triage session hs-2026-12-22-scratch-night-backtest-ayushks1ngh-packaging-bt-packaging-577-triage: success, 0 permission decision(s), est. $0.2416
+2026-12-22T01:34:30.387Z [bt-packaging-577] stopped at triage: triage: not_bug: This is a proposal for stricter interpreter-tag validation in `packaging.tags.parse_tag` (used by `parse_wheel_filename`), whose documented `InvalidTag` checks cover only empty components and a wrong component count. PEP 425 gives no strict grammar for the Python tag and allows implementations beyond the known short names, so the proposed whitelist would reject valid tags.
+2026-12-22T01:34:30.400Z [bt-packaging-577] reusing the baseline at 826426fc8877: 62397 passed, 0 failed, 0 skipped
+2026-12-22T01:34:31.959Z [bt-packaging-577] backtest: stopped; hidden scorer: no fix (our checks accepted no fix); our test agrees with the real fix: n/a
+2026-12-22T01:34:31.965Z [bt-packaging-831] backtest: base d2fa92384821, maintainers' fix in upstream PR 1299 (hidden)
+2026-12-22T01:34:32.043Z [bt-packaging-831] building the ayushks1ngh/packaging environment at /home/ayush/nightshift/.omega/envs/packaging-d2fa92384821 with uv
+2026-12-22T01:34:32.347Z [bt-packaging-831] running the full suite at the base d2fa92384821 for the baseline
+2026-12-22T01:35:18.733Z [bt-packaging-831] baseline at d2fa92384821: 61973 passed, 0 failed, 0 skipped
+2026-12-22T01:35:18.825Z [bt-packaging-831] triage started
+2026-12-22T01:35:53.907Z [bt-packaging-831] tirion triage session hs-2026-12-22-scratch-night-backtest-ayushks1ngh-packaging-bt-packaging-831-triage: success, 0 permission decision(s), est. $0.2344
+2026-12-22T01:35:53.918Z [bt-packaging-831] stopped at triage: triage: not_bug: Rejecting `==1.2.3.post4.*` is deliberate (22.0 changelog #563, the `Specifier` regex comment, and `test_specifiers_invalid`), so allowing it is a design discussion. What remains is a request for a clearer error message from `_parse_version_many` in `_parser.py`, which is misleading but breaks no specified or documented rule, and for changes to docs hosted outside this repository.
+2026-12-22T01:35:53.934Z [bt-packaging-831] reusing the baseline at d2fa92384821: 61973 passed, 0 failed, 0 skipped
+2026-12-22T01:35:59.883Z [bt-packaging-831] backtest: stopped; hidden scorer: no fix (our checks accepted no fix); our test agrees with the real fix: n/a
+2026-12-22T01:35:59.889Z [bt-packaging-909] backtest: base af0026cff97a, maintainers' fix in upstream PR 1150 (hidden)
+2026-12-22T01:35:59.968Z [bt-packaging-909] building the ayushks1ngh/packaging environment at /home/ayush/nightshift/.omega/envs/packaging-af0026cff97a with uv
+2026-12-22T01:36:00.274Z [bt-packaging-909] running the full suite at the base af0026cff97a for the baseline
+2026-12-22T01:36:45.166Z [bt-packaging-909] baseline at af0026cff97a: 61223 passed, 0 failed, 0 skipped
+2026-12-22T01:36:45.255Z [bt-packaging-909] triage started
+2026-12-22T01:37:22.118Z [bt-packaging-909] tirion triage session hs-2026-12-22-scratch-night-backtest-ayushks1ngh-packaging-bt-packaging-909-triage: success, 0 permission decision(s), est. $0.2305
+2026-12-22T01:37:22.130Z [bt-packaging-909] stopped at triage: triage: not_bug: `parse_wheel_filename`/`parse_tag` do not enforce PEP 425's "sorted" wording, but the parsed tag set is correct, and rejecting unsorted names by default would refuse the numpy wheel in the PEP 751 example that the existing pylock tests load. The compatible alternative, an opt-in strict check, is a new public API parameter, so this is a feature or design request that the project rules exclude.
+2026-12-22T01:37:22.143Z [bt-packaging-909] reusing the baseline at af0026cff97a: 61223 passed, 0 failed, 0 skipped
+2026-12-22T01:37:23.510Z [bt-packaging-909] backtest: stopped; hidden scorer: no fix (our checks accepted no fix); our test agrees with the real fix: n/a
+2026-12-22T01:37:23.516Z [bt-packaging-504] backtest: base f294d529e263, maintainers' fix in upstream PR 1125 (hidden)
+2026-12-22T01:37:23.588Z [bt-packaging-504] building the ayushks1ngh/packaging environment at /home/ayush/nightshift/.omega/envs/packaging-f294d529e263 with uv
+2026-12-22T01:37:23.883Z [bt-packaging-504] running the full suite at the base f294d529e263 for the baseline
+2026-12-22T01:38:08.697Z [bt-packaging-504] baseline at f294d529e263: 61223 passed, 0 failed, 0 skipped
+2026-12-22T01:38:08.787Z [bt-packaging-504] triage started
+2026-12-22T01:38:20.142Z [bt-packaging-504] tirion triage session hs-2026-12-22-scratch-night-backtest-ayushks1ngh-packaging-bt-packaging-504-triage: success, 0 permission decision(s), est. $0.0734
+2026-12-22T01:38:20.151Z [bt-packaging-504] stopped at triage: triage: not_bug: The report is an API naming/documentation question about `format_full_version()` in `packaging/markers.py` (document it or rename it as private). It describes no wrong result or error that a unit test could show against a specification or the documentation.
+2026-12-22T01:38:20.163Z [bt-packaging-504] reusing the baseline at f294d529e263: 61223 passed, 0 failed, 0 skipped
+2026-12-22T01:38:21.269Z [bt-packaging-504] backtest: stopped; hidden scorer: cannot score (the maintainers' tests could not run at the base: pytest exited 2); our test agrees with the real fix: n/a
+2026-12-22T01:38:21.273Z [bt-packaging-766] backtest: base e9385363dcbd, maintainers' fix in upstream PR 1124 (hidden)
+2026-12-22T01:38:21.347Z [bt-packaging-766] building the ayushks1ngh/packaging environment at /home/ayush/nightshift/.omega/envs/packaging-e9385363dcbd with uv
+2026-12-22T01:38:21.629Z [bt-packaging-766] running the full suite at the base e9385363dcbd for the baseline
+2026-12-22T01:39:04.646Z [bt-packaging-766] baseline at e9385363dcbd: 61082 passed, 0 failed, 0 skipped
+2026-12-22T01:39:04.730Z [bt-packaging-766] triage started
+2026-12-22T01:39:27.517Z [bt-packaging-766] tirion triage session hs-2026-12-22-scratch-night-backtest-ayushks1ngh-packaging-bt-packaging-766-triage: success, 0 permission decision(s), est. $0.2085
+2026-12-22T01:39:27.530Z [bt-packaging-766] triage done, now triaged
+2026-12-22T01:39:27.534Z [bt-packaging-766] reproduce started
+2026-12-22T01:40:06.402Z [bt-packaging-766] tirion reproduce session hs-2026-12-22-scratch-night-backtest-ayushks1ngh-packaging-bt-packaging-766: incomplete, 0 permission decision(s), est. $0.3673
+2026-12-22T01:40:06.411Z [bt-packaging-766] tirion session hs-2026-12-22-scratch-night-backtest-ayushks1ngh-packaging-bt-packaging-766 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-22T01:40:06.414Z [bt-packaging-766] reproduce done, now reproduced
+2026-12-22T01:40:06.418Z [bt-packaging-766] verify started
+2026-12-22T01:40:06.931Z [bt-packaging-766] reproduction accepted and frozen: tests/hindsight/test_bt_packaging_766.py sha256 b8c799335f97, commit 9efe73c0ddfa
+2026-12-22T01:40:06.938Z [bt-packaging-766] verify done, now verified
+2026-12-22T01:40:06.941Z [bt-packaging-766] locate started
+2026-12-22T01:40:06.944Z [bt-packaging-766] locate skipped
+2026-12-22T01:40:06.949Z [bt-packaging-766] fix started
+2026-12-22T01:42:38.487Z [bt-packaging-766] tirion fix-1 session hs-2026-12-22-scratch-night-backtest-ayushks1ngh-packaging-bt-packaging-766: success, 0 permission decision(s), est. $0.7300
+2026-12-22T01:43:22.619Z [bt-packaging-766] fix accepted and committed: 289e843b08fa
+2026-12-22T01:43:22.622Z [bt-packaging-766] fix done, now fixed
+2026-12-22T01:43:22.625Z [bt-packaging-766] challenge started
+2026-12-22T01:43:22.625Z [bt-packaging-766] challenge skipped
+2026-12-22T01:43:22.628Z [bt-packaging-766] publish started
+2026-12-22T01:43:22.628Z [bt-packaging-766] publish skipped
+2026-12-22T01:43:22.641Z [bt-packaging-766] reusing the baseline at e9385363dcbd: 61082 passed, 0 failed, 0 skipped
+2026-12-22T01:43:26.485Z [bt-packaging-766] backtest: fixed; hidden scorer: matches maintainers (with our fix, 24 maintainers' test(s) that failed at the base pass); our test agrees with the real fix: yes
+2026-12-22T01:43:26.489Z [bt-packaging-978] backtest: base e9385363dcbd, maintainers' fix in upstream PR 1124 (hidden)
+2026-12-22T01:43:26.495Z [bt-packaging-978] reusing the baseline at e9385363dcbd: 61082 passed, 0 failed, 0 skipped
+2026-12-22T01:43:26.565Z [bt-packaging-978] triage started
+2026-12-22T01:43:47.903Z [bt-packaging-978] tirion triage session hs-2026-12-22-scratch-night-backtest-ayushks1ngh-packaging-bt-packaging-978-triage: success, 0 permission decision(s), est. $0.1766
+2026-12-22T01:43:47.920Z [bt-packaging-978] triage done, now triaged
+2026-12-22T01:43:47.924Z [bt-packaging-978] reproduce started
+2026-12-22T01:44:35.136Z [bt-packaging-978] tirion reproduce session hs-2026-12-22-scratch-night-backtest-ayushks1ngh-packaging-bt-packaging-978: incomplete, 0 permission decision(s), est. $0.2957
+2026-12-22T01:44:35.146Z [bt-packaging-978] tirion session hs-2026-12-22-scratch-night-backtest-ayushks1ngh-packaging-bt-packaging-978 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-22T01:44:35.149Z [bt-packaging-978] reproduce done, now reproduced
+2026-12-22T01:44:35.153Z [bt-packaging-978] verify started
+2026-12-22T01:44:35.599Z [bt-packaging-978] reproduction accepted and frozen: tests/hindsight/test_bt_packaging_978.py sha256 f03e645eb520, commit f4076b65323f
+2026-12-22T01:44:35.605Z [bt-packaging-978] verify done, now verified
+2026-12-22T01:44:35.608Z [bt-packaging-978] locate started
+2026-12-22T01:44:35.611Z [bt-packaging-978] locate skipped
+2026-12-22T01:44:35.613Z [bt-packaging-978] fix started
+2026-12-22T01:45:46.628Z [bt-packaging-978] tirion fix-1 session hs-2026-12-22-scratch-night-backtest-ayushks1ngh-packaging-bt-packaging-978: failure, 0 permission decision(s), est. $0.3122
+2026-12-22T01:45:46.628Z [bt-packaging-978] tirion session hs-2026-12-22-scratch-night-backtest-ayushks1ngh-packaging-bt-packaging-978 hit the model quota (quota exhausted; resets in 3h 4m (2026-12-22 10:20)); resets at 2026-12-22T04:50:00.000Z
+2026-12-22T04:58:24.972Z [night] resuming backtest night 2026-12-22-scratch-night-backtest-ayushks1ngh-packaging for ayushks1ngh/packaging
+2026-12-22T04:58:24.976Z [night] deadline 2026-12-22T09:58:24.957Z; no new work after 2026-12-22T09:38:24.957Z
+2026-12-22T04:58:24.977Z [bt-packaging-978] backtest: base e9385363dcbd, maintainers' fix in upstream PR 1124 (hidden)
+2026-12-22T04:58:24.987Z [bt-packaging-978] reusing the baseline at e9385363dcbd: 61082 passed, 0 failed, 0 skipped
+2026-12-22T04:58:24.996Z [bt-packaging-978] resuming after triage, reproduce, verify, locate
+2026-12-22T04:58:25.019Z [bt-packaging-978] fix started
+2026-12-22T05:00:09.621Z [bt-packaging-978] tirion fix-1 session hs-2026-12-22-scratch-night-backtest-ayushks1ngh-packaging-bt-packaging-978: success, 0 permission decision(s), est. $0.8862
+2026-12-22T05:00:52.014Z [bt-packaging-978] fix accepted and committed: ace702e575c6
+2026-12-22T05:00:52.017Z [bt-packaging-978] fix done, now fixed
+2026-12-22T05:00:52.022Z [bt-packaging-978] challenge started
+2026-12-22T05:00:52.022Z [bt-packaging-978] challenge skipped
+2026-12-22T05:00:52.026Z [bt-packaging-978] publish started
+2026-12-22T05:00:52.026Z [bt-packaging-978] publish skipped
+2026-12-22T05:00:52.047Z [bt-packaging-978] reusing the baseline at e9385363dcbd: 61082 passed, 0 failed, 0 skipped
+2026-12-22T05:00:55.843Z [bt-packaging-978] backtest: fixed; hidden scorer: matches maintainers (with our fix, 24 maintainers' test(s) that failed at the base pass); our test agrees with the real fix: yes
+2026-12-22T05:00:55.848Z [bt-packaging-810] backtest: base 65ed5e92673a, maintainers' fix in upstream PR 1097 (hidden)
+2026-12-22T05:00:55.913Z [bt-packaging-810] building the ayushks1ngh/packaging environment at /home/ayush/nightshift/.omega/envs/packaging-65ed5e92673a with uv
+2026-12-22T05:00:56.826Z [bt-packaging-810] running the full suite at the base 65ed5e92673a for the baseline
+2026-12-22T05:01:16.551Z [bt-packaging-810] baseline at 65ed5e92673a: 27531 passed, 0 failed, 0 skipped
+2026-12-22T05:01:16.642Z [bt-packaging-810] triage started
+2026-12-22T05:01:44.350Z [bt-packaging-810] tirion triage session hs-2026-12-22-scratch-night-backtest-ayushks1ngh-packaging-bt-packaging-810-triage: success, 0 permission decision(s), est. $0.1531
+2026-12-22T05:01:44.367Z [bt-packaging-810] triage done, now triaged
+2026-12-22T05:01:44.371Z [bt-packaging-810] reproduce started
+2026-12-22T05:02:19.913Z [bt-packaging-810] tirion reproduce session hs-2026-12-22-scratch-night-backtest-ayushks1ngh-packaging-bt-packaging-810: incomplete, 0 permission decision(s), est. $0.1896
+2026-12-22T05:02:19.925Z [bt-packaging-810] tirion session hs-2026-12-22-scratch-night-backtest-ayushks1ngh-packaging-bt-packaging-810 exited 1 (incomplete) but gave an answer that matches the schema; using it, since the Verifier checks it by running code
+2026-12-22T05:02:19.928Z [bt-packaging-810] reproduce done, now reproduced
+2026-12-22T05:02:19.931Z [bt-packaging-810] verify started
+2026-12-22T05:02:20.346Z [bt-packaging-810] reproduction accepted and frozen: tests/hindsight/test_bt_packaging_810.py sha256 c392093f17b4, commit a7c7cd32b8a9
+2026-12-22T05:02:20.352Z [bt-packaging-810] verify done, now verified
+2026-12-22T05:02:20.355Z [bt-packaging-810] locate started
+2026-12-22T05:02:20.357Z [bt-packaging-810] locate skipped
+2026-12-22T05:02:20.360Z [bt-packaging-810] fix started
+2026-12-22T05:03:43.398Z [bt-packaging-810] tirion fix-1 session hs-2026-12-22-scratch-night-backtest-ayushks1ngh-packaging-bt-packaging-810: success, 0 permission decision(s), est. $0.3922
+2026-12-22T05:04:03.827Z [bt-packaging-810] fix accepted and committed: ae0ece00aa6b
+2026-12-22T05:04:03.829Z [bt-packaging-810] fix done, now fixed
+2026-12-22T05:04:03.834Z [bt-packaging-810] challenge started
+2026-12-22T05:04:03.835Z [bt-packaging-810] challenge skipped
+2026-12-22T05:04:03.838Z [bt-packaging-810] publish started
+2026-12-22T05:04:03.838Z [bt-packaging-810] publish skipped
+2026-12-22T05:04:03.851Z [bt-packaging-810] reusing the baseline at 65ed5e92673a: 27531 passed, 0 failed, 0 skipped
+2026-12-22T05:04:07.207Z [bt-packaging-810] backtest: fixed; hidden scorer: differs (with our fix, 1 of the maintainers' tests fail: tests.test_specifiers.TestSpecifier::test_specifiers[1.0+local->1.0.dev1-True]); our test agrees with the real fix: yes
+2026-12-22T05:04:07.215Z [night] backtest done; scorecard: runs/backtest-2026-12-22-scratch-night/scorecard.md
