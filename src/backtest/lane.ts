@@ -41,7 +41,7 @@ import { repoName, type TargetConfig } from "../target/config.js";
 import { ensureEnvAt, type TargetEnv } from "../target/env.js";
 import type { Clone } from "../target/git.js";
 import { QuotaExhaustedError } from "../tirion/quota.js";
-import { backtestBugId, type BacktestCase } from "./miner.js";
+import { backtestBugId, sharedFix, type BacktestCase, type Mine } from "./miner.js";
 import { scoreBug, type Score } from "./scorer.js";
 import { writeScorecard } from "./scorecard.js";
 import { settledCases, type Settled } from "./settled.js";
@@ -73,7 +73,7 @@ const reportNight = (context: BacktestContext, night: Night) => context.nightId 
 export interface BacktestDeps {
   config: TargetConfig;
   /** Finds up to `limit` past bugs; the miner in a real night. */
-  mine: (limit: number) => Promise<BacktestCase[]>;
+  mine: Mine;
   /** The work-lane steps for one bug in its own workspace and environment; locate and publish are replaced. */
   stepsFor: (context: BacktestContext, night: Night, bug: Bug, kase: BacktestCase) => Promise<StepFns>;
   /** The hidden scorer for one bug, run only once the agent is done with it. */
@@ -250,13 +250,21 @@ export const NOTHING_SETTLED: Settled = { settled: new Set(), capped: new Map() 
 export interface LeftOut {
   kase: BacktestCase;
   why: string;
-  /** The same run error on `MAX_RUN_ERROR_NIGHTS` earlier nights (D54), rather than a verdict. */
-  capped: boolean;
+  /** A verdict on an earlier night; the same run error on `MAX_RUN_ERROR_NIGHTS` of them (D54); or the fix of a case this night queues (D63). */
+  kind: "settled" | "capped" | "shared fix";
 }
+
+/** Tells the miner which issues' cases `chooseCases` will leave out for what earlier nights settled. */
+export const leftOutBy =
+  (config: TargetConfig, earlier: Settled) =>
+  (issue: number): boolean => {
+    const id = backtestBugId(config, issue);
+    return earlier.settled.has(id) || earlier.capped.has(id);
+  };
 
 /**
  * Which mined cases a new backtest night queues, up to `limit`, in the miner's order: not those an
- * earlier night settled (`earlier`). The cases past `limit` are neither queued nor left out.
+ * earlier night settled (`earlier`), nor one whose fixing PR a queued case has (D63). The cases past `limit` are neither queued nor left out.
  */
 export function chooseCases(
   config: TargetConfig,
@@ -266,15 +274,20 @@ export function chooseCases(
 ): { queue: BacktestCase[]; leftOut: LeftOut[] } {
   const queue: BacktestCase[] = [];
   const leftOut: LeftOut[] = [];
+  const caseOfFix = new Map<number, number>();
   for (const kase of mined) {
     const id = backtestBugId(config, kase.issue.number);
     const why = earlier.capped.get(id);
+    const holder = caseOfFix.get(kase.pr);
     if (why !== undefined) {
-      leftOut.push({ kase, why, capped: true });
+      leftOut.push({ kase, why, kind: "capped" });
     } else if (earlier.settled.has(id)) {
-      leftOut.push({ kase, why: "an earlier backtest night already scored it", capped: false });
+      leftOut.push({ kase, why: "an earlier backtest night already scored it", kind: "settled" });
+    } else if (holder !== undefined) {
+      leftOut.push({ kase, why: sharedFix(kase.pr, holder), kind: "shared fix" });
     } else if (queue.length < limit) {
       queue.push(kase);
+      caseOfFix.set(kase.pr, kase.issue.number);
     }
   }
   return { queue, leftOut };
@@ -284,15 +297,21 @@ export function chooseCases(
  * Mines cases once, when the backtest night has no bugs yet, and queues them, leaving out cases an
  * earlier backtest night of the same fork settled: scored with a verdict, or stopped by the same run
  * error on `MAX_RUN_ERROR_NIGHTS` nights, which is logged (D54). A case stopped only by a run error
- * is queued again. With `fresh`, earlier nights are ignored (D57). Returns how many bugs the night has.
+ * is queued again. Of cases with the same fixing PR only the first is queued, also when the backtest
+ * fills a live night (D63). With `fresh`, earlier nights are ignored (D57). Returns how many bugs the night has.
  */
 export async function ensureQueued(context: BacktestContext, deps: BacktestDeps, nightId: string, limit: number, fresh = false): Promise<number> {
   if (listBugs(context.ledger, nightId).length === 0) {
     const earlier = fresh ? NOTHING_SETTLED : settledCases(context.ledger, backtestTarget(deps.config.key));
     const left = earlier.settled.size + earlier.capped.size;
-    const { queue: cases, leftOut } = chooseCases(deps.config, await deps.mine(limit + left), earlier, limit);
-    for (const out of leftOut.filter((o) => o.capped)) {
-      context.log(`backtest: left out: ${out.why}`, backtestBugId(deps.config, out.kase.issue.number));
+    const mined = await deps.mine(limit + left, leftOutBy(deps.config, earlier));
+    const { queue: cases, leftOut } = chooseCases(deps.config, mined, earlier, limit);
+    for (const { kase, why, kind } of leftOut) {
+      if (kind === "capped") {
+        context.log(`backtest: left out: ${why}`, backtestBugId(deps.config, kase.issue.number));
+      } else if (kind === "shared fix") {
+        context.log(`backtest: skipping upstream issue ${kase.issue.number}: ${why}`);
+      }
     }
     const added = queueCases(context.ledger, deps.config, nightId, cases);
     context.log(`backtest: queued ${added} past bug(s) in ${nightId}`);

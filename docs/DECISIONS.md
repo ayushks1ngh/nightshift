@@ -607,6 +607,22 @@ The environment has pytest 9.2.0, and the empty extras string installs `-e .`. *
 
 **Gave up:** Adding the target to the folder name (existing folders, and links to them, must stay valid); a second copy of the pause in the backtest lane.
 
+## D63. One maintainers' fix counts once in a backtest (22 Dec 2026)
+
+**Decision:** Two past bugs closed by the same upstream PR have the same base and the same hidden tests, so they are one piece of evidence, not two.
+
+- **New nights queue one case per fix.** The miner skips a bug whose fixing PR is already a case's, and logs `backtest: skipping upstream issue N: its fix, PR M, is already a case (issue K)`. It does not count towards the limit. `chooseCases` makes the same check on what a night queues, so a backtest run alone, one that fills a live night, and `--mine-only` all follow it.
+- **Only cases of the same night hold a fix.** When an earlier night settled the first bug, a new night leaves it out, and the second bug may be queued.
+- **Scorecards of nights that already hold such bugs** gain one totals line (`Distinct maintainers' fixes: 6; matches over distinct fixes: 1 of 2`) and a section naming the bugs that share a fix. The JSON gains `sharesFixWith` on those rows and `totals.distinctFixes`. Every earlier line and field is unchanged, and a night with no such bugs gets nothing new.
+- **A fix whose bugs disagree is not a match.** It counts as one only when every one of its bugs that the scorer could grade matches.
+- **The handover** counts distinct fixes in "How far to trust this" when scored bugs share one, says so, and gives the count per bug too. It counts from the scorecard's rows, which always had the PR number, so scorecards already in `runs/` need no rebuild.
+
+**Why:** The packaging backtest showed 2 of 3 matches, but issues 766 and 978 were both fixed by upstream PR 1124: over distinct fixes it is 1 of 2.
+
+**What it does not fix:** Scorecards already in `runs/` are evidence and stay as written. `runs/backtest-2026-12-20` holds a pair too (458 matches, 3998 differs, both fixed by upstream PR 5518): its 4 of 7 is 3 of 6 over distinct fixes.
+
+**Gave up:** Marking the bugs inside the per-bug table (its lines must read as before); counting "our test agrees with the real fix" per fix, since each bug has its own frozen test.
+
 ---
 
 ## Open decisions

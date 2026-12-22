@@ -3,7 +3,7 @@ import { basename, dirname, extname, join, resolve } from "node:path";
 import { deadlineFrom, parseArgs, USAGE, type NightArgs } from "./args.js";
 import { backtestFill, realBacktestDeps, runBacktest } from "./backtest/lane.js";
 import { rerunBank } from "./bank/rerun.js";
-import { mineBacktestBugs } from "./backtest/miner.js";
+import { mineBacktestBugs, type Mine } from "./backtest/miner.js";
 import { mineOnly } from "./backtest/mine-only.js";
 import { isEntryPoint } from "./entry.js";
 import { lockPathFor, releaseOnExit, takeLock, type LockDeps } from "./lock.js";
@@ -236,7 +236,7 @@ export async function runRealNight(args: NightArgs, config: TargetConfig, logOpt
     transient: (error) => outsideError(error)?.transient === true,
   });
   const github = { repo: config.fork, token: tokens.github };
-  const mine = (limit: number) => mineBacktestBugs(config, { limit, token: tokens.github, log: say });
+  const mine: Mine = (limit, leftOut) => mineBacktestBugs(config, { limit, leftOut, token: tokens.github, log: say });
   const memory = openCrewMemory(config.key, memoryDirFor(args.ledger));
   const summary = await runNight({
     target: config.key,
@@ -331,7 +331,7 @@ export async function pickBugs(args: NightArgs, config: TargetConfig, deps: Pick
 export async function runRealBacktest(args: NightArgs, config: TargetConfig, logOptions: RunLogOptions): Promise<void> {
   const say = (message: string) => log(message, logOptions);
   const token = process.env.GITHUB_TOKEN?.trim() || undefined;
-  const mine = (limit: number) => mineBacktestBugs(config, { limit, token, log: say });
+  const mine: Mine = (limit, leftOut) => mineBacktestBugs(config, { limit, leftOut, token, log: say });
   const ledgerPath = args.ledger ?? DEFAULT_LEDGER_PATH;
   if (args.mineOnly === true) {
     await mineOnly({ config, mine, limit: args.limit, fresh: args.fresh, ledgerPath, log: logOptions });

@@ -315,10 +315,16 @@ function trust({ facts, runsDir }: Page): Html {
   if (card === undefined) {
     return section("trust", title, html`<p>There is no backtest scorecard for ${target} yet, so there is no track record to show.</p>`);
   }
+  const { matches, agrees, distinct } = card;
+  const record =
+    distinct === undefined
+      ? html`<p>On ${plural(card.attempted, "past bug")} the maintainers had already fixed, our fix matches the maintainers' hidden tests in <strong>${matches.count} of ${matches.of}</strong>, and our test passes on their fix in <strong>${agrees.count} of ${agrees.of}</strong>.</p>`
+      : html`<p>On ${plural(card.attempted, "past bug")} the maintainers had already fixed with ${plural(distinct.count, "distinct fix", "distinct fixes")}, our fix matches the maintainers' hidden tests in <strong>${distinct.matches.count} of ${distinct.matches.of}</strong> distinct fixes, and our test passes on their fix in <strong>${agrees.count} of ${agrees.of}</strong> bugs.</p>
+<p>Some of these bugs share one maintainers' fix, and so the same hidden tests. Each fix counts once, as a match only when every graded bug of it matches; per bug, it is ${matches.count} of ${matches.of}.</p>`;
   return section(
     "trust",
     title,
-    html`<p>On ${plural(card.attempted, "past bug")} the maintainers had already fixed, our fix matches the maintainers' hidden tests in <strong>${card.matches.count} of ${card.matches.of}</strong>, and our test passes on their fix in <strong>${card.agrees.count} of ${card.agrees.of}</strong>.</p>
+    html`${record}
 <p class="small"><a href="../${card.dir}/scorecard.md">The full scorecard</a>, from ${card.startedAt.slice(0, 10)}. Small numbers swing a lot, and the model may have seen some of those fixes in training.</p>`,
   );
 }

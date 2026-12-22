@@ -2,14 +2,14 @@ import { existsSync } from "node:fs";
 import { closeLedger, openLedger } from "../ledger/index.js";
 import { log, type LogOptions } from "../log.js";
 import type { TargetConfig } from "../target/config.js";
-import { backtestTarget, chooseCases, NOTHING_SETTLED } from "./lane.js";
-import { backtestBugId, type BacktestCase } from "./miner.js";
+import { backtestTarget, chooseCases, leftOutBy, NOTHING_SETTLED } from "./lane.js";
+import { backtestBugId, type BacktestCase, type Mine } from "./miner.js";
 import { settledCases, type Settled } from "./settled.js";
 
 export interface MineOnlyOptions {
   config: TargetConfig;
   /** Finds up to `limit` past bugs; the miner in a real run. */
-  mine: (limit: number) => Promise<BacktestCase[]>;
+  mine: Mine;
   limit: number;
   /** Ignore earlier backtest nights, as `--fresh` does for a backtest night (D57). */
   fresh?: boolean;
@@ -44,7 +44,7 @@ export async function mineOnly(options: MineOnlyOptions): Promise<BacktestCase[]
   const { config } = options;
   const say = (message: string, bugId?: string) => log(message, { ...options.log, ...(bugId === undefined ? {} : { bugId }) });
   const earlier = earlierNights(options);
-  const mined = await options.mine(options.limit + earlier.settled.size + earlier.capped.size);
+  const mined = await options.mine(options.limit + earlier.settled.size + earlier.capped.size, leftOutBy(config, earlier));
   const { queue, leftOut } = chooseCases(config, mined, earlier, options.limit);
   for (const kase of queue) {
     say(`mine-only: case: ${describeCase(kase)}`, backtestBugId(config, kase.issue.number));

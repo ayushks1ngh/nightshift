@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { distinctFixes, type DistinctFixes, type GradedCase } from "../backtest/shared-fixes.js";
 
 /** The headline of a backtest scorecard, as `writeScorecard` left it in `runs/`. */
 export interface ScorecardHeadline {
@@ -9,6 +10,8 @@ export interface ScorecardHeadline {
   attempted: number;
   matches: { count: number; of: number };
   agrees: { count: number; of: number };
+  /** The matches counted once per maintainers' fix, when scored bugs share one (D63). */
+  distinct?: DistinctFixes;
 }
 
 const isRate = (value: unknown): value is { count: number; of: number } => {
@@ -26,7 +29,16 @@ function read(runsDir: string, dir: string, target: string): ScorecardHeadline |
     if (!isRate(totals.matches) || !isRate(totals.ourTestAgrees)) {
       return undefined;
     }
-    return { dir, startedAt: card.startedAt, attempted: totals.attempted, matches: totals.matches, agrees: totals.ourTestAgrees };
+    // Counted from the rows, so a scorecard written before D63 is counted once per fix too.
+    const distinct = Array.isArray(card.rows) ? distinctFixes(card.rows as GradedCase[]) : undefined;
+    return {
+      dir,
+      startedAt: card.startedAt,
+      attempted: totals.attempted,
+      matches: totals.matches,
+      agrees: totals.ourTestAgrees,
+      ...(distinct === undefined ? {} : { distinct }),
+    };
   } catch {
     // A missing or half-written scorecard is no scorecard; the report says when there is none.
     return undefined;

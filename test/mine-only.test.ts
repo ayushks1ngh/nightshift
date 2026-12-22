@@ -69,6 +69,14 @@ describe("mineOnly", () => {
     expect((await fresh.result).map((c) => c.issue.number)).toEqual([931, 928]);
   });
 
+  it("leaves out a case whose fix is already a case", async () => {
+    const lines: string[] = [];
+    const mine = async () => [kase(931), { ...kase(928), pr: 934 }];
+    const queue = await mineOnly({ config: PACKAGING, mine, limit: 5, fresh: true, ledgerPath: join(temp.dir, "none.sqlite"), log: { now: fixed, write: (t) => lines.push(t) } });
+    expect(queue.map((c) => c.issue.number)).toEqual([931]);
+    expect(lines[1]).toContain("[bt-packaging-928] mine-only: left out (its fix, PR 934, is already a case (issue 931)): upstream PR 934");
+  });
+
   it("describes a case in one line", () => {
     expect(describeCase({ ...kase(1), testFiles: ["tests/a.py", "tests/b.py"] })).toBe(
       "upstream PR 4, base 1bbbbbbbbbbb, merge 1mmmmmmmmmmm; maintainers' tests: tests/a.py, tests/b.py",

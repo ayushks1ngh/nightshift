@@ -646,6 +646,25 @@ describe("how far to trust it", () => {
     expect(latestScorecard(runsDir, "octocat/none")).toBeUndefined();
   });
 
+  it("counts each maintainers' fix once when past bugs share one, and says so", () => {
+    full();
+    const row = (id: string, pr: number, verdict: string) => ({ id, pr, verdict });
+    const own = [row("a", 1, "matches maintainers"), row("b", 2, "differs"), row("c", 3, "no fix")];
+    const totals = { attempted: 4, matches: { count: 2, of: 3 }, ourTestAgrees: { count: 3, of: 3 } };
+    // As a scorecard written before D63: rows with their PRs, and no distinct count in the totals.
+    scorecard("backtest-2026-12-20", { ...scored("2026-12-20T00:00:00Z", 2), rows: [...own, row("d", 1, "matches maintainers")], totals });
+    const shared = words(part(page(), "trust"));
+    expect(shared).toContain(
+      "On 4 past bugs the maintainers had already fixed with 3 distinct fixes, our fix matches the maintainers' hidden tests in 1 of 2 distinct fixes, and our test passes on their fix in 3 of 3 bugs.",
+    );
+    expect(shared).toContain("Each fix counts once, as a match only when every graded bug of it matches; per bug, it is 2 of 3.");
+
+    scorecard("backtest-2026-12-21", { ...scored("2026-12-21T00:00:00Z", 2), rows: [...own, row("d", 4, "matches maintainers")], totals });
+    const separate = words(part(page(), "trust"));
+    expect(separate).toContain("hidden tests in 2 of 3 , and our test passes on their fix in 3 of 3 .");
+    expect(separate).not.toContain("distinct");
+  });
+
   it("finds the scorecard of a scratch ledger's backtest, and not a folder with a mangled name", () => {
     full();
     scorecard("backtest-2026-12-20", scored("2026-12-20T00:00:00Z", 1));

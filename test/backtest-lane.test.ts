@@ -312,6 +312,23 @@ describe("runBacktest", () => {
     });
   });
 
+  it("queues one case per maintainers' fix, but not on account of a case an earlier night settled", async () => {
+    const pair = [kase(1), { ...kase(2), pr: 1001 }];
+    await runBacktest(options(deps(pair)));
+    expect(getBugIds(NIGHT)).toEqual(["bt-black-1"]);
+    expect(out.join("")).toContain("[night] backtest: skipping upstream issue 2: its fix, PR 1001, is already a case (issue 1)\n");
+
+    // Bug 1 is not in the next night, so its fix is free for bug 2; the miner is told so.
+    let leftOut: ((issue: number) => boolean) | undefined;
+    const mine: BacktestDeps["mine"] = async (limit, left) => {
+      leftOut = left;
+      return pair.slice(0, limit);
+    };
+    const next = await runBacktest(options(deps([], { mine })));
+    expect(getBugIds(next.nightId)).toEqual(["bt-black-2"]);
+    expect([1, 2].map((n) => leftOut?.(n))).toEqual([true, false]);
+  });
+
   it("stops a bug that makes no progress", async () => {
     const d = deps([kase(1)], { stepsFor: async () => recordingSteps(() => ({ skipped: true })).steps });
     await runBacktest(options(d, 1));
@@ -399,6 +416,20 @@ describe("backtestFill", () => {
     }
   });
 
+  it("skips a past bug whose fix is already a case when it fills a live night", async () => {
+    const ledger = openLedger(join(temp.dir, "night.sqlite"), { now: fixed });
+    const journal = await openJournal(join(temp.dir, "journal.sqlite"));
+    try {
+      const fill = backtestFill(deps([kase(1), { ...kase(2), pr: 1001 }, kase(3)]), 5);
+      expect(await fill({ ledger, journal, log: (message) => out.push(message), nightId: "the-live-night" }, () => true)).toBe(false);
+      expect(scored).toEqual(["bt-black-1", "bt-black-3"]);
+      expect(out).toContain("backtest: skipping upstream issue 2: its fix, PR 1001, is already a case (issue 1)");
+    } finally {
+      journal.close();
+      closeLedger(ledger);
+    }
+  });
+
   it("returns false when there is nothing to mine", async () => {
     const ledger = openLedger(join(temp.dir, "night.sqlite"), { now: fixed });
     const journal = await openJournal(join(temp.dir, "journal.sqlite"));
@@ -445,6 +476,68 @@ describe("scorecardDir", () => {
   it("refuses a night id that does not name its target", () => {
     const night = { id: "2026-12-20-x", target: "backtest:a/b", baseSha: "history", startedAt: "2026-12-20T21:30:00.000Z", status: "running" as const };
     expect(() => scorecardDir(night)).toThrow("night id 2026-12-20-x does not name backtest:a/b on 2026-12-20");
+  });
+});
+
+describe("a scorecard whose bugs share a maintainers' fix", () => {
+  /** A night as one before D63 left it: each case queued and scored, bugs sharing a PR included. */
+  const cardOf = (cases: { n: number; pr: number; score?: Score }[]) =>
+    withLedger((ledger) => {
+      const { night } = openBacktestNight(ledger, config.key);
+      queueCases(ledger, config, night.id, cases.map(({ n, pr }) => ({ ...kase(n), pr })));
+      for (const { n, score } of cases) {
+        if (score !== undefined) {
+          setNote(ledger, night.id, `bt-black-${n}`, "score", score);
+        }
+      }
+      return buildScorecard(ledger, night.id);
+    });
+  const [match, differs, noFix] = [VERDICT_OF[1], VERDICT_OF[2], VERDICT_OF[3]] as [Score, Score, Score];
+  const tableRows = (md: string) => md.split("\n").filter((line) => line.startsWith("| bt-"));
+
+  it("marks them, counts distinct fixes in one more line, and keeps every other line", () => {
+    const card = cardOf([
+      { n: 1, pr: 50, score: match },
+      { n: 2, pr: 50, score: match },
+      { n: 3, pr: 51, score: differs },
+      { n: 4, pr: 52, score: noFix },
+    ]);
+    expect(card.totals.matches).toEqual({ count: 2, of: 3, percent: 67 });
+    expect(card.totals.distinctFixes).toEqual({ count: 3, matches: { count: 1, of: 2, percent: 50 } });
+    expect(card.rows.map((row) => row.sharesFixWith)).toEqual([["bt-black-2"], ["bt-black-1"], undefined, undefined]);
+
+    const md = scorecardMarkdown(card);
+    expect(md).toContain("\n- Distinct maintainers' fixes: 3; matches over distinct fixes: 1 of 2\n");
+    expect(md).toContain("\n- bt-black-1 shares its fix with bt-black-2 (upstream PR 50)\n- bt-black-2 shares its fix with bt-black-1 (upstream PR 50)\n");
+    expect(md).toContain("- Our fix passes the maintainers' own tests: 2 of 3 (67%) of the fixes the scorer could grade");
+    expect(tableRows(md)).toHaveLength(4);
+    expect(tableRows(md)[1]).toBe("| bt-black-2 | [2](https://github.com/psf/black/issues/2) Past bug 2 | none | no | no | matches maintainers: pass | yes | $0.0000 |");
+  });
+
+  it("counts a fix whose graded bugs disagree as no match, and ignores bugs that were not graded", () => {
+    const card = cardOf([
+      { n: 1, pr: 50, score: match },
+      { n: 2, pr: 50, score: differs },
+      { n: 3, pr: 51, score: match },
+      { n: 4, pr: 51, score: noFix },
+      { n: 5, pr: 52, score: noFix },
+    ]);
+    expect(card.totals.distinctFixes).toEqual({ count: 3, matches: { count: 1, of: 2, percent: 50 } });
+  });
+
+  it("marks a bug not scored yet, but adds the totals line only once two scored bugs share a fix", () => {
+    const card = cardOf([{ n: 1, pr: 50, score: match }, { n: 2, pr: 50 }]);
+    expect(card.totals).not.toHaveProperty("distinctFixes");
+    const md = scorecardMarkdown(card);
+    expect(md).toContain("bt-black-2 shares its fix with bt-black-1");
+    expect(md).not.toContain("Distinct maintainers' fixes");
+  });
+
+  it("says nothing new when every bug has its own fix", () => {
+    const card = cardOf([{ n: 1, pr: 50, score: match }, { n: 2, pr: 51, score: differs }]);
+    expect(card.totals).not.toHaveProperty("distinctFixes");
+    expect(card.rows.some((row) => "sharesFixWith" in row)).toBe(false);
+    expect(scorecardMarkdown(card)).not.toMatch(/share|Distinct/);
   });
 });
 
