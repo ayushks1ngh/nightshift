@@ -199,7 +199,8 @@ describe("findFixingCommit: the inverted bisect", () => {
         commit: { sha: shas.fix1, subject: "Fix the first bug", date: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) },
         bisectLog: expect.stringMatching(/git bisect start '--term-old' 'broken' '--term-new' 'fixed'/),
       });
-      expect((result as { bisectLog: string }).bisectLog).toContain(`# first fixed commit: [${shas.fix1}]`);
+      // The fixing commit itself was tested and marked fixed; git's closing summary line is worded differently between versions.
+      expect((result as { bisectLog: string }).bisectLog).toContain(`# fixed: [${shas.fix1}]`);
       expect(existsSync(fixBisectPath(worktrees(), nightId, "black-1"))).toBe(false);
       expect(git(clone.dir, "worktree", "list").split("\n")).toHaveLength(1);
     },
