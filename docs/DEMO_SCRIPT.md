@@ -23,7 +23,7 @@ Add to the 30-second version:
 | 0:40–1:00 | The architecture diagram (README Mermaid) | "Omega runs a durable workflow per bug: triage, reproduce, verify, bisect, fix, publish. Tirion writes the code; plain code checks everything; SonarQube gates; a person merges." |
 | 1:00–1:35 | **The official night's morning report** (HTML if ready), then one fork PR: the failing test, the fix, CI green, the SonarQube gate comment | "This morning: [real bug from the official night]. A test that failed before and passes now, the fix, and a passed gate, waiting for review." |
 | 1:35–2:20 | **Pull the plug.** `npm run demo:plug`, or live on a real night: the kill line, the restart, the verdict table (`steps not repeated ✓`, `one PR per bug ✓`) | "Kill -9 mid-step, no warning. Restart: it resumes where it stopped. No step repeated, no duplicate pull request. Judges can run this exact command, with no tokens." |
-| 2:20–2:40 | `runs/backtest-2026-12-20/scorecard.md` | "Are the fixes right? We replayed 10 bugs the maintainers already fixed. A hidden scorer runs their tests on ours: 4 of 7 match, and our test passes on their fix in 6 of 8." |
+| 2:20–2:40 | `runs/backtest-2026-12-20/scorecard.md` | "Are the fixes right? We replayed 10 bugs the maintainers already fixed. A hidden scorer runs their tests on ours: 4 of 7 match, 3 of 6 if each fix counts once, and our test passes on their fix in 6 of 8. It works on a second codebase too: pypa/packaging." |
 | 2:40–2:55 | The official night's log: first and last timestamp, a quota pause if one happened, the morning report path | "The official run: [N] hours unattended, every step in a readable log." |
 | 2:55–3:00 | README header | "Hindsight. You sleep; it brings proof." |
 

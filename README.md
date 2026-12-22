@@ -202,7 +202,9 @@ Measured on [psf/black](https://github.com/psf/black) (details and sources in [d
 
 - **Live bugs:** 4 pull requests on the fork ([#1](https://github.com/ayushks1ngh/black/pull/1), [#2](https://github.com/ayushks1ngh/black/pull/2), [#3](https://github.com/ayushks1ngh/black/pull/3), [#4](https://github.com/ayushks1ngh/black/pull/4)). Each has a failing test and a fix, and each passed CI and the SonarQube gate.
 - **Rechecked by hand,** outside the crew's code: every test fails before its fix and passes after it, the full suite still passes, and **0 bytes** of black's stable output changed across 247 real Python files.
-- **Backtest:** on 10 bugs black's maintainers had already fixed, 7 were fixed, and **4 of those 7 pass the maintainers' own hidden tests**. In 6 of 8 cases, our test also passes on the maintainers' real fix.
+- **Backtest:** on 10 bugs black's maintainers had already fixed, 7 were fixed, and **4 of those 7 pass the maintainers' own hidden tests** (3 of 6 if you count each maintainers' fix once, since two cases share one). In 6 of 8 cases, our test also passes on the maintainers' real fix. A second run on 12 other past bugs scored 3 of 6, with our test right in 8 of 9.
+- **A second codebase:** on 7 past bugs of [pypa/packaging](https://github.com/pypa/packaging), with only a target entry added, 3 were fixed. 2 of those 3 pass the maintainers' tests (1 of 2 counting each fix once), and our test passes on the real fix in 3 of 3.
+- **Left running overnight:** the official night ran from 21:30 to 06:41 unattended. It waited out a 4-hour model quota pause on its own and exited cleanly.
 - **Pulled the plug** with `kill -9` during a live fix: the night resumed with no repeated model call and exactly one pull request.
 - **About $0.10–$0.25 per report triaged** and **$0.70–$2 per bug fixed**, from the agent's own estimates.
 
