@@ -193,7 +193,10 @@
       "detail": "with our fix, 1 maintainers' test(s) that failed at the base pass",
       "ourTestAgrees": "yes",
       "costUsd": 1.111137,
-      "state": "fixed"
+      "state": "fixed",
+      "sharesFixWith": [
+        "bt-black-4026"
+      ]
     },
     {
       "id": "bt-black-4026",
@@ -202,14 +205,17 @@
       "url": "https://github.com/psf/black/issues/4026",
       "pr": 5455,
       "base": "e74a32413083a97bb7a96588708423be0c880227",
-      "triage": "none",
-      "reproduced": false,
-      "fixed": false,
-      "verdict": "not scored",
-      "detail": "",
-      "ourTestAgrees": "n/a",
-      "costUsd": 0,
-      "state": "queued"
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "matches maintainers",
+      "detail": "with our fix, 1 maintainers' test(s) that failed at the base pass",
+      "ourTestAgrees": "yes",
+      "costUsd": 1.485287,
+      "state": "fixed",
+      "sharesFixWith": [
+        "bt-black-3713"
+      ]
     },
     {
       "id": "bt-black-1951",
@@ -218,14 +224,14 @@
       "url": "https://github.com/psf/black/issues/1951",
       "pr": 5450,
       "base": "d078e8eee2824b01e1c4b841f0affc273e198d35",
-      "triage": "none",
+      "triage": "out_of_scope",
       "reproduced": false,
       "fixed": false,
-      "verdict": "not scored",
-      "detail": "",
+      "verdict": "invalid oracle",
+      "detail": "the maintainers' tests do not fail at the base",
       "ourTestAgrees": "n/a",
-      "costUsd": 0,
-      "state": "queued"
+      "costUsd": 0.237256,
+      "state": "stopped"
     },
     {
       "id": "bt-black-3665",
@@ -234,14 +240,14 @@
       "url": "https://github.com/psf/black/issues/3665",
       "pr": 5449,
       "base": "5fe7881e6e40ceeed3c9e3212cbc70a040adea28",
-      "triage": "none",
-      "reproduced": false,
-      "fixed": false,
-      "verdict": "not scored",
-      "detail": "",
-      "ourTestAgrees": "n/a",
-      "costUsd": 0,
-      "state": "queued"
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "differs",
+      "detail": "with our fix, 1 of the maintainers' tests fail: tests.test_format::test_simple_format[preview_long_strings__duplicate_comments]",
+      "ourTestAgrees": "yes",
+      "costUsd": 0.808207,
+      "state": "fixed"
     },
     {
       "id": "bt-black-3855",
@@ -250,14 +256,14 @@
       "url": "https://github.com/psf/black/issues/3855",
       "pr": 5434,
       "base": "52ab313a6c506620eb96595a03b4a02554c138f2",
-      "triage": "none",
-      "reproduced": false,
-      "fixed": false,
-      "verdict": "not scored",
-      "detail": "",
-      "ourTestAgrees": "n/a",
-      "costUsd": 0,
-      "state": "queued"
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "differs",
+      "detail": "with our fix, 1 of the maintainers' tests fail: tests.test_format::test_simple_format[preview_long_strings__regression]",
+      "ourTestAgrees": "yes",
+      "costUsd": 0.789348,
+      "state": "fixed"
     },
     {
       "id": "bt-black-3268",
@@ -266,14 +272,14 @@
       "url": "https://github.com/psf/black/issues/3268",
       "pr": 5448,
       "base": "f65a19b46a356e613d5f8642839f26d47c0dbc8d",
-      "triage": "none",
-      "reproduced": false,
-      "fixed": false,
-      "verdict": "not scored",
-      "detail": "",
-      "ourTestAgrees": "n/a",
-      "costUsd": 0,
-      "state": "queued"
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "matches maintainers",
+      "detail": "with our fix, 1 maintainers' test(s) that failed at the base pass",
+      "ourTestAgrees": "yes",
+      "costUsd": 1.392106,
+      "state": "fixed"
     },
     {
       "id": "bt-black-3505",
@@ -282,14 +288,14 @@
       "url": "https://github.com/psf/black/issues/3505",
       "pr": 5383,
       "base": "85f2ccaf728144ccb1938da387df5b8dd8875e63",
-      "triage": "none",
-      "reproduced": false,
-      "fixed": false,
-      "verdict": "not scored",
-      "detail": "",
-      "ourTestAgrees": "n/a",
-      "costUsd": 0,
-      "state": "queued"
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "differs",
+      "detail": "with our fix, 1 of the maintainers' tests fail: tests.test_black::test_fmt_off_reindent_reports_black_not_the_user",
+      "ourTestAgrees": "no",
+      "costUsd": 1.90307,
+      "state": "fixed"
     },
     {
       "id": "bt-black-5379",
@@ -298,14 +304,14 @@
       "url": "https://github.com/psf/black/issues/5379",
       "pr": 5386,
       "base": "56d208d35c17a0e6cee247430633eec762a8fe21",
-      "triage": "none",
+      "triage": "out_of_scope",
       "reproduced": false,
       "fixed": false,
-      "verdict": "not scored",
-      "detail": "",
+      "verdict": "no fix",
+      "detail": "our checks accepted no fix",
       "ourTestAgrees": "n/a",
-      "costUsd": 0,
-      "state": "queued"
+      "costUsd": 0.114193,
+      "state": "stopped"
     },
     {
       "id": "bt-black-3869",
@@ -314,14 +320,14 @@
       "url": "https://github.com/psf/black/issues/3869",
       "pr": 5297,
       "base": "42047e102f6df3847a14524c875e02b00a8f0c6b",
-      "triage": "none",
-      "reproduced": false,
-      "fixed": false,
-      "verdict": "not scored",
-      "detail": "",
-      "ourTestAgrees": "n/a",
-      "costUsd": 0,
-      "state": "queued"
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "matches maintainers",
+      "detail": "with our fix, 2 maintainers' test(s) that failed at the base pass",
+      "ourTestAgrees": "yes",
+      "costUsd": 1.529732,
+      "state": "fixed"
     },
     {
       "id": "bt-black-3926",
@@ -330,14 +336,14 @@
       "url": "https://github.com/psf/black/issues/3926",
       "pr": 5427,
       "base": "5f4516d267e705f73a648a713cf1b25cb0c9d019",
-      "triage": "none",
-      "reproduced": false,
-      "fixed": false,
-      "verdict": "not scored",
-      "detail": "",
-      "ourTestAgrees": "n/a",
-      "costUsd": 0,
-      "state": "queued"
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "differs",
+      "detail": "with our fix, 1 of the maintainers' tests fail: tests.test_format::test_simple_format[preview_return_annotation_brackets_string]",
+      "ourTestAgrees": "yes",
+      "costUsd": 1.37573,
+      "state": "fixed"
     },
     {
       "id": "bt-black-5328",
@@ -346,14 +352,14 @@
       "url": "https://github.com/psf/black/issues/5328",
       "pr": 5329,
       "base": "61cafcb8745d753f374dc046adf4e4428c2d79f8",
-      "triage": "none",
-      "reproduced": false,
-      "fixed": false,
-      "verdict": "not scored",
-      "detail": "",
-      "ourTestAgrees": "n/a",
-      "costUsd": 0,
-      "state": "queued"
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "matches maintainers",
+      "detail": "with our fix, 1 maintainers' test(s) that failed at the base pass",
+      "ourTestAgrees": "yes",
+      "costUsd": 0.896941,
+      "state": "fixed"
     },
     {
       "id": "bt-black-3741",
@@ -362,14 +368,14 @@
       "url": "https://github.com/psf/black/issues/3741",
       "pr": 5395,
       "base": "0b50123abb27a59a8aac517a89ac4fec739dae24",
-      "triage": "none",
-      "reproduced": false,
-      "fixed": false,
-      "verdict": "not scored",
-      "detail": "",
-      "ourTestAgrees": "n/a",
-      "costUsd": 0,
-      "state": "queued"
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "differs",
+      "detail": "with our fix, 1 of the maintainers' tests fail: tests.test_format::test_simple_format[trailing_comment_after_optional_parens]",
+      "ourTestAgrees": "yes",
+      "costUsd": 1.130933,
+      "state": "fixed"
     },
     {
       "id": "bt-black-2516",
@@ -378,14 +384,14 @@
       "url": "https://github.com/psf/black/issues/2516",
       "pr": 5411,
       "base": "debb3169c698144c6b879da12b340d393c4fd0b5",
-      "triage": "none",
+      "triage": "out_of_scope",
       "reproduced": false,
       "fixed": false,
-      "verdict": "not scored",
-      "detail": "",
+      "verdict": "no fix",
+      "detail": "our checks accepted no fix",
       "ourTestAgrees": "n/a",
-      "costUsd": 0,
-      "state": "queued"
+      "costUsd": 0.103449,
+      "state": "stopped"
     },
     {
       "id": "bt-black-5214",
@@ -394,14 +400,14 @@
       "url": "https://github.com/psf/black/issues/5214",
       "pr": 5414,
       "base": "1e28c83d5bb693153f77f3374838c846e54526d1",
-      "triage": "none",
+      "triage": "needs_info",
       "reproduced": false,
       "fixed": false,
-      "verdict": "not scored",
-      "detail": "",
+      "verdict": "invalid oracle",
+      "detail": "the maintainers' tests do not fail at the base",
       "ourTestAgrees": "n/a",
-      "costUsd": 0,
-      "state": "queued"
+      "costUsd": 0.127859,
+      "state": "stopped"
     },
     {
       "id": "bt-black-4430",
@@ -410,14 +416,14 @@
       "url": "https://github.com/psf/black/issues/4430",
       "pr": 5175,
       "base": "acd6198877ced2d8126b9b3958bb17f4a65ef0d1",
-      "triage": "none",
-      "reproduced": false,
-      "fixed": false,
-      "verdict": "not scored",
-      "detail": "",
-      "ourTestAgrees": "n/a",
-      "costUsd": 0,
-      "state": "queued"
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "differs",
+      "detail": "with our fix, 2 of the maintainers' tests fail: tests.test_black.BlackTestCase::test_line_ranges_preserves_unselected_prefix_trailing_whitespace, tests.test_format::test_simple_format[line_ranges_preserve_outside_prefix]",
+      "ourTestAgrees": "yes",
+      "costUsd": 2.171441,
+      "state": "fixed"
     },
     {
       "id": "bt-black-5378",
@@ -426,14 +432,14 @@
       "url": "https://github.com/psf/black/issues/5378",
       "pr": 5381,
       "base": "59f16b5bd9009bec205eee66cc22f4e74a26bea5",
-      "triage": "none",
-      "reproduced": false,
-      "fixed": false,
-      "verdict": "not scored",
-      "detail": "",
-      "ourTestAgrees": "n/a",
-      "costUsd": 0,
-      "state": "queued"
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "cannot score",
+      "detail": "the maintainers' tests could not run at the base: pytest exited 5",
+      "ourTestAgrees": "yes",
+      "costUsd": 0.784407,
+      "state": "fixed"
     },
     {
       "id": "bt-black-5307",
@@ -442,14 +448,14 @@
       "url": "https://github.com/psf/black/issues/5307",
       "pr": 5311,
       "base": "3224f36a0fcad002d3aa32f61ab21e14598aded9",
-      "triage": "none",
-      "reproduced": false,
-      "fixed": false,
-      "verdict": "not scored",
-      "detail": "",
-      "ourTestAgrees": "n/a",
-      "costUsd": 0,
-      "state": "queued"
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "matches maintainers",
+      "detail": "with our fix, 1 maintainers' test(s) that failed at the base pass",
+      "ourTestAgrees": "yes",
+      "costUsd": 1.342712,
+      "state": "fixed"
     },
     {
       "id": "bt-black-5285",
@@ -458,14 +464,14 @@
       "url": "https://github.com/psf/black/issues/5285",
       "pr": 5312,
       "base": "ef60933a73efec306e7cef8ef8775e86676c728e",
-      "triage": "none",
-      "reproduced": false,
-      "fixed": false,
-      "verdict": "not scored",
-      "detail": "",
-      "ourTestAgrees": "n/a",
-      "costUsd": 0,
-      "state": "queued"
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "matches maintainers",
+      "detail": "with our fix, 1 maintainers' test(s) that failed at the base pass",
+      "ourTestAgrees": "yes",
+      "costUsd": 0.824346,
+      "state": "fixed"
     },
     {
       "id": "bt-black-4036",
@@ -474,50 +480,58 @@
       "url": "https://github.com/psf/black/issues/4036",
       "pr": 5271,
       "base": "e744e77f4983c65101937931947862403ed75718",
-      "triage": "none",
-      "reproduced": false,
-      "fixed": false,
-      "verdict": "not scored",
-      "detail": "",
-      "ourTestAgrees": "n/a",
-      "costUsd": 0,
-      "state": "queued"
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "matches maintainers",
+      "detail": "with our fix, 1 maintainers' test(s) that failed at the base pass",
+      "ourTestAgrees": "yes",
+      "costUsd": 0.925739,
+      "state": "fixed"
     }
   ],
   "totals": {
-    "attempted": 12,
+    "attempted": 30,
     "triagedAsBug": {
-      "count": 9,
-      "of": 12,
-      "percent": 75
+      "count": 23,
+      "of": 30,
+      "percent": 77
     },
     "reproduced": {
-      "count": 9,
-      "of": 12,
-      "percent": 75
+      "count": 23,
+      "of": 30,
+      "percent": 77
     },
     "fixed": {
-      "count": 6,
-      "of": 12,
-      "percent": 50
+      "count": 20,
+      "of": 30,
+      "percent": 67
     },
     "matches": {
-      "count": 3,
-      "of": 6,
-      "percent": 50
+      "count": 10,
+      "of": 19,
+      "percent": 53
+    },
+    "distinctFixes": {
+      "count": 29,
+      "matches": {
+        "count": 9,
+        "of": 18,
+        "percent": 50
+      }
     },
     "verdicts": {
-      "matches maintainers": 3,
-      "differs": 3,
-      "cannot score": 0,
-      "invalid oracle": 0,
-      "no fix": 6
+      "matches maintainers": 10,
+      "differs": 9,
+      "cannot score": 1,
+      "invalid oracle": 2,
+      "no fix": 8
     },
     "ourTestAgrees": {
-      "count": 8,
-      "of": 9,
-      "percent": 89
+      "count": 21,
+      "of": 23,
+      "percent": 91
     },
-    "costUsd": 19.985978999999997
+    "costUsd": 37.92873499999999
   }
 }
