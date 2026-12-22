@@ -1,7 +1,7 @@
 import { isEntryPoint } from "../entry.js";
 import { closeLedger, DEFAULT_LEDGER_PATH, getNight, openLedger } from "../ledger/index.js";
 import { formatLine, type Writer } from "../log.js";
-import { writeMorningReport } from "./report.js";
+import { htmlReportPath, writeMorningReport } from "./report.js";
 
 export const REPORT_USAGE = "usage: npm run report -- --night <night id>";
 
@@ -28,7 +28,7 @@ export function reportMain(argv: readonly string[], deps: ReportDeps = {}): numb
       return 2;
     }
     const path = writeMorningReport(ledger, nightId, deps.runsDir);
-    out(`${formatLine(`morning report written to ${path}`)}\n`);
+    out(`${formatLine(`morning report written to ${path} and ${htmlReportPath(path)}`)}\n`);
     return 0;
   } finally {
     closeLedger(ledger);

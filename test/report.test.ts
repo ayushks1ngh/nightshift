@@ -23,7 +23,8 @@ import {
   type Ledger,
 } from "../src/ledger/index.js";
 import { reportMain } from "../src/report/cli.js";
-import { buildMorningReport, duration, needsInfoQuestion, writeMorningReport } from "../src/report/report.js";
+import { duration } from "../src/report/facts.js";
+import { buildMorningReport, needsInfoQuestion, writeMorningReport } from "../src/report/report.js";
 import { tempDir } from "./helpers.js";
 
 let temp: ReturnType<typeof tempDir>;
@@ -347,6 +348,7 @@ describe("npm run report", () => {
     const deps = { ledgerPath: join(temp.dir, "night.sqlite"), runsDir: join(temp.dir, "runs"), out: (t: string) => out.push(t), err: (t: string) => err.push(t) };
     expect(reportMain(["--night", nightId], deps)).toBe(0);
     expect(existsSync(join(temp.dir, "runs", nightId, "morning-report.md"))).toBe(true);
+    expect(existsSync(join(temp.dir, "runs", nightId, "morning-report.html"))).toBe(true);
     expect(out[0]).toContain(`morning report written to ${join(temp.dir, "runs", nightId, "morning-report.md")}`);
     expect(reportMain([], deps)).toBe(2);
     expect(reportMain(["--night", "--x"], deps)).toBe(2);

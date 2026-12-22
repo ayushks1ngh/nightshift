@@ -32,6 +32,20 @@ interface CiPassed {
   runStartedAt: string;
 }
 
+/** The `gate_result` note: what SonarQube said about a head commit, for the morning report. */
+export interface GateResult {
+  sha: string;
+  status: "OK" | "ERROR";
+  /** The new-code coverage in percent, as SonarQube gave it with the gate; unset when it gave none. */
+  newCoverage?: string;
+}
+
+function keepResult(context: GateContext, bug: Bug, sha: string, status: GateResult["status"], conditions: readonly GateCondition[]): void {
+  const newCoverage = conditions.find((c) => c.metricKey === "new_coverage")?.actualValue;
+  const result: GateResult = { sha, status, ...(newCoverage === undefined ? {} : { newCoverage }) };
+  setNote(context.ledger, context.nightId, bug.id, "gate_result", result);
+}
+
 const GATE_STATES = ["pr_open", "gate_passed"] as const;
 
 /**
@@ -124,10 +138,12 @@ async function checkPr(deps: GateDeps, context: GateContext, bug: Bug): Promise<
   }
   const gate = await gateStatus(deps.sonar, bug.prNumber);
   if (gate.status === "OK") {
+    keepResult(context, bug, sha, "OK", gate.conditions);
     moveBug(context.ledger, context.nightId, bug.id, "gate_passed", `quality gate OK for ${sha.slice(0, 12)}`);
     context.log(`gate: quality gate passed for PR ${bug.prNumber}`, bug.id);
     await finishPassed(deps, context, getBug(context.ledger, context.nightId, bug.id) as Bug);
   } else if (gate.status === "ERROR") {
+    keepResult(context, bug, sha, "ERROR", gate.conditions);
     await fail(context, bug, await sonarFindings(deps.sonar, bug.prNumber, gate.conditions));
   } else if (sonarExpired) {
     stop(context, bug, `SonarQube timed out: the quality gate is still ${gate.status}`);

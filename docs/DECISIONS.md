@@ -522,6 +522,21 @@ The environment has pytest 9.2.0, and the empty extras string installs `-e .`. *
 
 **Gave up:** One `formatterChecks` flag for all of black's checks (the import check is useful to every target, and the cache and preview rules are separate things); a separate set of prompt files per target (the shared rules on untrusted text and frozen tests would drift apart); a live night on packaging that stops before the gate (its pull requests could never be judged).
 
+## D58. The handover: an HTML morning report beside the Markdown one, built by code from the ledger (22 Dec 2026)
+
+**Decision:** `writeMorningReport` also writes `morning-report.html` (`src/report/handover.ts`), so the night's end and `npm run report` both make it. It is one file: inline CSS and SVG, no script, no web font, and a content security policy that lets it load nothing. Sections, in order: the night in one line, what went wrong, a proof card per PR, bugs already fixed upstream, the timeline, the latest backtest scorecard of the same target, and cost.
+
+- **Escaping by construction.** All markup goes through one `html` template tag (`src/report/html.ts`), which escapes every value that is not already its own output. Links go only to the fork, the scorecard under `runs/`, and the Markdown report.
+- **A proof line is ✓ only when the ledger shows the check ran and passed**, and "not run" when it holds no result (`src/report/evidence.ts`). CI and the gate count only for the PR's current head, never from an earlier round. "Always broken" is said only when the Locator saw the test fail at the oldest release it tried. The Preview line appears only for a target with a preview style.
+- **New-code coverage is now in the ledger.** The gate lane keeps SonarQube's answer for the head in a new `gate_result` note; before, a passed gate's coverage was only in the PR comment. Older nights say it is not in the ledger.
+- **A kill has no time of its own.** The ledger shows only the last record before it and the resume, so the red line is "killed after" that record.
+- **Every PR of the night gets a card,** the ready ones first, since a PR whose gate failed also needs a person. "Bugs read" leaves out bugs still untouched in the queue and counts them as "not reached"; the Markdown report's "bugs read" is the whole queue.
+- **Times are UTC,** like the ledger and the logs.
+
+**Why:** The Markdown report is a complete record but a poor first read. In the morning a person wants to know what went wrong, what needs them, and why to believe it.
+
+**Gave up:** A chart library or any script (the page must work offline, in print and years from now); a model-written summary (rule 4); guessing the results of checks that older nights did not record.
+
 ---
 
 ## Open decisions

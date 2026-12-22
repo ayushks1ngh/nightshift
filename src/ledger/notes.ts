@@ -9,6 +9,7 @@ export type NoteKey =
   | "head_sha"
   | "ci_passed"
   | "gate_findings"
+  | "gate_result"
   | "started_at"
   | "backtest_case"
   | "score"

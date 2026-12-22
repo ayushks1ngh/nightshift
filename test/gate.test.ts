@@ -151,6 +151,7 @@ describe("gate lane", () => {
     expect(comment?.body).toContain("the SonarQube quality gate passed** (round 1, commit `aaaaaaaaaaaa`)");
     expect(comment?.body).toContain("| new_coverage | OK | 92.5 | at least 80 |");
     expect(comment?.body).toContain("| new_violations | OK | 0 | at most 0 |");
+    expect(getNote(ledger, nightId, "black-1", "gate_result")).toEqual({ sha: SHA, status: "OK", newCoverage: "92.5" });
     await run();
     expect(api.state.comments).toHaveLength(1);
   });
@@ -184,6 +185,7 @@ describe("gate lane", () => {
     ];
     await run();
     expect(bug()?.state).toBe("gate_failed");
+    expect(getNote(ledger, nightId, "black-1", "gate_result")).toEqual({ sha: SHA, status: "ERROR", newCoverage: "40.0" });
     expect(getNote<{ findings: string }>(ledger, nightId, "black-1", "gate_findings")?.findings).toBe(
       [
         "SonarQube quality gate failed: new_coverage",

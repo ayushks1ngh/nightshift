@@ -120,7 +120,7 @@ Models are used only where judgement is needed. Anything that can be decided by 
 | **Skeptic** | Tirion, own session, then plain code (D56) | The `challenge` step. One turn sees the report, the frozen test, the fix diff and the project's rules, and writes at most 5 tests to `tests/hindsight/skeptic_<bug>.py`. Code runs each at the base and with the fix. Passes then fails: a regression, sent back to the Fixer once; still failing stops the bug. Fails then passes: extra proof, kept in the PR once it passes inside the full suite. Fails on both: a gap, listed in the PR as an open question. Anything else is dropped. An answer that changes any other file is rejected; the fix stands (`src/roles/skeptic.ts`) | Kept tests, open questions |
 | **Publisher** | Plain code | Pushes the bug's branch (`push-<round>`) and opens a PR into the fork's default branch (`open-pr`), both journaled, after looking up an open PR for the branch (`src/roles/publisher.ts`) | PR number |
 | **Gatekeeper** | Plain code | Polls CI (`hindsight-ci`, up to 40 minutes) and then the SonarQube gate (up to 15 minutes) for every open PR (`src/lanes/gate.ts`). Pass → one PR comment with the conditions, then ready for a person. Fail → CI's failed job and log tail, or SonarQube's failed conditions, new issues and coverage, become a new work item for the Fixer, same session | Gate result per PR |
-| **Reporter** | Plain code + Omega agent | Builds the morning report. Numbers come only from the ledger; the model writes only a labelled short summary | `runs/<night-id>/morning-report.md` |
+| **Reporter** | Plain code | Builds the morning report from the ledger, as Markdown and as one self-contained HTML page (D58). No model writes any of it | `runs/<night-id>/morning-report.md`, `morning-report.html` |
 
 ## 3. One bug's journey
 
@@ -267,11 +267,11 @@ src/
   tirion/             runner, process cleanup, prompts, schemas/
   sonar/              gate polling, MCP readiness check
   target/             fork sync, worktrees, hs-test wrapper, bisect script
-  report/             morning report builder; npm run report
+  report/             morning report builders, Markdown and HTML; npm run report
   backtest/           miner, history-free workspaces, hidden scorer, scorecard; npm run scorecard
   preflight.ts        npm run preflight
 test/                 unit tests; the pull-the-plug test
-runs/<night-id>/      night-shift.log, events.jsonl, morning-report.md (committed)
+runs/<night-id>/      night-shift.log, events.jsonl, morning-report.md, morning-report.html (committed)
 .omega/               local state (not committed)
 ```
 

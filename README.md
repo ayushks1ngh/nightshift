@@ -159,7 +159,7 @@ A real night:
 ```sh
 npm run preflight -- --target <your-fork>           # every check ✓ or ✗ with the reason
 npm run night -- --target <your-fork> --until 07:00  # live bugs first, then backtest batches
-npm run report -- --night <night-id>                 # rebuild a morning report from the ledger
+npm run report -- --night <night-id>                 # rebuild a morning report (Markdown and HTML) from the ledger
 ```
 
 | Command | What it does |
@@ -226,7 +226,6 @@ Design notes: [PRD](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Dec
 
 ## Roadmap
 
-- An HTML morning report next to the Markdown one.
 - Lessons across nights: rejections that code has proved become expiring lessons for the next night (`@future-agi/omega-memory`).
 - Several bugs at once within a night.
 - A GitHub App with a scheduled nightly run.

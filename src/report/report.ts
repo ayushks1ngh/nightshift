@@ -8,25 +8,17 @@ import {
   countOutsideErrors,
   crashResumes,
   getBug,
-  getNight,
-  getNote,
-  listBugs,
   listCarriedOver,
-  listEvents,
   listNightEvents,
   listQuotaPauses,
   listBank,
   listBankFixes,
   listBankResults,
-  listTirionRuns,
   outsideErrorCounts,
   pausedMs,
   type Bug,
-  type BugEvent,
   type Ledger,
-  type Night,
   type OutsideErrorKind,
-  type TirionRunRecord,
 } from "../ledger/index.js";
 import type { CrossFixHit } from "../bank/cross-fix.js";
 import { noCulprit, type LocateResult } from "../roles/locator.js";
@@ -34,6 +26,8 @@ import { gapIntents, skepticLine, type SkepticNote } from "../roles/skeptic.js";
 import type { FixNote } from "../roles/steps.js";
 import type { Reproduction } from "../roles/verifier.js";
 import { DEFAULT_RUNS_DIR } from "../run-log.js";
+import { costOf, duration, loadFacts, note, oneLine, reached, usd, wallTimeMs, type Facts } from "./facts.js";
+import { buildHandover } from "./handover.js";
 
 /** How much of the frozen test's failure output a case file shows. */
 export const FAILURE_LINES = 15;
@@ -53,30 +47,8 @@ const STEP_IN: Readonly<Record<BugState, string>> = {
   stopped: "none",
 };
 
-interface Facts {
-  night: Night;
-  bugs: Bug[];
-  events: BugEvent[];
-  runs: TirionRunRecord[];
-}
-
-const note = <T>(ledger: Ledger, night: Night, bugId: string, key: Parameters<typeof getNote>[3]) => getNote<T>(ledger, night.id, bugId, key);
-const reached = (facts: Facts, bugId: string, state: BugState) => facts.events.some((e) => e.bugId === bugId && e.to === state);
-const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 const cell = (text: string) => oneLine(text).replace(/\|/g, "\\|");
-const usd = (micros: number) => `$${(micros / 1_000_000).toFixed(4)}`;
 const issueLink = (bug: Bug) => (bug.url === undefined ? `upstream issue ${upstreamIssueNumber(bug.id)}` : `[upstream issue ${upstreamIssueNumber(bug.id)}](${bug.url})`);
-
-/** `1h 02m`, `12m 05s` or `40s`. */
-export function duration(ms: number): string {
-  const seconds = Math.max(0, Math.round(ms / 1000));
-  const [h, m, s] = [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60];
-  const two = (n: number) => String(n).padStart(2, "0");
-  if (h > 0) {
-    return `${h}h ${two(m)}m`;
-  }
-  return m > 0 ? `${m}m ${two(s)}s` : `${s}s`;
-}
 
 /** The question for a `needs_info` triage stop: `triage: needs_info: <reason> (ask: <question>)`. */
 export function needsInfoQuestion(stopReason: string): string | undefined {
@@ -101,14 +73,10 @@ function fenced(text: string): string[] {
 
 /** The morning report for a night, as Markdown. Every number comes from the ledger; no model writes any of it. */
 export function buildMorningReport(ledger: Ledger, nightId: string): string {
-  const night = getNight(ledger, nightId);
-  if (night === undefined) {
-    throw new Error(`night ${nightId} is not in the ledger`);
-  }
-  const facts: Facts = { night, bugs: listBugs(ledger, nightId), events: listEvents(ledger, nightId), runs: listTirionRuns(ledger, nightId) };
+  const facts = loadFacts(ledger, nightId);
   const pastTriage = facts.bugs.filter((bug) => reached(facts, bug.id, "triaged"));
   return [
-    `# Morning report: ${night.id}`,
+    `# Morning report: ${facts.night.id}`,
     "",
     verdictLine(ledger, facts),
     "",
@@ -337,20 +305,6 @@ function stoppedTable(ledger: Ledger, facts: Facts, pastTriage: readonly Bug[]):
   return [...out, ""];
 }
 
-/** When the bug's work started (the night runner's note) and its last record in the ledger. */
-function wallTimeMs(ledger: Ledger, facts: Facts, bugId: string): number {
-  const times = [
-    ...facts.events.filter((e) => e.bugId === bugId).map((e) => e.at),
-    ...facts.runs.filter((r) => r.bugId === bugId).map((r) => r.at),
-  ].map((at) => Date.parse(at));
-  if (times.length === 0) {
-    return 0;
-  }
-  const started = note<string>(ledger, facts.night, bugId, "started_at");
-  const first = started === undefined ? Math.min(...times) : Date.parse(started);
-  return Math.max(...times) - first;
-}
-
 function costAndTime(ledger: Ledger, facts: Facts): string[] {
   const out = [
     "## Cost and time",
@@ -366,7 +320,7 @@ function costAndTime(ledger: Ledger, facts: Facts): string[] {
   let wall = 0;
   for (const bug of facts.bugs) {
     const runs = facts.runs.filter((r) => r.bugId === bug.id);
-    const cost = runs.reduce((sum, r) => sum + r.costUsdMicros, 0);
+    const cost = costOf(runs);
     const ms = wallTimeMs(ledger, facts, bug.id);
     micros += cost;
     wall += ms;
@@ -431,10 +385,14 @@ export function morningReportPath(nightId: string, runsDir = DEFAULT_RUNS_DIR): 
   return join(runsDir, nightId, "morning-report.md");
 }
 
-/** Writes `runs/<night id>/morning-report.md` and returns its path. */
+/** The HTML report beside the Markdown one. */
+export const htmlReportPath = (markdownPath: string) => markdownPath.replace(/\.md$/, ".html");
+
+/** Writes `morning-report.md` and, beside it, `morning-report.html` in `runs/<night id>/`; returns the Markdown path. */
 export function writeMorningReport(ledger: Ledger, nightId: string, runsDir?: string): string {
   const path = morningReportPath(nightId, runsDir);
   mkdirSync(join(path, ".."), { recursive: true });
   writeFileSync(path, buildMorningReport(ledger, nightId));
+  writeFileSync(htmlReportPath(path), buildHandover(ledger, nightId, runsDir));
   return path;
 }
