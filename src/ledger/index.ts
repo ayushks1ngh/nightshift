@@ -1,4 +1,4 @@
-export { closeLedger, DEFAULT_LEDGER_PATH, inTransaction, openLedger, type Ledger, type LedgerOptions } from "./db.js";
+export { closeLedger, DEFAULT_LEDGER_PATH, inTransaction, openLedger, openLedgerReadOnly, type Ledger, type LedgerOptions } from "./db.js";
 export {
   crashResumes,
   currentNight,
@@ -6,8 +6,11 @@ export {
   getNight,
   keepDeadline,
   listNightEvents,
+  listNights,
   nightIdFor,
+  nightIdParts,
   recordNightEvent,
+  replaceDeadline,
   startOrResumeNight,
   type Night,
   type NightEvent,
@@ -29,7 +32,32 @@ export {
   type BugEvent,
   type BugInput,
 } from "./bugs.js";
-export { loadCheckpoint, saveCheckpoint } from "./checkpoints.js";
+export { checkpointSavedAt, loadCheckpoint, saveCheckpoint } from "./checkpoints.js";
+export {
+  BANK_STATUSES,
+  bankEntry,
+  bankFix,
+  bankHead,
+  bankMigrated,
+  bankResult,
+  bankTest,
+  frozenBugs,
+  keepBankHead,
+  knownFix,
+  lastChecked,
+  listBank,
+  listBankFixes,
+  listBankResults,
+  recordBankFix,
+  recordBankMigration,
+  recordBankResult,
+  type BankEntry,
+  type BankFix,
+  type BankInput,
+  type BankResult,
+  type BankStatus,
+  type FrozenBug,
+} from "./bank.js";
 export { countOpenedPrs, earlierBugsIn, latestOutcomes, listCarriedOver, recordCarriedOver, type CarriedOver } from "./history.js";
 export {
   endQuotaPause,
@@ -47,7 +75,9 @@ export {
   recordOutsideError,
   type OutsideErrorKind,
 } from "./outside-errors.js";
-export { bugsWithNote, getBaseline, getNote, saveBaseline, setNote, type Baseline, type NoteKey } from "./notes.js";
+export { hasLearned, listLearned, listUsed, recordLearned, recordUsed, type LearnedLesson, type UsedLesson } from "./lessons.js";
+export { backtestNights, backtestTarget, fillerRecordTimes } from "./backtest.js";
+export { bugsWithNote, getBaseline, getNote, noteSavedAt, notesOf, saveBaseline, setNote, type Baseline, type NightNote, type NoteKey } from "./notes.js";
 export {
   bugCostMicros,
   COST_NOTE,

@@ -84,12 +84,26 @@ All crew code is written with Tirion. If you use another AI tool, add it to the 
 - [x] README rewritten for the judges; evidence links still to add after the official run. (Tirion)
 - [x] Each Tirion run's own cost (`usage.turn`), not its resumed session's running total; existing ledgers corrected once; the report and scorecard say costs are local estimates; `npm run scorecard -- --night <id>` (D51). (Tirion)
 - [x] The backtest miner finds fixing PRs through GraphQL, which the fork-only token can read, with the REST timeline as fallback; it warns when it finds none, and pre-flight checks it on a known fix (D52). (Tirion)
+- [x] One night at a time: a lock per ledger, exit 3 for a second night, stale locks taken over; `npm run demo:plug` runs the pull-the-plug test in one command with a verdict from the ledger and journal (D53). (Tirion)
 - [ ] Record the pull-the-plug clip for the demo.
 - [ ] Polish the morning report; decide on Slack or Discord delivery.
 - [ ] **Pre-flight checklist**, then **run 2**: a retry if run 1 fell short, otherwise a second night.
 - [ ] At least one 6-hour-plus log committed under `runs/`.
 
 ## Mon 22 Dec: demo and docs
+
+- [x] The backtest runs the suite at older bases: every pytest run ignores pytest's own deprecations; a run error is an outside error (`baseline`), not a verdict, and a later backtest night retries the case, until the same error on 2 nights (D54). (Tirion)
+- [x] The bug bank: every accepted reproduction is kept in `test_bank` (filled once from older nights' notes), rerun by code at upstream's head at the start of each live night (resumable, 25 minutes at most, never blocks the work lane); a test that now passes gets its fixing commit from an inverted `git bisect`; each fix is checked against the other banked tests (also fixes, or a regression that rejects it); the morning report lists candidates to close and the bank's counts (D55). (Tirion)
+- [x] The Skeptic: a `challenge` step between fix and publish, where a separate Tirion session writes at most 5 tests against the fix and code runs each without and with it; a regression goes back to the Fixer once, then stops the bug; extra proof is kept in the PR; gaps become open questions for the reviewer; `--no-skeptic` skips it (D56). (Tirion)
+- [x] Second target, pypa/packaging, for backtests only: black-only checks run only when a target's config asks for them (`preview`, `importName`, `cacheEnv`, prompt wording); `live: false` refuses a live night with exit 2, and pre-flight skips the live-only checks; `--backtest --mine-only`, and `--fresh` and `--ledger` with `--backtest` (D57). (Tirion)
+- [x] The handover: `morning-report.html` beside the Markdown report, one self-contained page with what went wrong, a proof card per PR (the bank's and the Skeptic's results included), bugs already fixed upstream, a timeline and the latest scorecard; the gate lane keeps new-code coverage in the ledger (D58). (Tirion)
+- [x] Crew memory: rejections by code become expiring lessons per target and role with `@future-agi/omega-memory`, given to later prompts as data and listed in both reports; no report or model text can get into one (D59). (Tirion)
+- [x] `npm run watch`: a read-only live view of the night for a terminal (time left, model quota, current step with the Skeptic's progress, queue, bug bank, gate and backtest lanes, last 8 log events, kills, cost), and `--once` for one frame (D60). (Tirion)
+- [x] The handover after real use: SIGINT and SIGTERM are recorded as a stop on purpose, not a kill; the timeline, its table and the header show the past bugs the backtest lane worked on; table headers no longer wrap mid-word (D61). (Tirion)
+- [x] Two backtest bugs from the first real packaging run: the scorecard folder of a scratch ledger is `runs/backtest-<date>-<tag>[-N]`, not a mangled id; a backtest run on its own pauses for the model quota as a live night does, resumes the same bug, and takes `--until` and `--hours` (D62). (Tirion)
+- [x] One maintainers' fix counts once in a backtest: the miner and the lane skip a past bug whose fixing PR is already a case; the scorecard marks bugs that share a fix and counts matches over distinct fixes; the handover uses that count (D63). (Tirion)
+- [x] The pre-flight's backtest miner check reads several known fixes per target, skips and names one whose PR was deleted upstream, and warns when none is left (D64). (Tirion)
+- [x] With `GITHUB_TOKEN` set, run the pre-flight and `--backtest --mine-only` for `ayushks1ngh/packaging` (D57). Done 22 Dec: every check passed except "No other night", because the black night was running. The miner found 7 cases among 18 closed bugs (577, 831, 909, 504, 766, 978, 810). (a person)
 
 - [ ] Demo video, 3 minutes or less: Tirion building the crew with SonarQube checks, a night at work, the pull-the-plug test, the morning report.
 - [ ] README: what the crew does, how to run it, results, every AI tool used.

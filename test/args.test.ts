@@ -22,11 +22,22 @@ describe("parseArgs", () => {
     expect(parseArgs(["--demo", "3", "--target", "octocat/hello-world"])).toEqual({ ok: true, args });
   });
 
+  it("accepts --demo-dir <path> and --demo-step-ms <n> with --demo", () => {
+    const args = { target: "a/b", owner: "a", repo: "b", demo: 3, limit: 10, demoDir: "/tmp/plug", demoStepMs: 500 };
+    expect(parseArgs(["--target", "a/b", "--demo", "3", "--demo-dir", "/tmp/plug", "--demo-step-ms", "500"])).toEqual({ ok: true, args });
+  });
+
   it("accepts --backtest, --until and --hours", () => {
     const base = { target: "a/b", owner: "a", repo: "b", limit: 20 };
     expect(parseArgs(["--target", "a/b", "--backtest", "--limit", "20"])).toEqual({ ok: true, args: { ...base, backtest: true } });
     expect(parseArgs(["--target", "a/b", "--limit", "20", "--until", "06:30"])).toEqual({ ok: true, args: { ...base, until: "06:30" } });
     expect(parseArgs(["--target", "a/b", "--limit", "20", "--hours", "6.5"])).toEqual({ ok: true, args: { ...base, hours: 6.5 } });
+  });
+
+  it("accepts --until or --hours with --backtest", () => {
+    const base = { target: "a/b", owner: "a", repo: "b", limit: 10, backtest: true };
+    expect(parseArgs(["--target", "a/b", "--backtest", "--hours", "6"])).toEqual({ ok: true, args: { ...base, hours: 6 } });
+    expect(parseArgs(["--target", "a/b", "--backtest", "--until", "06:30"])).toEqual({ ok: true, args: { ...base, until: "06:30" } });
   });
 
   it("accepts --fresh and --ledger <path>", () => {
@@ -36,6 +47,18 @@ describe("parseArgs", () => {
       args: { ...base, fresh: true, ledger: "/tmp/scratch.sqlite" },
     });
     expect(parseArgs(["--target", "a/b", "--fresh"])).toEqual({ ok: true, args: { ...base, fresh: true } });
+    expect(parseArgs(["--target", "a/b", "--no-skeptic"])).toEqual({ ok: true, args: { ...base, noSkeptic: true } });
+  });
+
+  it("accepts --backtest --mine-only --fresh --ledger <path>, the miner check of a new target", () => {
+    expect(parseArgs(["--target", "a/b", "--backtest", "--mine-only", "--fresh", "--ledger", "/tmp/x.sqlite"])).toEqual({
+      ok: true,
+      args: { target: "a/b", owner: "a", repo: "b", limit: 10, backtest: true, mineOnly: true, fresh: true, ledger: "/tmp/x.sqlite" },
+    });
+    expect(parseArgs(["--target", "a/b", "--backtest", "--ledger", "/tmp/x.sqlite"])).toEqual({
+      ok: true,
+      args: { target: "a/b", owner: "a", repo: "b", limit: 10, backtest: true, ledger: "/tmp/x.sqlite" },
+    });
   });
 
   it("accepts dots and underscores in the repository name", () => {
@@ -78,12 +101,21 @@ describe("parseArgs", () => {
     [["--target", "a/b", "--hours", "x"], '--hours "x" must be a number of hours above 0 and at most 24'],
     [["--target", "a/b", "--hours", "6", "--until", "06:00"], "give --until or --hours, not both"],
     [["--target", "a/b", "--backtest", "--backtest"], "--backtest was given more than once"],
-    [["--target", "a/b", "--backtest", "--hours", "6"], "--backtest runs until every past bug is scored; --until and --hours are for a live night"],
+    [["--target", "a/b", "--backtest", "--mine-only", "--hours", "6"], "--mine-only runs no bug; --until and --hours are for a night or a backtest that does"],
+    [["--target", "a/b", "--backtest", "--hours", "6", "--until", "06:00"], "give --until or --hours, not both"],
     [["--target", "a/b", "--backtest", "--demo", "2"], "--demo and --backtest cannot be used together"],
     [["--target", "a/b", "--fresh", "--fresh"], "--fresh was given more than once"],
     [["--target", "a/b", "--ledger"], "--ledger needs a path to a ledger file"],
-    [["--target", "a/b", "--backtest", "--fresh"], "--fresh and --ledger are for a live night, not --backtest"],
+    [["--target", "a/b", "--mine-only"], "--mine-only is for --backtest"],
+    [["--target", "a/b", "--backtest", "--mine-only", "--mine-only"], "--mine-only was given more than once"],
+    [["--target", "a/b", "--demo", "2", "--mine-only"], "--mine-only is for --backtest"],
     [["--target", "a/b", "--demo", "2", "--ledger", "x.sqlite"], "--fresh and --ledger are for a live night; --demo keeps its own ledger"],
+    [["--target", "a/b", "--backtest", "--no-skeptic"], "--no-skeptic is for a live night, not --backtest or --demo"],
+    [["--target", "a/b", "--demo", "2", "--no-skeptic"], "--no-skeptic is for a live night, not --backtest or --demo"],
+    [["--target", "a/b", "--demo-dir", "/tmp/plug"], "--demo-dir and --demo-step-ms are for --demo"],
+    [["--target", "a/b", "--demo-step-ms", "5"], "--demo-dir and --demo-step-ms are for --demo"],
+    [["--target", "a/b", "--demo", "2", "--demo-step-ms", "0"], '--demo-step-ms "0" must be a whole number from 1 to 60000'],
+    [["--target", "a/b", "--demo", "2", "--demo-dir"], "--demo-dir needs a folder for the demo's state"],
   ])("rejects %j", (argv, error) => {
     expect(parseArgs(argv)).toEqual({ ok: false, error });
   });

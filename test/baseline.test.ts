@@ -1,11 +1,12 @@
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { closeLedger, getBaseline, openLedger, type Ledger } from "../src/ledger/index.js";
-import { describeBaseline, ensureBaseline } from "../src/target/baseline.js";
+import { BaselineError, describeBaseline, ensureBaseline } from "../src/target/baseline.js";
 import { getTarget } from "../src/target/config.js";
 import type { Clone } from "../src/target/git.js";
 import type { TestRun } from "../src/target/run-tests.js";
+import { writeFakePytest } from "./fixtures/fake-pytest.js";
 import { git, makeRepo, tempDir } from "./helpers.js";
 
 const BLACK = getTarget("ayushks1ngh/black");
@@ -68,8 +69,20 @@ describe("ensureBaseline", () => {
     const runTests = async (): Promise<TestRun> => ({ ...SUITE, status: "cannot_run", reason: "pytest exited 4" });
     await expect(
       ensureBaseline(ledger, BLACK, clone, { dir: "", python: "python" }, base, { worktreesRoot: join(temp.dir, "w"), runTests }),
-    ).rejects.toThrow(`the full suite could not run at the base ${base.slice(0, 12)}: pytest exited 4`);
+    ).rejects.toThrow(new BaselineError(`the full suite could not run at the base ${base.slice(0, 12)}: pytest exited 4`));
     expect(getBaseline(ledger, BLACK.key, base)).toBeUndefined();
     expect(describeBaseline({ passed: 3, failed: 0, skipped: 0, failingIds: [] })).toBe("3 passed, 0 failed, 0 skipped");
+  });
+
+  it("runs the suite at an old base whose test setup uses an API today's pytest deprecates", async () => {
+    // The official night of 21 Dec: every backtest base stopped here with exit 3 and no report.
+    writeFileSync(join(clone.dir, "pytest-mode"), "old");
+    git(clone.dir, "add", "pytest-mode");
+    git(clone.dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "old base");
+    const old = git(clone.dir, "rev-parse", "HEAD");
+    const env = { dir: temp.dir, python: writeFakePytest(temp.dir) };
+    const baseline = await ensureBaseline(ledger, BLACK, clone, env, old, { worktreesRoot: join(temp.dir, "worktrees") });
+    expect(baseline).toEqual({ passed: 1, failed: 1, skipped: 0, failingIds: ["tests.test_a::test_bug"] });
+    expect(getBaseline(ledger, BLACK.key, old)).toEqual(baseline);
   });
 });

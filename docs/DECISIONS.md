@@ -435,6 +435,209 @@ The screen runs before `--limit`, so the limit counts new work. Each bug an earl
 
 **Gave up:** Listing the closed issues through GraphQL too (`repository.issues(...)` with a cursor; the REST listing works with the token and keeps the `since` window and the no-token path as they were); dropping the token for the miner's REST reads (an unauthenticated rate limit of 60 calls an hour cannot mine a night's worth of cases); dropping the REST timeline (it still finds links GraphQL does not count as closing, such as a PR that mentions the issue without a closing keyword, and it is the only way without a token); a warning only (the pre-flight check catches it before the night starts).
 
+## D53. One night at a time per ledger, and the pull-the-plug test in one command (21 Dec 2026)
+
+**Decision:** `npm run night` takes an exclusive lock before it opens its ledger: `night.lock` in the ledger's directory (`src/lock.ts`), created with `O_EXCL` and holding the pid, the start time, the command line and the host. A live night, `--backtest` and `--fresh --ledger <path>` lock the directory of the ledger they use, so a live night and a backtest on the same ledger share it; `--demo` locks its own state folder. When the lock is held by a pid that is alive and is a night (its `/proc/<pid>/cmdline` names `night.ts` or `night.js`; without `/proc`, alive is enough), the night writes nothing and exits 3 (`EXIT_LOCKED`): `another night is already running on this ledger (pid N, since <time>); not starting a second one`. A lock whose pid is dead, is now another program, or whose file cannot be read is taken over, logging `took over a stale lock from pid N (not running)`. The lock is released on normal exit, on errors, and on SIGINT and SIGTERM (exit 130 and 143); a `kill -9` leaves it, and the next run takes it over, so pull-the-plug keeps working. `npm run report` and `npm run scorecard` take no lock: they only read. `npm run demo:plug` (`src/demo-plug.ts`) runs the pull-the-plug test with no tokens, Tirion or network: a demo night of 3 bugs in a fresh `.omega/demo-plug/<timestamp>/`, started as a child in its own process group (`--demo-dir`, `--demo-step-ms`, new demo-only flags); a second start must exit 3; once bug 1 is done and bug 2 is mid-step, the whole group gets SIGKILL; the night is started again. Its verdict reads the ledger and the journal: each demo step now keeps one journal record per finished run, so each step in a bug's checkpoint at the kill must have exactly one, each bug exactly one open-PR effect, and every bug must end at `pr_open`.
+
+**Why:** In the audit two `npm run night -- --demo 3` processes on one state folder both ran every step of every bug. The journal kept the effects single, but on a real night each step would call Tirion twice and the git worktrees would race. Only the pre-flight checked for another night, and only by process name. The judges will run the pull-the-plug test themselves, so it must be one command whose verdict comes from code, not from reading a log (AGENTS.md rule 4).
+
+**Gave up:** `flock` (not in Node's standard library, and a lock that dies with the process gives no "took over from pid N" evidence); a lock row in the ledger (a refused night would already have opened and written to it); judging demo:plug from the log text; a lock for `report` and `scorecard`. Two nights taking over the same stale lock in the same instant could both win; the journal still keeps their effects single.
+
+## D54. Every pytest run ignores pytest's own deprecations, and a run error is not a backtest verdict (21 Dec 2026)
+
+Follows D49, which gave the flag to the Locator alone.
+
+**Decision:** The generated `hs-test` runs `python -m pytest -W ignore::pytest.PytestDeprecationWarning "$@"` (`PYTEST_ARGS` in `src/target/hs-test.ts`), so baselines, the Verifier, the Fixer's suite, the backtest scorer and the Locator all get it. `LOCATE_PYTEST_ARGS` and the `pytestArgs` parameter of `runTests` are gone. `ensureBaseline` throws a `BaselineError`. In the backtest, a case whose base's suite could not run is stopped as before, but the scorer is not run for it (it needs the same baseline); its score is `cannot score` with the baseline error, and the error is an outside error of a new kind, `baseline`, counted in the morning report (`N baseline error(s)`) and shown in the stopped table as `setup: outside error (baseline)` rather than a step of the bug's own. When the backtest fills a live night, the live night counts it, as it counts mining failures. A new backtest night leaves out the cases earlier nights settled (`src/backtest/settled.ts`): a score with a verdict settles a case; a score that is a run error does not. A run error is `cannot score` with a detail that starts `the full suite could not run at the base` (a baseline error, also as `the scorer failed: ...` from before this decision) or `the maintainers' tests could not run at the base` (`cannot_run`). A case that hit the same run error (its paths left out, since each run's temp dir differs) on 2 earlier nights is left out, and the night logs `backtest: left out: the same run error on 2 earlier nights (<nights>): <error>`. The ledger rows of old nights are read as they are; nothing in them changes. Opening a ledger from before this rebuilds `outside_errors` once, since SQLite cannot widen its `kind` CHECK: every row is copied with its id, and the append-only triggers are put back. Live nights have no such path: their baseline runs once in the night's setup, before any bug is queued, so no live bug can stop on it (a setup that fails ends the setup, D43), and a live bug stopped by any other error already gets a new attempt after 24 hours (D48).
+
+**Why:** On the official night of 21 Dec every one of the 30 backtest cases of night `2026-12-21-backtest-ayushks1ngh-black-3` stopped within a second with `the full suite could not run at the base ...: no test report (exit 3)`. Each case's environment installs today's pytest (9.2.0); black's older `tests/optional.py` reads `config.inicfg`, which pytest 9.2 deprecates with `PytestRemovedIn10Warning`, and black's `filterwarnings = ["error"]` turns that into an INTERNALERROR before any test runs. By hand, with the flag, the same base ran: 627 passed, 3 skipped. D49 had found the same cause for the Locator but fixed it only there. And because a case counted as settled once it had any score, all 30 would never have been tried again.
+
+**Gave up:** An older pytest per base (minutes of installs per case, and the base's own dependencies are meant to resolve as they do); keeping the flag per caller (the next caller would miss it again, as the baseline did); counting a run error as a verdict; retrying run errors without a cap (a base whose suite can never run here would come back every night); rewriting old score rows to a new shape (the ledger is evidence).
+
+## D55. The bug bank: every frozen test is kept and rerun each night, and a test that starts passing names the commit that fixed the bug (22 Dec 2026)
+
+**Decision:** When a live night's Verifier accepts a reproduction, the verify step keeps it in a new append-only ledger table, `test_bank` (`src/ledger/bank.ts`): target, bug id, upstream issue number, the test file's full text, path, node id and sha256, the expected symptom, the short failure gist (the failure's first line, spaces normalized, at most 300 characters; the symptom when no failure was kept), the base commit it failed on, the night, and whether the Verifier held it to the preview rule (a `style` bug, D44). A bug verified again adds a newer row (the newest row per target and bug is the bank's entry); the same test from the same night is kept once. Backtest nights do not bank: their workspaces have no history to bisect (D36). The first live night after this fills the bank once per target from older nights (`src/bank/migrate.ts`): every bug with a frozen test and a `repro` note whose text can still be found with the frozen sha256, in the bug's worktree, on its branch in the clone, or on the fork's branch as fetched; any other bug is skipped and logged (`bank_migrations` records that the fill ran).
+
+At the start of each live night, before the Dispatcher's bugs are queued, `rerunBank` (`src/bank/rerun.ts`), code only, fetches upstream's default branch with the same public, credential-free fetch and controlled environment as `fetchUpstreamTags` (`fetchUpstreamHead`, into `refs/hindsight/upstream-head` in the clone only) and keeps its commit for the night (`bank_heads`), so a restart reruns at the same commit. In a scratch detached worktree at that commit it writes each banked test, checks that `import black` loads the tree's code, and runs the node id through `hs-test` with the Verifier's time limit; a style test that does not turn preview on is not run. Each result is classified by code: `still_broken` (fails, and the failure contains the banked gist), `fixed_upstream` (passes), `changed` (fails otherwise), `cant_tell` (cannot run, timed out, skipped, missing from the report, or a setup error), and checkpointed per test in `bank_results` before the next test starts, so a restart runs only the tests left. Tests go oldest-checked first; after 25 minutes no new test or bisect starts, and the skipped bugs are logged. When upstream cannot be fetched, the night logs it and goes on; an error inside the rerun is logged and the night goes on too.
+
+For each `fixed_upstream` test, `findFixingCommit` (`src/bank/fixing-commit.ts`) runs `git bisect start --term-old broken --term-new fixed <head> <base>` with the Locator's `bisect-step` script and controlled environment; `CommitTestArgs.invert` swaps pass and fail, and a skip stays a skip. The first `fixed` commit is the fixing commit; its sha, subject and date go to `bank_fixes`, once per night and bug. It first checks that the base is in head's history and that the test fails with the symptom at the base in tonight's environment (git would trust the end it is given); when either fails, when the bisect times out, or when only skipped commits are left, the row says `could not tell: ...` and names no commit. A later night reuses a commit found for the same test (same sha256) instead of bisecting again.
+
+When a fix passes the Fixer's checks, `crossFixCheck` (`src/bank/cross-fix.ts`) runs every other banked test against the fixed worktree. A test's result without the fix is its result at the night's base, checkpointed in `bank_results` (run once per night in a scratch worktree at the base). Still broken without the fix and passing with it is "also fixes upstream issue N": kept as the `also_fixes` note, written in the PR body as `**Also fixes:** upstream issue N` (plain text, then `assertNoUpstreamMention` as for all PR text) and in the report's case file. Passing without the fix and failing with it is a regression: the fix is rejected with that reason and goes back to Tirion like any other rejection of the Fixer's checks. Tests that changed or could not tell at the base are not run with the fix. The check stops starting tests after 10 minutes.
+
+The morning report has two new sections: "Already fixed upstream: candidates to close" (issue number as plain text, the fixing commit's short sha, subject and date, or why none was named) and "Bug bank" (counts of still broken, fixed upstream, changed and can't tell at tonight's head).
+
+**Why:** Every frozen test is proof, checked by code, that a reported bug exists, and was used once. Rerun each night it is a regression suite made of real reports, and a test that starts passing upstream answers "which open reports has someone already fixed?", with the commit as evidence.
+
+**Gave up:** Rewriting a bank row in place (the ledger is evidence; a newer row refreshes it); comparing the full failure text (line numbers and paths change between commits, so only the gist is compared); bisecting without checking the broken end first (a base the test no longer fails at would make git name a wrong commit); running the cross-fix check on tests that changed or could not tell (no clean before to compare with); linking the fixing commit (it is upstream's; the report names it as plain text); banking backtest reproductions (no history).
+
+## D56. The Skeptic: a separate agent tries to break each fix, and code decides whether it did (22 Dec 2026)
+
+**Decided:** A new Omega step, `challenge`, runs between `fix` and `publish`. One Tirion turn in its own session writes at most 5 tests next to the fix, in `<reproDir>/skeptic_<bug>.py`, and answers with their ids and a one-line intent each (fenced JSON, one repair turn, as for the other roles). Code (`src/roles/skeptic.ts`, and `challenge` in `src/roles/steps.ts`) then:
+
+- checks the answer: that file is the only change since the fix's commit, the frozen test's sha256 still matches, the file holds only imports and plain `def test_...` functions, and a style bug's tests turn preview on (D44). An answer that breaks a rule, or a turn that fails, is rejected and the worktree is put back at the fix's commit; the fix stands;
+- runs each test at the night's base, in a scratch worktree, and with the fix. Pass then fail is a regression; fail then pass is extra proof; fail on both is a gap; everything else, a setup error included, is not informative;
+- sends the fix back to the Fixer once for a regression, in the Fixer's session, with the failing tests as findings. The Fixer's usual checks apply; then all the Skeptic's tests are judged again. If one is still a regression, or the second fix is not accepted, the bug stops with `Skeptic found a regression`;
+- commits the extra proof beside the frozen test, if it also passes inside the full suite. A later gate round must leave that file as it is and pass it. Gaps are listed in the PR body under "Open questions for the reviewer".
+
+The `skeptic` note in the ledger records each phase, so a kill or a quota pause goes on from there and never spends a second Skeptic turn. If a kill loses the answer after the turn was recorded, the file it left is judged without its intents. `--no-skeptic` skips the step, and the PR and the report say so; like the other flags except the deadline, it must be given again on a restart. The backtest skips it too: it measures the Fixer.
+
+**Choices the task left open, or where the build differs from it:**
+
+- The session id is `hs-<night>-<bug>-skeptic`, not `<night>/<bug>/skeptic`: Tirion accepts only letters, digits, `.`, `_` and `-`.
+- The rerun after the Fixer's second fix runs the same tests again by code. It asks the Skeptic for no new ones, so the second fix is judged by what the first one failed.
+- No decorators, so no parametrized tests: one would be many tests under one name, past the limit of 5.
+- pytest collects `test_*.py`, not `skeptic_*.py`, and pytest 9 drops a file given beside the folder that holds it. So the full-suite run names the file with `-o python_files=...`. The project's own CI does not run a kept Skeptic file unless it is given by path.
+
+**Why:** A fix that makes one frozen test pass can still be wrong next to it, and the agent that wrote it is the worst one to ask. A separate session has no stake in the fix, and since code compares both trees, a wrong Skeptic test costs time but can never pass or fail a fix by opinion.
+
+**Gave up:** Asking a model whether the fix is right (rule 4); stopping a bug for a gap (the fix is still an improvement; the reviewer decides); a new bug state for the step (the ledger's states stay as they are, so older nights still resume); challenging each gate round again (cost).
+
+## D57. A second target, pypa/packaging, for backtests only; black's own checks are asked for by its config (22 Dec 2026)
+
+**Decision:** `ayushks1ngh/packaging` (upstream `pypa/packaging`) is the second entry in `src/target/config.ts`. What used to assume black is now a config field, and a target that leaves it out does not get the check:
+
+- `preview` (already optional) turns on the Verifier's preview check, the Fixer's stable-output check, and now also what the reproduce and fix prompts say about them. Its `howTo` holds the words of the Verifier's rejection.
+- `importName` is the package the Locator checks for the commit's own code: `ownBlackProblem` became `ownCodeProblem`. Black and packaging both set it.
+- `cacheEnv` names the variables `hs-test` points at a fresh temp dir per run. Only black sets it; for the others `hs-test` just runs pytest.
+- `prompts` holds the target's own words: what the project is, the `bug` and `out_of_scope` kinds, the `area` choices and how a test calls the project. Black's words are unchanged, except that three phrases in the shared templates now say "the project" or "the code" for "black".
+- The upstream-mention guard covers the upstream of every known target, on every target.
+- The bug bank (D55) and the Skeptic (D56) read the same fields: every scratch worktree they test in gets the target's `cacheEnv`, a banked test and the search for its fixing commit check the target's `importName`, and the Skeptic's prompt uses the target's `prompts.about`.
+
+`live: false` marks a target whose fork has no CI workflow or SonarQube project. A live night on it exits 2 before it takes the lock or opens a ledger, with `<target> is set up for backtests only: add the fork's CI workflow and a SonarQube project first (see README)`. `--backtest` and `--demo` run. Pre-flight marks push access, the SonarQube token and the fork's workflows "not needed for backtests"; the backtest miner check must still pass.
+
+`--backtest --mine-only` mines as a new backtest night would, lists each case with its base, and exits: no clone, no environment, no Tirion call, nothing queued. `--fresh` and `--ledger` now work with `--backtest`: `--fresh` queues cases that earlier backtest nights settled, and a scratch ledger gets its own journal and night ids, as in D48. A fresh backtest is allowed on the default ledger, since a backtest opens no pull requests.
+
+**Why:** The crew had only ever run on black, so nothing showed that it works on another project, and several checks would have been wrong on one: a commit of packaging would have been skipped in every bisect because `import black` fails there, and triage would have been told that packaging is a code formatter. Backtests need no writes to the fork, so they come first.
+
+**Checked for real,** without tokens or Tirion, on 22 Dec: `ensureEnvAt` and `ensureBaseline` on a clone of upstream packaging at `6d717f6`, with a temporary ledger. The clone was copied from one already on this machine, and packages came from uv's cache (`UV_OFFLINE=1`), since the sandbox could not reach GitHub.
+
+```
+2026-12-21T23:51:58.926Z [night] base 6d717f61c220a9369ecfeb03a18e9d05d88ef8d0
+2026-12-21T23:51:58.928Z [night] building the ayushks1ngh/packaging environment at /tmp/hs-pkg/run2/envs/packaging-6d717f61c220 with uv
+2026-12-21T23:51:59.601Z [night] environment: /tmp/hs-pkg/run2/envs/packaging-6d717f61c220/bin/python
+2026-12-21T23:51:59.656Z [night] running the full suite at the base 6d717f61c220 for the baseline
+2026-12-21T23:52:40.926Z [night] baseline at 6d717f61c220: 64241 passed, 0 failed, 3 skipped
+```
+
+The environment has pytest 9.2.0, and the empty extras string installs `-e .`. **Not checked yet:** the pre-flight and the miner against GitHub, which need `GITHUB_TOKEN`; a person runs them next. The Locator has not run on packaging: a backtest skips it.
+
+**Gave up:** One `formatterChecks` flag for all of black's checks (the import check is useful to every target, and the cache and preview rules are separate things); a separate set of prompt files per target (the shared rules on untrusted text and frozen tests would drift apart); a live night on packaging that stops before the gate (its pull requests could never be judged).
+
+## D58. The handover: an HTML morning report beside the Markdown one, built by code from the ledger (22 Dec 2026)
+
+**Decision:** `writeMorningReport` also writes `morning-report.html` (`src/report/handover.ts`), so the night's end and `npm run report` both make it. It is one file: inline CSS and SVG, no script, no web font, and a content security policy that lets it load nothing. Sections, in order: the night in one line, what went wrong, a proof card per PR, bugs already fixed upstream, the timeline, the latest backtest scorecard of the same target, and cost.
+
+- **Escaping by construction.** All markup goes through one `html` template tag (`src/report/html.ts`), which escapes every value that is not already its own output. Links go only to the fork, the scorecard under `runs/`, and the Markdown report.
+- **A proof line is ✓ only when the ledger shows the check ran and passed**, and "not run" when it holds no result (`src/report/evidence.ts`). CI and the gate count only for the PR's current head, never from an earlier round. "Always broken" is said only when the Locator saw the test fail at the oldest release it tried. The Preview line appears only for a target with a preview style.
+- **New-code coverage is now in the ledger.** The gate lane keeps SonarQube's answer for the head in a new `gate_result` note; before, a passed gate's coverage was only in the PR comment. Older nights say it is not in the ledger.
+- **A kill has no time of its own.** The ledger shows only the last record before it and the resume, so the red line is "killed after" that record.
+- **Every PR of the night gets a card,** the ready ones first, since a PR whose gate failed also needs a person. "Bugs read" leaves out bugs still untouched in the queue and counts them as "not reached"; the Markdown report's "bugs read" is the whole queue.
+- **Times are UTC,** like the ledger and the logs.
+
+**Why:** The Markdown report is a complete record but a poor first read. In the morning a person wants to know what went wrong, what needs them, and why to believe it.
+
+**Gave up:** A chart library or any script (the page must work offline, in print and years from now); a model-written summary (rule 4); guessing the results of checks that older nights did not record.
+
+## D59. Crew memory: rejections by code become expiring lessons for later prompts, with `@future-agi/omega-memory` (22 Dec 2026)
+
+**Decision:** Each target has a lesson store at `.omega/memory/<owner>__<repo>.json` (`src/memory/crew-memory.ts`), a `FileMemoryStore` from `@future-agi/omega-memory`, pinned at 1.9.0 (npm's latest; it needs Node 22.18 or later, and so do we). A scratch ledger gets its own stores in `<name>.memory/` beside it, as it has its own journal (D48).
+
+- **What is recorded.** Only work that code rejected: by the Verifier, by the Fixer's checks (the bug bank's cross-fix check included), by the checks on the Skeptic's answer, by a Skeptic test that regresses, and by the SonarQube gate. Each rejection carries facts (`Lesson`, `src/memory/lessons.ts`), and `lessonText` puts them in a fixed sentence that starts with `AVOID:`. `recordOperationalLesson` merges repeats, keeps the count, ranks lessons below taught policy and lets them expire after 14 days.
+- **What a lesson may hold.** Fixed words, numbers, SonarQube rule keys with SonarQube's own name for the rule, metric keys, the names of Python's built-in exceptions, and paths that exist in the target at the base commit. Everything else is left out, and a lesson is one line of plain characters, at most 160. A new file's name or a made-up exception class is a model's text, so neither is ever used.
+- **Recall.** Each Tirion prompt ends with at most 5 live lessons for its target and role, those seen most first, in a block of at most 800 characters marked as data. What only the same bug taught on the same night is left out: its session already has the rejection. Triage has no check by code, so it has no lessons yet.
+- **Report.** The ledger keeps what each night learned and which prompt got what (`lessons_learned`, `lessons_used`, append-only). Both reports have the sections "Lessons learned tonight" and "Lessons used", built from those rows.
+- **Safe to run twice.** Each rejection has a name (`<night>/<bug>/fix-1#2`), kept in the ledger and on the stored lesson, so a step that runs again never counts it twice, even after a kill between the two writes.
+- **Never in the way.** A store that cannot be read or written is logged, and the night goes on without lessons. Expired lessons are deleted at the start of each live night, and the count is logged.
+- **Live nights only.** A backtest neither reads nor writes lessons, so its scores do not depend on what earlier nights happened to learn. Packaging has no live nights (D57), so it has no lessons yet.
+
+**Where the build differs from the task:** The task's example for a Skeptic regression was the one-line intent of the test that found it. The intent is a model's text, written after it read the report, so a hostile report could reach every later prompt through it. The lesson names the changed file and the error class instead.
+
+**Why:** The crew made the same mistakes on every bug, because each session starts knowing nothing of the ones before.
+
+**Not checked yet:** The effect on fix quality; no real night has run with lessons. The rule names come from `api/issues/search` with `additionalFields=rules`, which has not been tried against SonarQube Cloud from here; if that call fails, the lesson has the rule key alone.
+
+**Gave up:** Lessons from a failed CI job (it can be a flaky runner, not the fix); a model that sums up what went wrong (rule 4); lessons in the ledger alone (expiry, merging and ranking are what the package is for); moving `omega-core` to 1.9.0 with it (roadmap P2-2; npm keeps core's own 1.5.0 copy of the memory package beside ours).
+
+## D60. `npm run watch`: a live view that only reads the ledger, the lock and the log (22 Dec 2026)
+
+**Decision:** `npm run watch -- [--night <id>] [--ledger <path>] [--once]` (`src/watch/`) redraws one screen every second with ANSI codes and no new dependency. Each frame opens the ledger with SQLite's read-only flag (`openLedgerReadOnly`), reads everything in one transaction, and closes it.
+
+- **It never writes to the ledger and never takes the lock.** It reads `night.lock` only to say whether the night's process is alive. A read-only reader of a WAL database may leave empty `-wal` and `-shm` files beside it; the ledger file itself does not change.
+- **The step in progress comes from the log.** The ledger records a step's end, not its start, so the last `<step> started` line of `night-shift.log` with no end after it names the bug, the step and the time. Without a log, the bug's checkpoint gives the step, and the ledger's state changes stand in for the log events. The log is looked for in `runs/` beside the ledger (the demo), then in `runs/` of the working directory.
+- **Which night:** the live night whose last process has not ended it, otherwise the one a process touched last. A backtest that fills a live night is shown in that night's backtest lane.
+- **The challenge step** says how far the Skeptic got (D56), and the bug bank has its own lines: rerunning, finding fixing commits, or done, with the counts (D55).
+- **A ledger an older version still writes** may lack the newer tables; the view leaves those parts out, since it must not migrate anything.
+- **Text from reports and models** loses its control and invisible characters first, so a bug's title cannot send the terminal a command.
+- **Exit codes:** 0 after Ctrl-C (npm itself still ends by the signal) or after a frame; 1 when `--once` has no night to show; 2 for wrong flags or a night that is not in the ledger. When the output is not a terminal, it prints one frame, as with `--once`.
+
+**Where it differs from the task:** The gate lane shows PRs waiting for CI, the SonarQube gate, the gate comment or the Fixer. It shows no wait for the proof check, since proof-carrying PRs (task 17) are not built.
+
+**Why:** During a night the only live view was the scrolling log, which does not say how long is left, what waits, or that the night is paused.
+
+**Gave up:** A terminal UI library (one screen of text does not need it); one ledger connection for the whole watch (a ledger that appears later, or is replaced, would be missed); recording each step's start in the ledger for the view's sake (the running crew would have to change for something that only looks).
+
+## D61. A stop by a signal is recorded and is not a kill; the handover shows the backtest lane (22 Dec 2026)
+
+**Decision:** Real use of the handover (D58) on the night `2026-12-21-ayushks1ngh-black-3` showed a deliberate stop as a kill, and a night whose 6 hours of backtest work were invisible.
+
+- **`stopped` is a night event.** On SIGINT or SIGTERM, `releaseOnExit` first tells the running night (`src/stop-signal.ts`), which writes `stopped` with the signal's name to `night_events` while it still holds the lock; then the lock is released and the process exits 130 or 143 as before. If the write fails, the process says so and still exits. A backtest run on its own does the same. `kill -9` cannot be handled, so it leaves no record and is still a kill.
+- **Reports.** Both say "stopped by SIGINT, resumed HH:MM". The timeline draws a broken dark line at the recorded time, a kill stays a solid red line at the last record before it, and a stop never counts as a crash. `npm run watch` says "Stopped by" too.
+- **Older ledgers** are rebuilt once: `night_events` gains the kind and a `signal` column, with every row kept. It shares its code with the D54 rebuild (`rebuild-table.ts`).
+- **The backtest lane is in the timeline, its table and the header.** It holds the past bugs of the same target's backtest nights that have a record between the live night's start and end, with steps cut to that window. The mark is the hidden scorer's answer: ✓ matches, ≠ differs, × stopped, and ? when the scorer could not tell. A score that came after the night's end is not shown.
+- **A past bug whose suite could not run at its base is not drawn and not counted as scored,** since no agent worked on it (D54). A line gives the number and the table names them. That night had 30, besides the 12 it scored.
+- **The backtest lane's records count as the live night's work** for "killed after" and for how long an unended night ran. Records of a backtest run on its own do not.
+
+**Why:** The report is evidence, so it must not call a person's choice a crash, or a full night empty.
+
+**What it does not fix:** The night that showed the problem has no `stopped` record, so its report still says "killed once". The ledger is append-only evidence, so nothing was added to it afterwards.
+
+**Gave up:** Guessing a stop from the log (the reports read only the ledger); handling SIGHUP or a crash of the night's own code, which still count as kills; one row for each of the 30 bugs that could not run.
+
+## D62. A backtest run on its own waits out the model quota; scorecard folders carry the scratch tag (22 Dec 2026)
+
+**Decision:** The first real backtest of `ayushks1ngh/packaging`, on a scratch ledger, wrote its scorecard to `runs/backtest-2026-12-221ngh-packaging/` and died when the model quota ran out.
+
+- **Folder names.** `nightIdParts` takes a night's id apart by its target's name, not by length. Without a tag the folder is `runs/backtest-<date>[-N]`, as before; a scratch ledger's is `runs/backtest-<date>-<tag>[-N]`. Nothing else cut ids by length: run logs, workspaces and branches use the whole id. The handover's "How far to trust this" accepted only untagged folders, so it now finds tagged ones too, and still takes the newest scorecard of its own target.
+- **One pause for both.** The pause of D40 moved from the night runner to `src/quota-pause.ts`, and a backtest run on its own uses it too: the same `quota_pauses` row, log lines, 2-minute margin and wait in short sleeps, the same bug first afterwards, and a restart that goes on with an open pause. It holds the lock all the while (D53), and logs a heartbeat every 10 minutes.
+- **`--until` and `--hours` now work with `--backtest`** (they were refused with exit 2), but not with `--mine-only`, which runs no bug. As on a live night, no bug starts in the last 20 minutes. A quota that comes back after that stop time ends the run at once, with a log line, a scorecard of the cases done and exit 0. Without either flag it waits however long the reset is.
+- **Which deadline a rerun has.** After a kill or a stop by a signal, the one in the ledger, as on a live night. Once that has passed, or when the last run ended by itself, the new command line decides; otherwise a backtest its deadline had stopped could never be finished.
+
+**Why:** A backtest is long and unattended too. The quota is not a failure, and a person should not have to come back to start it again.
+
+**What it does not fix:** The folder name has no target in it, so backtests of two targets on the same day write to the same folder when both use the default ledger, or scratch ledgers with the same file name in different folders. `night-2.sqlite` and the second night of `night.sqlite` share one too. The later run overwrites the earlier scorecard; give scratch ledgers different names. `npm run scorecard` can rebuild one from its ledger.
+
+**Gave up:** Adding the target to the folder name (existing folders, and links to them, must stay valid); a second copy of the pause in the backtest lane.
+
+## D63. One maintainers' fix counts once in a backtest (22 Dec 2026)
+
+**Decision:** Two past bugs closed by the same upstream PR have the same base and the same hidden tests, so they are one piece of evidence, not two.
+
+- **New nights queue one case per fix.** The miner skips a bug whose fixing PR is already a case's, and logs `backtest: skipping upstream issue N: its fix, PR M, is already a case (issue K)`. It does not count towards the limit. `chooseCases` makes the same check on what a night queues, so a backtest run alone, one that fills a live night, and `--mine-only` all follow it.
+- **Only cases of the same night hold a fix.** When an earlier night settled the first bug, a new night leaves it out, and the second bug may be queued.
+- **Scorecards of nights that already hold such bugs** gain one totals line (`Distinct maintainers' fixes: 6; matches over distinct fixes: 1 of 2`) and a section naming the bugs that share a fix. The JSON gains `sharesFixWith` on those rows and `totals.distinctFixes`. Every earlier line and field is unchanged, and a night with no such bugs gets nothing new.
+- **A fix whose bugs disagree is not a match.** It counts as one only when every one of its bugs that the scorer could grade matches.
+- **The handover** counts distinct fixes in "How far to trust this" when scored bugs share one, says so, and gives the count per bug too. It counts from the scorecard's rows, which always had the PR number, so scorecards already in `runs/` need no rebuild.
+
+**Why:** The packaging backtest showed 2 of 3 matches, but issues 766 and 978 were both fixed by upstream PR 1124: over distinct fixes it is 1 of 2.
+
+**What it does not fix:** Scorecards already in `runs/` are evidence and stay as written. `runs/backtest-2026-12-20` holds a pair too (458 matches, 3998 differs, both fixed by upstream PR 5518): its 4 of 7 is 3 of 6 over distinct fixes.
+
+**Gave up:** Marking the bugs inside the per-bug table (its lines must read as before); counting "our test agrees with the real fix" per fix, since each bug has its own frozen test.
+
+## D64. The pre-flight checks the miner on several known fixes, and skips one whose PR is gone (22 Dec 2026)
+
+**Decision:** A target's `knownFix` (D52) becomes `knownFixes`, a list of at least one closed upstream bug with its merged PR. The "Backtest miner" check goes through all of them, through the miner's own code path (`findFixingPr`) as before.
+
+- **Gone is decided first, by HTTP status.** The check reads each pair's PR (`GET /pulls/<n>`). Only a 404 means the PR no longer exists; the pair is then skipped and named in the check's line. Any other error fails the check with its reason, as before, since it says nothing about the PR.
+- **A pair whose PR exists must resolve to that PR.** One that resolves to another PR, or to nothing, fails the check, even when other pairs are right.
+- **Pass** needs at least one right pair and no wrong one. **When every pair is skipped** the line is a warning (`!`) that asks for a new known fix, and does not fail the pre-flight: nothing was checked, but nothing is known to be broken.
+- **The pairs.** Black: upstream issue 458 fixed by PR 5518, 638 by 5660, 3497 by 5558, 5721 by 5748, all resolved through `closedByPullRequestsReferences` on 22 Dec. Packaging keeps its one, issue 928 fixed by PR 931, under the same rule.
+
+**Why:** The only pair for black was upstream issue 5836, fixed by upstream PR 5837. That PR has since been deleted from GitHub (404 as a PR and as an issue, and gone from the issue's timeline), so the check failed for good although the miner worked. A check that always fails gets ignored, and would then hide a real failure like the one in D52.
+
+**What it does not fix:** Packaging has one pair, so if its PR is deleted the check only warns until someone adds another.
+
+**Gave up:** Stopping at the first right pair (a miner that misses some fixes would pass, for the sake of a few read-only calls); keeping the pair 5836 and 5837 (it would be named as skipped every night); skipping any pair the miner finds nothing for (that is the very failure the check is for).
+
 ---
 
 ## Open decisions

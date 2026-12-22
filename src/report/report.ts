@@ -3,30 +3,32 @@ import { join } from "node:path";
 import type { BugState } from "../bug/states.js";
 import { upstreamIssueNumber } from "../github/mentions.js";
 import {
+  bankHead,
   COST_NOTE,
+  countOutsideErrors,
   crashResumes,
   getBug,
-  getNight,
-  getNote,
-  listBugs,
   listCarriedOver,
-  listEvents,
   listNightEvents,
   listQuotaPauses,
-  listTirionRuns,
+  listBank,
+  listBankFixes,
+  listBankResults,
   outsideErrorCounts,
   pausedMs,
   type Bug,
-  type BugEvent,
   type Ledger,
-  type Night,
   type OutsideErrorKind,
-  type TirionRunRecord,
 } from "../ledger/index.js";
+import type { CrossFixHit } from "../bank/cross-fix.js";
 import { noCulprit, type LocateResult } from "../roles/locator.js";
+import { gapIntents, skepticLine, type SkepticNote } from "../roles/skeptic.js";
 import type { FixNote } from "../roles/steps.js";
 import type { Reproduction } from "../roles/verifier.js";
 import { DEFAULT_RUNS_DIR } from "../run-log.js";
+import { costOf, duration, loadFacts, nightSpan, note, notEnded, oneLine, reached, stopWords, usd, wallTimeMs, type Facts } from "./facts.js";
+import { buildHandover } from "./handover.js";
+import { LEARNED_NOTE, learnedTonight, NOTHING_LEARNED, NOTHING_USED, usedTonight } from "./lessons.js";
 
 /** How much of the frozen test's failure output a case file shows. */
 export const FAILURE_LINES = 15;
@@ -38,7 +40,7 @@ const STEP_IN: Readonly<Record<BugState, string>> = {
   reproduced: "verify",
   verified: "locate or fix",
   located: "fix",
-  fixed: "publish",
+  fixed: "challenge or publish",
   pr_open: "gate",
   gate_passed: "gate comment",
   gate_failed: "fix (gate round)",
@@ -46,30 +48,8 @@ const STEP_IN: Readonly<Record<BugState, string>> = {
   stopped: "none",
 };
 
-interface Facts {
-  night: Night;
-  bugs: Bug[];
-  events: BugEvent[];
-  runs: TirionRunRecord[];
-}
-
-const note = <T>(ledger: Ledger, night: Night, bugId: string, key: Parameters<typeof getNote>[3]) => getNote<T>(ledger, night.id, bugId, key);
-const reached = (facts: Facts, bugId: string, state: BugState) => facts.events.some((e) => e.bugId === bugId && e.to === state);
-const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 const cell = (text: string) => oneLine(text).replace(/\|/g, "\\|");
-const usd = (micros: number) => `$${(micros / 1_000_000).toFixed(4)}`;
 const issueLink = (bug: Bug) => (bug.url === undefined ? `upstream issue ${upstreamIssueNumber(bug.id)}` : `[upstream issue ${upstreamIssueNumber(bug.id)}](${bug.url})`);
-
-/** `1h 02m`, `12m 05s` or `40s`. */
-export function duration(ms: number): string {
-  const seconds = Math.max(0, Math.round(ms / 1000));
-  const [h, m, s] = [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60];
-  const two = (n: number) => String(n).padStart(2, "0");
-  if (h > 0) {
-    return `${h}h ${two(m)}m`;
-  }
-  return m > 0 ? `${m}m ${two(s)}s` : `${s}s`;
-}
 
 /** The question for a `needs_info` triage stop: `triage: needs_info: <reason> (ask: <question>)`. */
 export function needsInfoQuestion(stopReason: string): string | undefined {
@@ -94,21 +74,21 @@ function fenced(text: string): string[] {
 
 /** The morning report for a night, as Markdown. Every number comes from the ledger; no model writes any of it. */
 export function buildMorningReport(ledger: Ledger, nightId: string): string {
-  const night = getNight(ledger, nightId);
-  if (night === undefined) {
-    throw new Error(`night ${nightId} is not in the ledger`);
-  }
-  const facts: Facts = { night, bugs: listBugs(ledger, nightId), events: listEvents(ledger, nightId), runs: listTirionRuns(ledger, nightId) };
+  const facts = loadFacts(ledger, nightId);
   const pastTriage = facts.bugs.filter((bug) => reached(facts, bug.id, "triaged"));
   return [
-    `# Morning report: ${night.id}`,
+    `# Morning report: ${facts.night.id}`,
     "",
     verdictLine(ledger, facts),
     "",
     ...needsYou(ledger, facts),
     ...carriedOver(ledger, facts),
+    ...alreadyFixed(ledger, facts),
+    ...bugBank(ledger, facts),
     ...caseFiles(ledger, facts, pastTriage),
-    ...stoppedTable(facts, pastTriage),
+    ...stoppedTable(ledger, facts, pastTriage),
+    ...lessonsLearned(ledger, nightId),
+    ...lessonsUsed(ledger, nightId),
     ...costAndTime(ledger, facts),
     ...nightFacts(ledger, facts),
   ].join("\n");
@@ -170,6 +150,57 @@ function carriedOver(ledger: Ledger, facts: Facts): string[] {
   return [...out, ""];
 }
 
+/**
+ * Banked bugs whose test passes at upstream's head tonight, with the commit the inverted bisect named
+ * (D55). Issue numbers are plain text, and the commit is not linked: it is upstream's.
+ */
+function alreadyFixed(ledger: Ledger, facts: Facts): string[] {
+  const out = ["## Already fixed upstream: candidates to close", ""];
+  const head = bankHead(ledger, facts.night.id);
+  if (head === undefined) {
+    return [...out, "The bug bank was not rerun tonight.", ""];
+  }
+  const passing = listBankResults(ledger, facts.night.id, head).filter((r) => r.status === "fixed_upstream");
+  if (passing.length === 0) {
+    return [...out, "None tonight: no banked test passes at upstream's head.", ""];
+  }
+  const entries = new Map(listBank(ledger, facts.night.target).map((e) => [e.bugId, e]));
+  const fixes = new Map(listBankFixes(ledger, facts.night.id).map((f) => [f.bugId, f]));
+  out.push(`Banked tests that now pass at upstream's \`${head.slice(0, 12)}\`, with the commit that fixed each, found by \`git bisect\`:`, "");
+  out.push("| Issue | Fixing commit | Subject | Date |", "|---|---|---|---|");
+  for (const result of passing) {
+    const issue = `upstream issue ${entries.get(result.bugId)?.issue ?? upstreamIssueNumber(result.bugId)}`;
+    const fix = fixes.get(result.bugId);
+    if (fix?.found === true) {
+      out.push(`| ${issue} | \`${(fix.sha ?? "").slice(0, 12)}\` | ${cell(fix.subject ?? "")} | ${(fix.date ?? "").slice(0, 10)} |`);
+    } else {
+      out.push(`| ${issue} | not found | ${cell(fix?.reason ?? "not bisected yet (out of time)")} | |`);
+    }
+  }
+  return [...out, ""];
+}
+
+/** Counts of tonight's bank rerun at upstream's head (D55). */
+function bugBank(ledger: Ledger, facts: Facts): string[] {
+  const out = ["## Bug bank", ""];
+  const banked = listBank(ledger, facts.night.target).length;
+  const head = bankHead(ledger, facts.night.id);
+  if (head === undefined) {
+    return [...out, `${banked} banked test(s); not rerun tonight (an empty bank, or upstream could not be fetched).`, ""];
+  }
+  const results = listBankResults(ledger, facts.night.id, head);
+  const count = (status: string) => results.filter((r) => r.status === status).length;
+  return [
+    ...out,
+    `Every banked reproduction test, rerun by code at upstream's \`${head.slice(0, 12)}\`: ${results.length} of ${banked} checked tonight.`,
+    "",
+    "| Still broken | Fixed upstream | Changed | Can't tell |",
+    "|---|---|---|---|",
+    `| ${count("still_broken")} | ${count("fixed_upstream")} | ${count("changed")} | ${count("cant_tell")} |`,
+    "",
+  ];
+}
+
 function gateHistory(facts: Facts, bugId: string): string[] {
   const lines: string[] = [];
   let round = 0;
@@ -223,13 +254,42 @@ function caseFiles(ledger: Ledger, facts: Facts, bugs: readonly Bug[]): string[]
         out.push("", ...fenced(fix.diffstat), "");
       }
     }
+    const also = note<CrossFixHit[]>(ledger, facts.night, bug.id, "also_fixes") ?? [];
+    if (also.length > 0) {
+      out.push(`- Also fixes: ${also.map((hit) => `upstream issue ${hit.issue}`).join(", ")} (their banked tests pass with this fix)`);
+    }
+    if (reached(facts, bug.id, "fixed")) {
+      out.push(...skepticFacts(note<SkepticNote>(ledger, facts.night, bug.id, "skeptic")));
+    }
     out.push("- Gate history:", ...gateHistory(facts, bug.id));
     out.push(`- Final state: **${bug.state}**${bug.stopReason === undefined ? "" : `: ${oneLine(bug.stopReason)}`}`, "");
   }
   return out;
 }
 
-function stoppedTable(facts: Facts, pastTriage: readonly Bug[]): string[] {
+/** What the Skeptic's tests showed, by code, and the gaps left for the reviewer (D56). */
+function skepticFacts(found: SkepticNote | undefined): string[] {
+  const gaps = gapIntents(found);
+  return [
+    `- ${skepticLine(found)}`,
+    ...(found?.keptSha === undefined ? [] : [`  - Kept in the PR: \`${found.path}\``]),
+    ...gaps.map((intent) => `  - Open question (fails with and without the fix): ${oneLine(intent)}`),
+  ];
+}
+
+/** How many fixes the Skeptic challenged, sent back, and stopped as a regression. */
+function skepticTotals(ledger: Ledger, facts: Facts): string {
+  const notes = facts.bugs.flatMap((bug) => note<SkepticNote>(ledger, facts.night, bug.id, "skeptic") ?? []);
+  const count = (pick: (n: SkepticNote) => boolean) => notes.filter(pick).length;
+  const back = count((n) => n.sentBack === true);
+  const stopped = count((n) => n.done === true && n.tests.some((t) => t.outcome === "regression"));
+  return `- Skeptic: ${count((n) => n.skipped === undefined)} fix(es) challenged, ${back} sent back to the Fixer, ${stopped} stopped as a regression, ${count((n) => n.skipped !== undefined)} skipped`;
+}
+
+/** Where a stop happened; a baseline error is an outside error, not a stop of the bug's own (D54). */
+const BASELINE_STOP = "setup: outside error (baseline)";
+
+function stoppedTable(ledger: Ledger, facts: Facts, pastTriage: readonly Bug[]): string[] {
   const others = facts.bugs.filter((bug) => !pastTriage.includes(bug));
   const out = ["## Stopped, with reasons", ""];
   if (others.length === 0) {
@@ -238,25 +298,37 @@ function stoppedTable(facts: Facts, pastTriage: readonly Bug[]): string[] {
   out.push("| Bug | Title | Stopped at | Reason |", "|---|---|---|---|");
   for (const bug of others) {
     const stop = facts.events.filter((e) => e.bugId === bug.id && e.to === "stopped").at(-1);
+    const outside = countOutsideErrors(ledger, facts.night.id, "baseline", bug.id) > 0;
     const [step, reason] =
-      stop === undefined ? ["not started", "the night ended before this bug was reached"] : [STEP_IN[stop.from], bug.stopReason ?? stop.reason ?? ""];
+      stop === undefined
+        ? ["not started", "the night ended before this bug was reached"]
+        : [outside ? BASELINE_STOP : STEP_IN[stop.from], bug.stopReason ?? stop.reason ?? ""];
     out.push(`| ${bug.id} | ${cell(bug.title)} | ${step} | ${cell(reason)} |`);
   }
   return [...out, ""];
 }
 
-/** When the bug's work started (the night runner's note) and its last record in the ledger. */
-function wallTimeMs(ledger: Ledger, facts: Facts, bugId: string): number {
-  const times = [
-    ...facts.events.filter((e) => e.bugId === bugId).map((e) => e.at),
-    ...facts.runs.filter((r) => r.bugId === bugId).map((r) => r.at),
-  ].map((at) => Date.parse(at));
-  if (times.length === 0) {
-    return 0;
+function lessonsLearned(ledger: Ledger, nightId: string): string[] {
+  const lines = learnedTonight(ledger, nightId);
+  const out = ["## Lessons learned tonight", ""];
+  if (lines.length === 0) {
+    return [...out, NOTHING_LEARNED, ""];
   }
-  const started = note<string>(ledger, facts.night, bugId, "started_at");
-  const first = started === undefined ? Math.min(...times) : Date.parse(started);
-  return Math.max(...times) - first;
+  out.push(LEARNED_NOTE, "", "| Lesson | For | Tonight | Times seen | Bugs |", "|---|---|---|---|---|");
+  out.push(...lines.map((l) => `| ${cell(l.content)} | ${l.role} | ${l.isNew ? "new" : "refreshed"} | ${l.seen} | ${l.bugs.join(", ")} |`));
+  return [...out, ""];
+}
+
+function lessonsUsed(ledger: Ledger, nightId: string): string[] {
+  const prompts = usedTonight(ledger, nightId);
+  const out = ["## Lessons used", ""];
+  if (prompts.length === 0) {
+    return [...out, NOTHING_USED, ""];
+  }
+  for (const p of prompts) {
+    out.push(`- ${p.bugId}, step \`${p.step}\`, prompt \`${p.prompt}\`:`, ...p.lessons.map((l) => `  - ${oneLine(l.content)}`));
+  }
+  return [...out, ""];
 }
 
 function costAndTime(ledger: Ledger, facts: Facts): string[] {
@@ -274,7 +346,7 @@ function costAndTime(ledger: Ledger, facts: Facts): string[] {
   let wall = 0;
   for (const bug of facts.bugs) {
     const runs = facts.runs.filter((r) => r.bugId === bug.id);
-    const cost = runs.reduce((sum, r) => sum + r.costUsdMicros, 0);
+    const cost = costOf(runs);
     const ms = wallTimeMs(ledger, facts, bug.id);
     micros += cost;
     wall += ms;
@@ -288,8 +360,8 @@ function costAndTime(ledger: Ledger, facts: Facts): string[] {
 
 function nightFacts(ledger: Ledger, facts: Facts): string[] {
   const events = listNightEvents(ledger, facts.night.id);
-  const last = events.at(-1);
-  const end = last?.kind === "end" ? last.at : "not ended cleanly yet (still running, or the last run was killed)";
+  const span = nightSpan(ledger, facts);
+  const end = span.ended ? new Date(span.end).toISOString() : notEnded(span);
   const sessions = new Set(facts.runs.map((r) => r.sessionId)).size;
   const pauses = listQuotaPauses(ledger, facts.night.id);
   const ender = pauses.find((pause) => pause.endsNight);
@@ -304,9 +376,11 @@ function nightFacts(ledger: Ledger, facts: Facts): string[] {
     ...(facts.night.deadline === undefined ? [] : [`- Deadline: ${facts.night.deadline}`]),
     `- Base commit: \`${facts.night.baseSha}\``,
     `- Resumes after a crash: ${crashResumes(events)} (of ${events.filter((e) => e.kind === "resume").length} resumes in all)`,
+    ...(span.stops.length === 0 ? [] : [`- Stopped on purpose, not a crash: ${span.stops.map(stopWords).join("; ")} (UTC)`]),
     `- Tirion sessions run: ${sessions} (${facts.runs.length} launches)`,
     `- Model quota pauses: ${pauses.length} (${minutes} min paused)`,
     outsideErrorsLine(outside),
+    skepticTotals(ledger, facts),
     ...(ender === undefined
       ? []
       : [`- Ended early: the model quota ran out at ${ender.at} and resets at ${ender.resetsAt}, after the night's stop time, so the night ended there`]),
@@ -317,7 +391,7 @@ function nightFacts(ledger: Ledger, facts: Facts): string[] {
   ];
 }
 
-/** The night's outside errors (GitHub, SonarQube, git's network) by what they did (D43). */
+/** The night's outside errors (GitHub, SonarQube, git's network, a base's suite) by what they did (D43, D54). */
 export function outsideErrorsLine(counts: Record<OutsideErrorKind, number>): string {
   const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
   if (total === 0) {
@@ -329,6 +403,7 @@ export function outsideErrorsLine(counts: Record<OutsideErrorKind, number>): str
     `${counts.stopped} bug(s) stopped`,
     `${counts.mining} mining failure(s)`,
     `${counts.gate} gate check(s) failed`,
+    `${counts.baseline} baseline error(s)`,
   ];
   return `- Outside errors: ${parts.join(", ")}`;
 }
@@ -337,10 +412,14 @@ export function morningReportPath(nightId: string, runsDir = DEFAULT_RUNS_DIR): 
   return join(runsDir, nightId, "morning-report.md");
 }
 
-/** Writes `runs/<night id>/morning-report.md` and returns its path. */
+/** The HTML report beside the Markdown one. */
+export const htmlReportPath = (markdownPath: string) => markdownPath.replace(/\.md$/, ".html");
+
+/** Writes `morning-report.md` and, beside it, `morning-report.html` in `runs/<night id>/`; returns the Markdown path. */
 export function writeMorningReport(ledger: Ledger, nightId: string, runsDir?: string): string {
   const path = morningReportPath(nightId, runsDir);
   mkdirSync(join(path, ".."), { recursive: true });
   writeFileSync(path, buildMorningReport(ledger, nightId));
+  writeFileSync(htmlReportPath(path), buildHandover(ledger, nightId, runsDir));
   return path;
 }

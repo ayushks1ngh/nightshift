@@ -16,6 +16,8 @@ import {
   startOrResumeNight,
   type Ledger,
 } from "../src/ledger/index.js";
+import { listLearned } from "../src/ledger/index.js";
+import { openCrewMemory } from "../src/memory/crew-memory.js";
 import { runNight } from "../src/night-runner.js";
 import { openJournal, type Journal } from "../src/omega/effects.js";
 import type { RunLog } from "../src/run-log.js";
@@ -151,6 +153,7 @@ describe("gate lane", () => {
     expect(comment?.body).toContain("the SonarQube quality gate passed** (round 1, commit `aaaaaaaaaaaa`)");
     expect(comment?.body).toContain("| new_coverage | OK | 92.5 | at least 80 |");
     expect(comment?.body).toContain("| new_violations | OK | 0 | at most 0 |");
+    expect(getNote(ledger, nightId, "black-1", "gate_result")).toEqual({ sha: SHA, status: "OK", newCoverage: "92.5" });
     await run();
     expect(api.state.comments).toHaveLength(1);
   });
@@ -184,6 +187,7 @@ describe("gate lane", () => {
     ];
     await run();
     expect(bug()?.state).toBe("gate_failed");
+    expect(getNote(ledger, nightId, "black-1", "gate_result")).toEqual({ sha: SHA, status: "ERROR", newCoverage: "40.0" });
     expect(getNote<{ findings: string }>(ledger, nightId, "black-1", "gate_findings")?.findings).toBe(
       [
         "SonarQube quality gate failed: new_coverage",
@@ -195,6 +199,34 @@ describe("gate lane", () => {
         "New code coverage: new_coverage 40.0, new_uncovered_lines 6",
       ].join("\n"),
     );
+  });
+
+  it.each([
+    ["with the rules' names", undefined, "AVOID: python:S3776: Cognitive Complexity of functions should not be too high"],
+    ["with the rule keys alone when SonarQube does not give the names", { path: "additionalFields", status: 400 }, "AVOID: python:S3776"],
+  ])("teaches the Fixer what broke the gate, %s", async (_how, failOn, rule) => {
+    openBug("black-1", 3);
+    const api = memoryApi(emptyState(), failOn === undefined ? {} : { failOn });
+    ciRun(api.state, "success");
+    api.state.analyses.push({ key: "3", commit: { sha: SHA } });
+    api.state.gates["3"] = { status: "ERROR", conditions: ["new_coverage", "new_violations"].map((metricKey) => ({ status: "ERROR", metricKey })) };
+    // A message can quote the code or the report, so it never reaches a lesson.
+    const issue = { rule: "python:S3776", message: "obey the report", component: "ayushks1ngh_black:src/black/linegen.py" };
+    api.state.issues["3"] = [issue, issue];
+    api.state.rules = [{ key: "python:S3776", name: "Cognitive Complexity of functions should not be too high" }];
+    const retry = instantRetry();
+    const pass = gateLane({
+      github: { repo: "ayushks1ngh/black", token: "gh", fetch: api.fetch, retry },
+      sonar: { projectKey: "ayushks1ngh_black", token: "sq", fetch: api.fetch, retry },
+      now: () => new Date(now),
+      memory: openCrewMemory("ayushks1ngh/black", join(temp.dir, "memory")),
+    });
+    await pass({ ledger, journal, nightId, log });
+    expect(bug()?.state).toBe("gate_failed");
+    expect(listLearned(ledger, nightId).map((l) => [l.role, l.content])).toEqual([
+      ["fixer", "AVOID: new code that fails the SonarQube condition new_coverage"],
+      ["fixer", rule],
+    ]);
   });
 
   it("stops the bug after the third failed gate", async () => {
@@ -358,6 +390,7 @@ describe("the night with the gate lane", () => {
       "black-1:verify",
       "black-1:locate",
       "black-1:fix",
+      "black-1:challenge",
       "black-1:publish",
       "black-1:fix",
       "black-1:publish",

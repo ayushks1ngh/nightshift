@@ -9,14 +9,16 @@ import {
   bisectStep,
   bisectVerdict,
   bisectWorktreePath,
+  invertVerdict,
   judgeCommit,
   locate,
-  LOCATE_PYTEST_ARGS,
   noCulprit,
   noPassingRelease,
   outputGist,
+  ownCodeProblem,
   releaseTags,
   testCommit,
+  type CommitTestArgs,
   type StepCheck,
 } from "../src/roles/locator.js";
 import { getTarget } from "../src/target/config.js";
@@ -134,7 +136,7 @@ describe("releaseTags", () => {
  * commit whose test setup uses an API the environment's newer pytest deprecates, as black's
  * `tests/optional.py` did before upstream moved off `config.inicfg`: with its warnings-as-errors
  * config, pytest stops with an INTERNALERROR (exit 3, no report) unless pytest's deprecation
- * warnings are ignored, and then it fails with the symptom.
+ * warnings are ignored (`hs-test` passes the flag on every run, D54), and then it fails with the symptom.
  */
 const FAKE_PYTHON = `#!/bin/sh
 if [ "$1" = "-c" ]; then exec python3 "$@"; fi
@@ -354,6 +356,7 @@ describe("testCommit and bisectStep", () => {
     expectedSymptom: "wrong output",
     python: "python3",
     timeoutMs: 10_000,
+    importName: "black",
   });
 
   it("skips a commit whose black cannot be imported, without running the test", async () => {
@@ -375,17 +378,21 @@ describe("testCommit and bisectStep", () => {
     expect(verdict).toEqual({ code: BISECT_SKIP, reason: "`import black` loaded /elsewhere/black/__init__.py, not this commit's code" });
   });
 
-  it("runs the test with pytest's own deprecation warnings ignored", async () => {
-    let pytestArgs: readonly string[] = [];
-    await testCommit(args(), {
-      exec: async () => ({ code: 0, stdout: `${join(temp.dir, "src", "black", "__init__.py")}\n`, stderr: "", timedOut: false }),
-      runTests: async (_worktree, _selector, _timeout, _exec, extra = []) => {
-        pytestArgs = extra;
-        return run("pass");
-      },
-    });
-    expect(pytestArgs).toEqual(LOCATE_PYTEST_ARGS);
-    expect(LOCATE_PYTEST_ARGS).toEqual(["-W", "ignore::pytest.PytestDeprecationWarning"]);
+  it("imports the target's own package, and makes no import check for a target that names none", async () => {
+    const imported: string[] = [];
+    const exec = async (_: string, argv: readonly string[]) => {
+      imported.push(argv[1] ?? "");
+      return { code: 0, stdout: `${join(temp.dir, "src", "packaging", "__init__.py")}\n`, stderr: "", timedOut: false };
+    };
+    const runTests = async () => run("fail", [{ message: "wrong output" }]);
+    expect(await judgeCommit({ ...args(), importName: "packaging" }, { exec, runTests })).toEqual({ code: BISECT_BAD });
+    expect(imported).toEqual(["import packaging; print(packaging.__file__)"]);
+    const noPackage: CommitTestArgs = args();
+    delete noPackage.importName;
+    expect(await judgeCommit(noPackage, { exec, runTests })).toEqual({ code: BISECT_BAD });
+    expect(imported).toHaveLength(1);
+    expect(await ownCodeProblem(temp.dir, "python3", "x; import os", exec)).toBe('"x; import os" is not a Python package name');
+    expect(imported).toHaveLength(1);
   });
 
   it("maps a run to its exit code and reports it", async () => {
@@ -397,6 +404,20 @@ describe("testCommit and bisectStep", () => {
     });
     expect(code).toBe(BISECT_BAD);
     expect(out).toEqual(["hindsight bisect: bad: the frozen test fails with the symptom\n"]);
+  });
+
+  it("inverts its verdict for the bug bank's bisect: a pass is fixed (new), the symptom is broken (old), a skip stays a skip", async () => {
+    expect(invertVerdict({ code: BISECT_GOOD })).toEqual({ code: BISECT_BAD });
+    expect(invertVerdict({ code: BISECT_BAD })).toEqual({ code: BISECT_GOOD });
+    expect(invertVerdict({ code: BISECT_SKIP, reason: "r" })).toEqual({ code: BISECT_SKIP, reason: "r" });
+    const file = join(temp.dir, "args.json");
+    writeFileSync(file, JSON.stringify({ ...args(), invert: true }));
+    const ownCode = async () => ({ code: 0, stdout: `${temp.dir}/src/black/__init__.py\n`, stderr: "", timedOut: false });
+    const out: string[] = [];
+    const passes = await bisectStep(file, (t) => out.push(t), { exec: ownCode, runTests: async () => run("pass", [{ outcome: "passed" }]) });
+    const fails = await bisectStep(file, (t) => out.push(t), { exec: ownCode, runTests: async () => run("fail", [{ message: "AssertionError: wrong output" }]) });
+    expect([passes, fails]).toEqual([BISECT_BAD, BISECT_GOOD]);
+    expect(out).toEqual(["hindsight bisect: fixed: the banked test passes\n", "hindsight bisect: broken: the banked test fails with the symptom\n"]);
   });
 
   it("skips when the args file is missing or the run throws", async () => {

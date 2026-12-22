@@ -57,7 +57,7 @@ describe("runBug", () => {
       },
     };
     expect(await runBug(deps(spy), BUG)).toBe("pr_open");
-    expect(calls).toEqual(["b1:triage", "b1:reproduce", "b1:verify", "b1:locate", "b1:fix", "b1:publish"]);
+    expect(calls).toEqual(["b1:triage", "b1:reproduce", "b1:verify", "b1:locate", "b1:fix", "b1:challenge", "b1:publish"]);
     expect(seen).toEqual([{ bugId: "b1", triage: "b1", reproduce: "b1", verify: "b1", locate: "b1" }]);
     expect(states()).toEqual(["triaged", "reproduced", "verified", "located", "fixed", "pr_open"]);
     expect(loadCheckpoint(ledger, nightId, "b1")).toMatchObject({ phase: "finished" });
@@ -100,7 +100,7 @@ describe("resumeBug", () => {
   it("runs from the start without a checkpoint", async () => {
     const { steps, calls } = recordingSteps();
     expect(await resumeBug(deps(steps), BUG)).toBe("pr_open");
-    expect(calls).toHaveLength(6);
+    expect(calls).toHaveLength(7);
   });
 
   it("re-runs only the step that was running, even when its state was already recorded", async () => {
@@ -121,7 +121,7 @@ describe("resumeBug", () => {
     saveCheckpoint(ledger, nightId, "b1", afterLocate);
     const second = recordingSteps();
     expect(await resumeBug(deps(second.steps), BUG)).toBe("pr_open");
-    expect(second.calls).toEqual(["b1:fix", "b1:publish"]);
+    expect(second.calls).toEqual(["b1:fix", "b1:challenge", "b1:publish"]);
     expect(states()).toEqual(["triaged", "reproduced", "verified", "located", "fixed", "pr_open"]);
     expect(lines).toContain("[b1] resuming after triage, reproduce, verify, locate");
   });

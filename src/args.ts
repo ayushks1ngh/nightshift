@@ -8,25 +8,37 @@ export interface NightArgs {
   limit: number;
   /** Run the backtest lane instead of a live night. */
   backtest?: boolean;
-  /** `HH:MM` local time: the night ends at the next such time. */
+  /** With `backtest`: list the cases the miner finds and their bases, then exit; no Tirion call (D57). */
+  mineOnly?: boolean;
+  /** `HH:MM` local time: the night, or the backtest, ends at the next such time. */
   until?: string;
-  /** The night ends this many hours after it starts. */
+  /** The night, or the backtest, ends this many hours after it starts. */
   hours?: number;
-  /** Ignore earlier nights and queue every open bug; for demos with a scratch ledger (D48). */
+  /**
+   * Ignore earlier nights and queue every open bug; for demos with a scratch ledger (D48). With
+   * `backtest`, cases earlier backtest nights settled are queued again (D57).
+   */
   fresh?: boolean;
+  /** Skip the Skeptic's challenge of each fix (D56). */
+  noSkeptic?: boolean;
   /** The night ledger to use instead of the default; its journal sits beside it. */
   ledger?: string;
+  /** With `demo`: where the demo keeps its state, instead of `.omega/demo`. */
+  demoDir?: string;
+  /** With `demo`: how long each fake step takes. */
+  demoStepMs?: number;
 }
 
 export type ParseResult = { ok: true; args: NightArgs } | { ok: false; error: string };
 
 export const USAGE =
-  "usage: npm run night -- --target <owner>/<repo> [--limit <n>] [--until <HH:MM> | --hours <n>] [--fresh] [--ledger <path>] [--backtest] [--demo <n>]";
+  "usage: npm run night -- --target <owner>/<repo> [--limit <n>] [--until <HH:MM> | --hours <n>] [--fresh] [--no-skeptic] [--ledger <path>] [--backtest [--mine-only]] [--demo <n> [--demo-dir <path>] [--demo-step-ms <n>]]";
 
 export const MAX_DEMO_BUGS = 100;
 export const DEFAULT_LIMIT = 10;
 export const MAX_LIMIT = 100;
 export const MAX_HOURS = 24;
+export const MAX_DEMO_STEP_MS = 60_000;
 
 const HH_MM = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
@@ -43,10 +55,12 @@ const FLAGS: Readonly<Record<string, string>> = {
   "--until": "a local time like 06:30",
   "--hours": "a number of hours",
   "--ledger": "a path to a ledger file",
+  "--demo-dir": "a folder for the demo's state",
+  "--demo-step-ms": "a number of milliseconds",
 };
 
 /** Flags without a value. */
-const SWITCHES = new Set(["--backtest", "--fresh"]);
+const SWITCHES = new Set(["--backtest", "--fresh", "--mine-only", "--no-skeptic"]);
 
 function wholeNumber(flag: string, value: string | undefined, max: number, fallback?: number): number | string {
   if (value === undefined) {
@@ -100,17 +114,25 @@ export function parseArgs(argv: readonly string[]): ParseResult {
     return fail(window);
   }
   const backtest = values.has("--backtest");
-  if (backtest && (window.until !== undefined || window.hours !== undefined)) {
-    return fail("--backtest runs until every past bug is scored; --until and --hours are for a live night");
+  const noSkeptic = values.has("--no-skeptic");
+  if (noSkeptic && (backtest || values.has("--demo"))) {
+    return fail("--no-skeptic is for a live night, not --backtest or --demo");
+  }
+  const mineOnly = values.has("--mine-only");
+  if (mineOnly && !backtest) {
+    return fail("--mine-only is for --backtest");
+  }
+  if (mineOnly && Object.keys(window).length > 0) {
+    return fail("--mine-only runs no bug; --until and --hours are for a night or a backtest that does");
   }
   const history = historyFlags(values);
-  if (backtest && Object.keys(history).length > 0) {
-    return fail("--fresh and --ledger are for a live night, not --backtest");
-  }
-  const args: NightArgs = { ...parsed.args, limit, ...window, ...(backtest ? { backtest } : {}), ...history };
+  const modes = { ...(backtest ? { backtest } : {}), ...(mineOnly ? { mineOnly } : {}), ...(noSkeptic ? { noSkeptic } : {}) };
+  const args: NightArgs = { ...parsed.args, limit, ...window, ...modes, ...history };
   const demo = values.get("--demo");
+  const demoDir = values.get("--demo-dir");
+  const stepMs = values.get("--demo-step-ms");
   if (demo === undefined) {
-    return { ok: true, args };
+    return demoDir === undefined && stepMs === undefined ? { ok: true, args } : fail("--demo-dir and --demo-step-ms are for --demo");
   }
   if (backtest) {
     return fail("--demo and --backtest cannot be used together");
@@ -122,7 +144,12 @@ export function parseArgs(argv: readonly string[]): ParseResult {
   if (typeof demoCount === "string") {
     return fail(demoCount);
   }
-  return { ok: true, args: { ...args, demo: demoCount } };
+  const demoStepMs = stepMs === undefined ? undefined : wholeNumber("--demo-step-ms", stepMs, MAX_DEMO_STEP_MS);
+  if (typeof demoStepMs === "string") {
+    return fail(demoStepMs);
+  }
+  const extra = { ...(demoDir === undefined ? {} : { demoDir }), ...(demoStepMs === undefined ? {} : { demoStepMs }) };
+  return { ok: true, args: { ...args, demo: demoCount, ...extra } };
 }
 
 function historyFlags(values: ReadonlyMap<string, string>): { fresh?: boolean; ledger?: string } {

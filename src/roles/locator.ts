@@ -43,7 +43,7 @@ export interface StepCheck {
   testId: string;
   testPath: string;
   expectedSymptom: string;
-  /** Whether `import black` at this commit loads the commit's own code. */
+  /** Whether the target's package at this commit imports the commit's own code (true when the target names no package). */
   importsOwnCode: boolean;
 }
 
@@ -72,13 +72,13 @@ const withGist = (output: string) => (outputGist(output) === "" ? "" : `; output
 /**
  * What one commit means to bisect: good (0) only when the frozen test ran and passed; bad (1) only
  * when it failed with the frozen symptom and not with a setup error; skip (125) for everything else,
- * including a commit whose own black cannot even be imported (D16). A skip says why.
+ * including a commit whose own code cannot even be imported (D16). A skip says why.
  */
 export function bisectVerdict(check: StepCheck): CommitVerdict {
   const skip = (reason: string): CommitVerdict => ({ code: BISECT_SKIP, reason });
   const { run } = check;
   if (!check.importsOwnCode) {
-    return skip("`import black` does not load this commit's own code");
+    return skip("the target's package does not import this commit's own code");
   }
   if (run.status === "cannot_run") {
     return skip(`the test could not run: ${run.reason ?? "unknown reason"}${withGist(run.output)}`);
@@ -106,15 +106,6 @@ export function bisectVerdict(check: StepCheck): CommitVerdict {
 
 export const bisectExitCode = (check: StepCheck): number => bisectVerdict(check).code;
 
-/**
- * pytest arguments for every commit the Locator tries. The environment is built once, for the night's
- * base, so an older commit's own test setup runs under a newer pytest than it was written for. Black's
- * `filterwarnings = ["error"]` then turns pytest's deprecation of an API the old `tests/optional.py`
- * uses (`config.inicfg`, deprecated in pytest 9) into an INTERNALERROR before any test runs, and every
- * older release looked like a skip. Only pytest's own deprecations are ignored (D49).
- */
-export const LOCATE_PYTEST_ARGS = ["-W", "ignore::pytest.PytestDeprecationWarning"] as const;
-
 /** What `bisect-step` needs to judge one commit; written as JSON next to the bisect worktree. */
 export interface CommitTestArgs {
   /** The worktree checked out at the commit. */
@@ -126,6 +117,22 @@ export interface CommitTestArgs {
   expectedSymptom: string;
   python: string;
   timeoutMs: number;
+  /** The target's package (`TargetConfig.importName`); without one, no import check is made. */
+  importName?: string;
+  /**
+   * For the bug bank's search for the commit that fixed a bug (D55), with `--term-old broken
+   * --term-new fixed`: a commit where the test fails with the symptom is old (exit 0), one where it
+   * passes is new (exit 1). Skips stay skips.
+   */
+  invert?: boolean;
+}
+
+/** A verdict for `git bisect --term-old broken --term-new fixed`: pass and fail swap; a skip stays a skip. */
+export function invertVerdict(verdict: CommitVerdict): CommitVerdict {
+  if (verdict.code === BISECT_GOOD) {
+    return { code: BISECT_BAD };
+  }
+  return verdict.code === BISECT_BAD ? { code: BISECT_GOOD } : verdict;
 }
 
 export interface CommitTestDeps {
@@ -134,23 +141,27 @@ export interface CommitTestDeps {
 }
 
 /**
- * Why the environment's python, run in `worktree` as `hs-test` runs it, does not import black from
- * the worktree; undefined when it does.
+ * Why the environment's python, run in `worktree` as `hs-test` runs it, does not import the package
+ * `name` (`black`, `packaging`) from the worktree; undefined when it does.
  */
-export async function ownBlackProblem(worktree: string, python: string, exec: Exec = realExec): Promise<string | undefined> {
-  const result = await exec(python, ["-c", "import black; print(black.__file__)"], {
+export async function ownCodeProblem(worktree: string, python: string, name: string, exec: Exec = realExec): Promise<string | undefined> {
+  if (!/^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$/.test(name)) {
+    return `"${name}" is not a Python package name`;
+  }
+  const what = `\`import ${name}\``;
+  const result = await exec(python, ["-c", `import ${name}; print(${name}.__file__)`], {
     cwd: worktree,
     timeoutMs: 60_000,
     env: { ...withoutSecrets(), PYTHONPATH: join(worktree, "src"), PYTHONDONTWRITEBYTECODE: "1" },
   });
   if (result.timedOut) {
-    return "`import black` timed out";
+    return `${what} timed out`;
   }
   if (result.code !== 0) {
-    return `\`import black\` failed (exit ${result.code}): ${outputGist(`${result.stdout}\n${result.stderr}`)}`;
+    return `${what} failed (exit ${result.code}): ${outputGist(`${result.stdout}\n${result.stderr}`)}`;
   }
   const file = result.stdout.trim().split("\n").at(-1) ?? "";
-  return resolve(file).startsWith(`${resolve(worktree)}/`) ? undefined : `\`import black\` loaded ${file || "nothing"}, not this commit's code`;
+  return resolve(file).startsWith(`${resolve(worktree)}/`) ? undefined : `${what} loaded ${file || "nothing"}, not this commit's code`;
 }
 
 /**
@@ -163,12 +174,13 @@ export async function judgeCommit(args: CommitTestArgs, deps: CommitTestDeps = {
   try {
     mkdirSync(dirname(target), { recursive: true });
     copyFileSync(args.frozenCopy, target);
-    const problem = await ownBlackProblem(args.worktree, args.python, deps.exec);
+    const problem = args.importName === undefined ? undefined : await ownCodeProblem(args.worktree, args.python, args.importName, deps.exec);
     if (problem !== undefined) {
       return { code: BISECT_SKIP, reason: problem };
     }
-    const run = await (deps.runTests ?? realRunTests)(args.worktree, args.testId, args.timeoutMs, deps.exec, LOCATE_PYTEST_ARGS);
-    return bisectVerdict({ run, importsOwnCode: true, ...args });
+    const run = await (deps.runTests ?? realRunTests)(args.worktree, args.testId, args.timeoutMs, deps.exec);
+    const verdict = bisectVerdict({ run, importsOwnCode: true, ...args });
+    return args.invert === true ? invertVerdict(verdict) : verdict;
   } catch (error) {
     return { code: BISECT_SKIP, reason: `the step failed: ${(error as Error).message}` };
   } finally {
@@ -187,19 +199,28 @@ const STEP_WORDS: Readonly<Record<number, string>> = {
   [BISECT_SKIP]: "skip: the frozen test cannot run here, or fails differently",
 };
 
+const INVERTED_STEP_WORDS: Readonly<Record<number, string>> = {
+  [BISECT_GOOD]: "broken: the banked test fails with the symptom",
+  [BISECT_BAD]: "fixed: the banked test passes",
+  [BISECT_SKIP]: "skip: the banked test cannot run here, or fails differently",
+};
+
 /**
  * The body of one `git bisect run` step: reads `CommitTestArgs` from `argsFile`, judges the commit,
  * says what it found on `write`, and returns the exit code. A broken args file is a skip.
  */
 export async function bisectStep(argsFile: string, write: (text: string) => void, deps: CommitTestDeps = {}): Promise<number> {
   let verdict: CommitVerdict;
+  let words = STEP_WORDS;
   try {
-    verdict = await judgeCommit(JSON.parse(readFileSync(argsFile, "utf8")) as CommitTestArgs, deps);
+    const args = JSON.parse(readFileSync(argsFile, "utf8")) as CommitTestArgs;
+    words = args.invert === true ? INVERTED_STEP_WORDS : STEP_WORDS;
+    verdict = await judgeCommit(args, deps);
   } catch (error) {
     verdict = { code: BISECT_SKIP, reason: `could not read ${argsFile}: ${(error as Error).message}` };
   }
   const why = verdict.reason === undefined ? "" : ` (${verdict.reason})`;
-  write(`hindsight bisect: ${STEP_WORDS[verdict.code] ?? verdict.code}${why}\n`);
+  write(`hindsight bisect: ${words[verdict.code] ?? verdict.code}${why}\n`);
   return verdict.code;
 }
 
@@ -296,7 +317,7 @@ export async function locate(input: LocateInput): Promise<LocateResult> {
   const files = { frozenCopy: `${path}-test.py`, args: `${path}-args.json`, script: `${path}-run.sh` };
   const deadline = Date.now() + (input.timeLimitMs ?? LOCATE_MS);
   const left = () => Math.max(1000, deadline - Date.now());
-  await cleanUp(input.clone, path, files, exec);
+  await cleanUpBisect(input.clone, path, files, exec);
   try {
     mkdirSync(dirname(path), { recursive: true });
     copyFileSync(join(input.bugWorktree, input.testPath), files.frozenCopy);
@@ -308,6 +329,7 @@ export async function locate(input: LocateInput): Promise<LocateResult> {
       expectedSymptom: input.expectedSymptom,
       python: input.python,
       timeoutMs: Math.min(VERIFY_TEST_MS, left()),
+      ...(input.clone.config.importName === undefined ? {} : { importName: input.clone.config.importName }),
     });
 
     const tags = releaseTags((await cleanGit(exec, input.clone.dir, ["tag", "--list", "--merged", input.base])).split("\n")).slice(0, MAX_TAGS);
@@ -321,7 +343,7 @@ export async function locate(input: LocateInput): Promise<LocateResult> {
         return { located: false, reason: `timed out looking for a release where the test passes (tried up to ${tag})` };
       }
       await freshDetachedWorktree(input.clone, path, tag, exec);
-      await writeHsTest(path, input.python, exec);
+      await writeHsTest(path, input.python, exec, input.clone.config.cacheEnv);
       const verdict = await judgeCommit(args(path), { exec, runTests: input.runTests });
       tried.push({ tag, verdict });
       const why = verdict.reason === undefined ? "" : `: ${verdict.reason}`;
@@ -353,33 +375,41 @@ export async function locate(input: LocateInput): Promise<LocateResult> {
     const [sha = "", subject = "", author = "", date = ""] = shown.trim().split("\n");
     return { located: true, culprit: { sha, subject, author, date }, goodTag, bisectLog };
   } finally {
-    await cleanUp(input.clone, path, files, exec);
+    await cleanUpBisect(input.clone, path, files, exec);
   }
 }
 
 const GIT_MS = 60_000;
 
 // Bisect writes refs and reflogs, which want an identity; a CI machine may have none configured.
-const IDENTITY = ["-c", "user.name=Hindsight", "-c", "user.email=hindsight@users.noreply.github.com"];
+export const IDENTITY = ["-c", "user.name=Hindsight", "-c", "user.email=hindsight@users.noreply.github.com"];
 
 /** git with a controlled environment (`gitEnv`) and an explicit identity, so it behaves the same on every machine. */
-function cleanGit(exec: Exec, cwd: string, args: readonly string[]): Promise<string> {
+export function cleanGit(exec: Exec, cwd: string, args: readonly string[]): Promise<string> {
   return execOk(exec, "git", [...IDENTITY, ...args], { cwd, timeoutMs: GIT_MS, env: gitEnv() });
 }
 
+/** The bisect's terms: `bad`/`good` by default; the bug bank uses `fixed`/`broken` (D55). */
+export interface BisectTerms {
+  bad: string;
+  good: string;
+}
+
+const DEFAULT_TERMS: BisectTerms = { bad: "bad", good: "good" };
+
 /**
- * The bisect's first bad commit, read from its refs rather than from git's human-readable output,
+ * The bisect's first bad commit (the first `fixed` one with the bank's terms), read from its refs rather than from git's human-readable output,
  * which changes between git versions: the bisect has found it when `refs/bisect/bad` is the only
  * commit left that is not reachable from a good commit. Undefined when the bisect ended without one,
  * such as when only skipped commits are left, or when it was cut short.
  */
-export async function firstBadCommit(exec: Exec, worktree: string): Promise<string | undefined> {
-  const bad = await exec("git", ["rev-parse", "--verify", "--quiet", "refs/bisect/bad^{commit}"], { cwd: worktree, timeoutMs: GIT_MS, env: gitEnv() });
+export async function firstBadCommit(exec: Exec, worktree: string, terms: BisectTerms = DEFAULT_TERMS): Promise<string | undefined> {
+  const bad = await exec("git", ["rev-parse", "--verify", "--quiet", `refs/bisect/${terms.bad}^{commit}`], { cwd: worktree, timeoutMs: GIT_MS, env: gitEnv() });
   if (bad.code !== 0 || bad.timedOut) {
     return undefined;
   }
   const lines = (text: string) => text.split("\n").filter((line) => line !== "");
-  const goods = lines(await cleanGit(exec, worktree, ["for-each-ref", "--format=%(objectname)", "refs/bisect/good-*"]));
+  const goods = lines(await cleanGit(exec, worktree, ["for-each-ref", "--format=%(objectname)", `refs/bisect/${terms.good}-*`]));
   if (goods.length === 0) {
     return undefined;
   }
@@ -387,8 +417,8 @@ export async function firstBadCommit(exec: Exec, worktree: string): Promise<stri
   return candidates.length === 1 ? candidates[0] : undefined;
 }
 
-// `git bisect reset` and removing the bisect worktree; never throws, so it can run in `finally`.
-async function cleanUp(clone: Clone, path: string, files: Record<string, string>, exec: Exec): Promise<void> {
+/** `git bisect reset` and removing the bisect worktree and its files; never throws, so it can run in `finally`. */
+export async function cleanUpBisect(clone: Clone, path: string, files: Record<string, string>, exec: Exec): Promise<void> {
   try {
     await exec("git", [...IDENTITY, "bisect", "reset"], { cwd: path, timeoutMs: GIT_MS, env: gitEnv() });
   } catch {

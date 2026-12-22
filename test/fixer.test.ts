@@ -78,12 +78,17 @@ describe("checkFix", () => {
     expect(await checkFix(input(PASSING_TEST))).toEqual({
       ok: false,
       reason: `the frozen test ${TEST_PATH} was changed; it must stay exactly as it was verified`,
+      lessons: [{ kind: "frozen_test_changed" }],
     });
   });
 
   it("rejects a deleted frozen test", async () => {
     rmSync(join(worktree, TEST_PATH));
-    expect(await checkFix(input(PASSING_TEST))).toEqual({ ok: false, reason: `the frozen test ${TEST_PATH} was deleted` });
+    expect(await checkFix(input(PASSING_TEST))).toEqual({
+      ok: false,
+      reason: `the frozen test ${TEST_PATH} was deleted`,
+      lessons: [{ kind: "frozen_test_changed" }],
+    });
   });
 
   it("rejects a change outside src/, such as an edited test or config file", async () => {
@@ -92,18 +97,48 @@ describe("checkFix", () => {
     expect(await checkFix(input(PASSING_TEST))).toEqual({
       ok: false,
       reason: "only files under src/ may change, but the worktree also changes pyproject.toml, tests/test_a.py",
+      // `pyproject.toml` is new, so its name is not the project's and is left out of the lesson.
+      lessons: [{ kind: "outside_src", path: "tests/" }, { kind: "outside_src" }],
+    });
+  });
+
+  it("leaves the Skeptic's kept tests as they are, and must pass them", async () => {
+    const path = "tests/hindsight/skeptic_black_7.py";
+    writeFileSync(join(worktree, path), "def test_more():\n    assert True\n");
+    const keptTests = [{ path, sha256: sha256File(join(worktree, path)), mustPass: true }];
+    const good = input(PASSING_TEST);
+    expect(await checkFix({ ...good, keptTests })).toEqual({ ok: true });
+    expect(good.runs).toEqual([TEST_ID, path, "tests"]);
+
+    const broken = testRun("fail", [tc("tests.hindsight.skeptic_black_7::test_more", "failed", "boom")]);
+    const runTests: FixCheckInput["runTests"] = async (_worktree, selector) => (selector === path ? broken : PASSING_TEST);
+    expect(await checkFix({ ...good, keptTests, runTests })).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining(`the Skeptic's kept tests ${path} do not pass (fail):\ntests.hindsight.skeptic_black_7::test_more: boom`) as string,
+    });
+
+    writeFileSync(join(worktree, path), "def test_more():\n    pass\n");
+    expect(await checkFix({ ...good, keptTests })).toEqual({
+      ok: false,
+      reason: `the Skeptic's tests ${path} were changed or deleted; they must stay exactly as they are`,
+      lessons: [{ kind: "skeptic_tests_changed" }],
     });
   });
 
   it("rejects a fix that changes nothing", async () => {
     git(worktree, "checkout", "--", "src");
-    expect(await checkFix(input(PASSING_TEST))).toEqual({ ok: false, reason: "nothing under src/ changed, so there is no fix" });
+    expect(await checkFix(input(PASSING_TEST))).toEqual({
+      ok: false,
+      reason: "nothing under src/ changed, so there is no fix",
+      lessons: [{ kind: "no_change" }],
+    });
   });
 
   it("rejects a fix when the frozen test does not pass", async () => {
     const failing = testRun("fail", [tc("tests.hindsight.test_black_7::test_bug", "failed", "AssertionError: still broken")]);
     const verdict = await checkFix(input(failing));
     expect(verdict.ok).toBe(false);
+    expect(verdict).toMatchObject({ lessons: [{ kind: "frozen_test_fails", error: "AssertionError" }] });
     expect((verdict as { reason: string }).reason).toContain(`the frozen test ${TEST_ID} does not pass (fail):\nfailed: AssertionError: still broken`);
     const cannot = await checkFix(input(testRun("cannot_run", [], "pytest exited 4")));
     expect((cannot as { reason: string }).reason).toContain("does not pass (cannot_run):\npytest exited 4");
@@ -122,6 +157,7 @@ describe("checkFix", () => {
       tc("tests.test_c::test_c", "passed"),
     ]);
     const verdict = await checkFix(input(PASSING_TEST, suite));
+    expect(verdict).toMatchObject({ lessons: [{ kind: "new_failures", count: 1 }] });
     expect((verdict as { reason: string }).reason).toMatch(
       /^the full suite has 1 failure\(s\) it did not have before: tests.test_b::test_b\ntests.test_b::test_b: TypeError: boom/,
     );
@@ -132,6 +168,7 @@ describe("checkFix", () => {
     expect(await checkFix(input(PASSING_TEST, suite))).toEqual({
       ok: false,
       reason: "the full suite passed 1 tests, fewer than the 2 that pass at the base",
+      lessons: [{ kind: "fewer_passed", count: 1 }],
     });
   });
 });
@@ -182,6 +219,7 @@ describe("checkFix for a style bug", () => {
       reason:
         "without preview, tests that failed at the base now pass: tests.test_old::test_known; " +
         "a style fix must not change the stable output; put it behind a preview feature",
+      lessons: [{ kind: "stable_output" }],
     });
   });
 
@@ -230,6 +268,7 @@ describe("checkFix for a stable-style regression", () => {
     expect(await checkFix(regressionInput(suite))).toEqual({
       ok: false,
       reason: `without preview, tests that failed at the base now pass: tests.test_old::test_known; ${RULE}`,
+      lessons: [{ kind: "regression_scope" }],
     });
   });
 

@@ -38,7 +38,7 @@ export function countTests(tests: readonly TestCase[]): TestCounts {
 }
 
 /**
- * Runs `./hs-test <selector> -p no:cacheprovider <pytestArgs> --junitxml=<tmp>` in the worktree and
+ * Runs `./hs-test <selector> -p no:cacheprovider --junitxml=<tmp>` in the worktree and
  * reads the JUnit report. `cannot_run` when pytest exits 2 to 5, the time limit is hit, the report
  * is missing, or a module could not be collected.
  */
@@ -47,14 +47,13 @@ export async function runTests(
   selector: string | readonly string[],
   timeoutMs: number,
   exec: Exec = realExec,
-  pytestArgs: readonly string[] = [],
 ): Promise<TestRun> {
   const temp = mkdtempSync(join(tmpdir(), "hs-junit-"));
   const xmlPath = join(temp, "junit.xml");
   const selectors = typeof selector === "string" ? [selector] : [...selector];
   const started = Date.now();
   try {
-    const result = await exec(join(worktree, HS_TEST), [...selectors, "-p", "no:cacheprovider", ...pytestArgs, `--junitxml=${xmlPath}`], {
+    const result = await exec(join(worktree, HS_TEST), [...selectors, "-p", "no:cacheprovider", `--junitxml=${xmlPath}`], {
       cwd: worktree,
       timeoutMs,
       env: withoutSecrets(),

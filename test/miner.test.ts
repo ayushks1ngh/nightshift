@@ -360,6 +360,31 @@ describe("mineBacktestBugs", () => {
     expect(logs[1]).toBe("backtest: skipping upstream issue 16: PR 24 changes no file under src/, so it only changes tests and is not the fix");
   });
 
+  describe("when one PR fixed two bugs", () => {
+    // Issues 16 and 15 are both fixed by PR 24; 10 has its own fix.
+    const shared = () => fakeFetch(history(), graphqlAnswers({ 16: { prs: [{ number: 24 }] }, 15: { prs: [{ number: 24 }] }, 10: { prs: [{ number: 20 }] } }));
+    const SKIPPED = "backtest: skipping upstream issue 15: its fix, PR 24, is already a case (issue 16)";
+
+    it("keeps the first bug only, says why, and does not count the other towards the limit", async () => {
+      const { fetch, calls } = shared();
+      const logs: string[] = [];
+      const cases = await mineBacktestBugs(BLACK, { since: SINCE, limit: 2, fetch, api: API, token: "t0k", log: (m) => logs.push(m) });
+      expect(cases.map((c) => [c.issue.number, c.pr])).toEqual([
+        [16, 24],
+        [10, 20],
+      ]);
+      expect(logs).toContain(SKIPPED);
+      expect(calls.filter((c) => c.url === `${REPO}/pulls/24/files?per_page=100`)).toHaveLength(1);
+    });
+
+    it("keeps the second when the night leaves the first out", async () => {
+      const logs: string[] = [];
+      const cases = await mineBacktestBugs(BLACK, { since: SINCE, limit: 10, fetch: shared().fetch, api: API, token: "t0k", leftOut: (n) => n === 16, log: (m) => logs.push(m) });
+      expect(cases.map((c) => c.issue.number)).toEqual([16, 15, 10]);
+      expect(logs).not.toContain(SKIPPED);
+    });
+  });
+
   it("finds one issue's fixing PR as the miner does, for the pre-flight check", async () => {
     const pages = history();
     const graphql = fakeFetch(pages, graphqlAnswers({ 10: { prs: [{ number: 20 }] } }));

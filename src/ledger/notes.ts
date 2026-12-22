@@ -9,9 +9,12 @@ export type NoteKey =
   | "head_sha"
   | "ci_passed"
   | "gate_findings"
+  | "gate_result"
   | "started_at"
   | "backtest_case"
-  | "score";
+  | "score"
+  | "also_fixes"
+  | "skeptic";
 
 /** Keeps `value` under `key` for the bug, replacing what was there. */
 export function setNote(ledger: Ledger, nightId: string, bugId: string, key: NoteKey, value: unknown): void {
@@ -31,12 +34,38 @@ export function getNote<T>(ledger: Ledger, nightId: string, bugId: string, key: 
   return row === undefined ? undefined : (JSON.parse(row.value) as T);
 }
 
+/** When the bug's note under `key` was last written (ISO). */
+export function noteSavedAt(ledger: Ledger, nightId: string, bugId: string, key: NoteKey): string | undefined {
+  const row = ledger.db.prepare("SELECT at FROM bug_notes WHERE night_id = ? AND bug_id = ? AND key = ?").get(nightId, bugId, key) as
+    | { at: string }
+    | undefined;
+  return row?.at;
+}
+
 /** The ids of bugs that have a note under `key` in any night of `target`, finished or not. */
 export function bugsWithNote(ledger: Ledger, target: string, key: NoteKey): Set<string> {
   const rows = ledger.db
     .prepare("SELECT DISTINCT n.bug_id AS id FROM bug_notes n JOIN nights ON nights.id = n.night_id WHERE nights.target = ? AND n.key = ?")
     .all(target, key) as { id: string }[];
   return new Set(rows.map((row) => row.id));
+}
+
+/** One bug's note under a key in one night. */
+export interface NightNote<T> {
+  nightId: string;
+  bugId: string;
+  value: T;
+}
+
+/** Every note under `key` in the nights of `target`, oldest night first. The caller knows its shape. */
+export function notesOf<T>(ledger: Ledger, target: string, key: NoteKey): NightNote<T>[] {
+  const rows = ledger.db
+    .prepare(
+      `SELECT n.night_id AS nightId, n.bug_id AS bugId, n.value AS value FROM bug_notes n JOIN nights ON nights.id = n.night_id
+       WHERE nights.target = ? AND n.key = ? ORDER BY nights.started_at, nights.id, n.bug_id`,
+    )
+    .all(target, key) as { nightId: string; bugId: string; value: string }[];
+  return rows.map((row) => ({ nightId: row.nightId, bugId: row.bugId, value: JSON.parse(row.value) as T }));
 }
 
 /** The full suite's result at a base commit. */

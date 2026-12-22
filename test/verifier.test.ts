@@ -119,6 +119,7 @@ describe("checkReproduction", () => {
     ["NameError: name 'Mode' is not defined", "NameError"],
   ])("rejects a failure with %s", async (message, kind) => {
     await rejects({ expectedSymptom: "x" }, failing(message), `fails with ${kind}`);
+    expect(await check({ expectedSymptom: "x" }, failing(message))).toMatchObject({ lessons: [{ kind: "setup_error", error: kind }] });
   });
 
   it("rejects a missing fixture and an AttributeError raised in the test file", async () => {

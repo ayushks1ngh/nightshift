@@ -1,6 +1,6 @@
 import { request, requestJson } from "../http.js";
 import type { Clock } from "../log.js";
-import type { RetryOptions } from "../net/retry.js";
+import { HttpError, type RetryOptions } from "../net/retry.js";
 import { byCodeUnit } from "../order.js";
 import { GITHUB_API, nextPage } from "../roles/dispatcher.js";
 import { repoName, type TargetConfig } from "../target/config.js";
@@ -30,6 +30,8 @@ export interface MineOptions {
   since?: string;
   /** Stop once this many cases are found. */
   limit: number;
+  /** Whether the night leaves this issue's case out, as earlier nights settled it; its fix is then free for another case (D63). */
+  leftOut?: (issue: number) => boolean;
   fetch?: typeof fetch;
   /** Read-only use, for the rate limit; never logged. */
   token?: string;
@@ -40,8 +42,11 @@ export interface MineOptions {
   retry?: RetryOptions;
 }
 
+/** Finds up to `limit` past bugs for a backtest night; `leftOut` as in `MineOptions`. */
+export type Mine = (limit: number, leftOut?: MineOptions["leftOut"]) => Promise<BacktestCase[]>;
+
 /** What reading one issue's fixing PR needs. */
-export type ReadOptions = Omit<MineOptions, "since" | "limit" | "now">;
+export type ReadOptions = Omit<MineOptions, "since" | "limit" | "leftOut" | "now">;
 
 /** The merged PR that fixed an issue, and where it was found. */
 export interface FixingPr extends MergedPr {
@@ -80,6 +85,9 @@ interface RawFile {
 /** `bt-black-1234`: a backtest bug's id, apart from the live queue's `black-1234`. */
 export const backtestBugId = (config: TargetConfig, issue: number) => `bt-${repoName(config.upstream)}-${issue}`;
 
+/** Why a case is skipped when an earlier case, `issue`, has the same fix: the same hidden tests are no second proof (D63). */
+export const sharedFix = (pr: number, issue: number) => `its fix, PR ${pr}, is already a case (issue ${issue})`;
+
 /** The default `since`: `months` months before `now`. */
 export function monthsBefore(now: Date, months: number): string {
   const since = new Date(now.getTime());
@@ -93,7 +101,7 @@ export function monthsBefore(now: Date, months: number): string {
  * under the target's test folder and changes files under its source folder (a PR that only adds tests
  * is not a fix). With a token, the closing PRs come from GraphQL, `GRAPHQL_BATCH` issues per query; an
  * issue GraphQL gives no merged PR for, and every issue without a token, is read through its REST
- * timeline (D52). Stops at `limit`. Warns when it finds a fixing PR for none of `NO_FIX_WARN_AT` or
+ * timeline (D52). A bug whose fixing PR is already a case's is skipped (D63). Stops at `limit`. Warns when it finds a fixing PR for none of `NO_FIX_WARN_AT` or
  * more issues.
  */
 export async function mineBacktestBugs(config: TargetConfig, options: MineOptions): Promise<BacktestCase[]> {
@@ -107,6 +115,7 @@ export async function mineBacktestBugs(config: TargetConfig, options: MineOption
     .sort((a, b) => ((a.closed_at as string) < (b.closed_at as string) ? 1 : -1));
   const findFix = fixFinder(gh, config, options);
   const cases: BacktestCase[] = [];
+  const caseOfFix = new Map<number, number>();
   let looked = 0;
   let fixed = 0;
   for (const [at, issue] of issues.entries()) {
@@ -119,11 +128,20 @@ export async function mineBacktestBugs(config: TargetConfig, options: MineOption
       issues.slice(at + 1).map((next) => next.number),
     );
     fixed += typeof pr === "string" ? 0 : 1;
-    const found = typeof pr === "string" ? pr : await caseFor(gh, config, issue, pr);
+    const holder = typeof pr === "string" ? undefined : caseOfFix.get(pr.number);
+    let found: BacktestCase | string;
+    if (typeof pr === "string") {
+      found = pr;
+    } else {
+      found = holder === undefined ? await caseFor(gh, config, issue, pr) : sharedFix(pr.number, holder);
+    }
     if (typeof found === "string") {
       options.log?.(`backtest: skipping upstream issue ${issue.number}: ${found}`);
     } else {
       cases.push(found);
+      if (options.leftOut?.(issue.number) !== true) {
+        caseOfFix.set(found.pr, issue.number);
+      }
     }
   }
   options.log?.(`backtest: found ${cases.length} case(s) among ${issues.length} closed bug(s) since ${since.slice(0, 10)}`);
@@ -139,6 +157,19 @@ export async function mineBacktestBugs(config: TargetConfig, options: MineOption
  */
 export function findFixingPr(config: TargetConfig, issue: number, options: ReadOptions): Promise<FixingPr | string> {
   return fixFinder(reader(config.upstream, options), config, options)(issue, []);
+}
+
+/** Whether upstream PR `pr` still exists: false only on HTTP 404. Any other failure is thrown, since it says nothing about the PR. */
+export async function upstreamPrExists(config: TargetConfig, pr: number, options: ReadOptions): Promise<boolean> {
+  try {
+    await reader(config.upstream, options).get<unknown>(`/pulls/${pr}`, `PR ${pr}`);
+    return true;
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 404) {
+      return false;
+    }
+    throw error;
+  }
 }
 
 /** Finds fixing PRs through GraphQL when there is a token, and through the REST timeline otherwise or when GraphQL has none. */

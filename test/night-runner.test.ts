@@ -51,7 +51,7 @@ describe("runNight", () => {
       finished: false,
       report: join(temp.dir, "runs", "2026-12-20-octocat-hello-world", "morning-report.md"),
     });
-    expect(calls).toHaveLength(12);
+    expect(calls).toHaveLength(14);
     const file = readFileSync(join(temp.dir, "runs", summary.nightId, "night-shift.log"), "utf8");
     expect(file).toBe(out.join(""));
     expect(out[0]).toBe(
@@ -93,7 +93,7 @@ describe("runNight", () => {
     });
     const summary = await runNight(options(steps));
     expect(summary.states).toEqual({ "1": "stopped", "2": "pr_open" });
-    expect(calls.filter((c) => c.startsWith("2:"))).toHaveLength(6);
+    expect(calls.filter((c) => c.startsWith("2:"))).toHaveLength(7);
     const ledger = openLedger(join(temp.dir, "night.sqlite"));
     try {
       expect(getBug(ledger, summary.nightId, "1")?.stopReason).toMatch(/^error: workflow failed: .*disk full/);
@@ -144,7 +144,7 @@ describe("runNight", () => {
     );
     expect(summary.states).toEqual({ "1": "pr_open", "2": "pr_open" });
     // Bug 1 waited at `fixed` while bug 2 ran, then only its publish step ran again.
-    expect(calls.slice(5)).toEqual(["1:publish", ...["triage", "reproduce", "verify", "locate", "fix", "publish"].map((s) => `2:${s}`), "1:publish"]);
+    expect(calls.slice(6)).toEqual(["1:publish", ...["triage", "reproduce", "verify", "locate", "fix", "challenge", "publish"].map((s) => `2:${s}`), "1:publish"]);
     // The wait is in steps of at most the poll interval, until the lease is over.
     expect(sleeps.every((ms) => ms <= 30_000)).toBe(true);
     expect(sleeps.reduce((a, b) => a + b, 0)).toBe(180_000);
@@ -196,9 +196,9 @@ describe("runNight", () => {
       expect(text).toContain("[1] GitHub: reading: try 1 of 5 failed: fetch failed; trying again in 2 s");
       expect(text).toContain("[1] outside error; deferred until 2026-12-20T21:40:00.000Z, staying fixed");
       const { counts: n } = counts(summary.nightId);
-      expect(n).toEqual({ retried: 4, deferred: 1, stopped: 0, mining: 0, gate: 0 });
+      expect(n).toEqual({ retried: 4, deferred: 1, stopped: 0, mining: 0, gate: 0, baseline: 0 });
       expect(readFileSync(summary.report, "utf8")).toContain(
-        "- Outside errors: 4 call(s) retried, 1 bug deferral(s), 0 bug(s) stopped, 0 mining failure(s), 0 gate check(s) failed",
+        "- Outside errors: 4 call(s) retried, 1 bug deferral(s), 0 bug(s) stopped, 0 mining failure(s), 0 gate check(s) failed, 0 baseline error(s)",
       );
     });
 
@@ -337,7 +337,7 @@ describe("runNight", () => {
       expect(second).toMatchObject({ resumed: true, deadline: DEADLINE.toISOString() });
       expect(out.join("")).toContain("[night] deadline 2026-12-21T03:30:00.000Z (kept from the ledger); no new work after 2026-12-21T03:10:00.000Z\n");
       // Before the cutoff, so the new bug 3 ran; then the night idled to the cutoff.
-      expect(calls).toEqual(["3:triage", "3:reproduce", "3:verify", "3:locate", "3:fix", "3:publish"]);
+      expect(calls).toEqual(["3:triage", "3:reproduce", "3:verify", "3:locate", "3:fix", "3:challenge", "3:publish"]);
       state.now = DEADLINE.getTime() - 60_000;
       const third = await runNight(options(steps, { ...extra, bugs: [...more, { id: "4", title: "four" }] }));
       expect(third.states["4"]).toBe("queued");

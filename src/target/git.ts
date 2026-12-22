@@ -96,23 +96,39 @@ const NO_CREDENTIALS = ["-c", "credential.helper=", "-c", "http.extraHeader="];
  * Returns whether the tags were fetched.
  */
 export async function fetchUpstreamTags(clone: Clone, options: CloneOptions = {}): Promise<boolean> {
-  const run = options.exec ?? realExec;
-  const url = (options.url ?? githubUrl)(clone.config.upstream);
-  const env = { ...gitEnv(), GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0" };
-  // Explicit refspec with --no-tags: exactly upstream's tags, nothing else; `+` follows a moved tag.
-  const args = [...NO_CREDENTIALS, "fetch", "--quiet", "--no-recurse-submodules", "--no-tags", url, "+refs/tags/*:refs/tags/*"];
   try {
-    await withRetry(
-      `git: fetching tags from ${clone.config.upstream}`,
-      () => execOk(run, "git", args, { cwd: clone.dir, timeoutMs: FETCH_MS, env }),
-      options.retry,
-    );
+    // Explicit refspec with --no-tags: exactly upstream's tags, nothing else; `+` follows a moved tag.
+    await publicFetch(clone, "+refs/tags/*:refs/tags/*", `tags from ${clone.config.upstream}`, options);
     return true;
   } catch (error) {
     const say = options.log ?? ((message: string) => stdoutLog(message));
     say(`git: could not fetch release tags from ${clone.config.upstream}, going on without them: ${(error as Error).message}`);
     return false;
   }
+}
+
+/** Where the clone keeps upstream's default branch as the bug bank last fetched it (D55). */
+export const UPSTREAM_HEAD_REF = "refs/hindsight/upstream-head";
+
+/**
+ * Fetches upstream's default branch into `UPSTREAM_HEAD_REF` and returns its commit: the same
+ * public, read-only fetch as `fetchUpstreamTags`, with the same controlled environment. Throws a
+ * clear error when it fails after its retries; the caller decides what that means.
+ */
+export async function fetchUpstreamHead(clone: Clone, options: CloneOptions = {}): Promise<string> {
+  const branch = clone.config.defaultBranch;
+  await publicFetch(clone, `+refs/heads/${branch}:${UPSTREAM_HEAD_REF}`, `${clone.config.upstream} ${branch}`, options);
+  const run = options.exec ?? realExec;
+  return (await execOk(run, "git", ["rev-parse", `${UPSTREAM_HEAD_REF}^{commit}`], { cwd: clone.dir, timeoutMs: GIT_MS, env: gitEnv() })).trim();
+}
+
+/** A public fetch from upstream into the clone, with no credential of any kind and no prompt (D47). */
+async function publicFetch(clone: Clone, refspec: string, what: string, options: CloneOptions): Promise<void> {
+  const run = options.exec ?? realExec;
+  const url = (options.url ?? githubUrl)(clone.config.upstream);
+  const env = { ...gitEnv(), GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0" };
+  const args = [...NO_CREDENTIALS, "fetch", "--quiet", "--no-recurse-submodules", "--no-tags", url, refspec];
+  await withRetry(`git: fetching ${what}`, () => execOk(run, "git", args, { cwd: clone.dir, timeoutMs: FETCH_MS, env }), options.retry);
 }
 
 /** The fork's `origin/<default branch>` commit: the base of a new night. */
@@ -171,6 +187,15 @@ export async function changedFiles(worktree: string, base: string, exec: Exec = 
     .map((line) => unquote(line.slice(3)));
   const all = new Set([...tracked.split("\n"), ...untracked].filter((line) => line !== ""));
   return [...all].sort(byCodeUnit);
+}
+
+/** Those of `paths` (files or folders) that exist in the tree of `commit`, in the given order. */
+export async function existingAt(worktree: string, commit: string, paths: readonly string[], exec: Exec = realExec): Promise<string[]> {
+  if (paths.length === 0) {
+    return [];
+  }
+  const found = new Set((await git(exec, worktree, ["ls-tree", "-z", "--name-only", commit, "--", ...paths])).split("\0"));
+  return paths.filter((path) => found.has(path));
 }
 
 // Git quotes paths with unusual characters; such a path never matches our expected test path anyway.

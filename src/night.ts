@@ -2,8 +2,11 @@ import { existsSync } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { deadlineFrom, parseArgs, USAGE, type NightArgs } from "./args.js";
 import { backtestFill, realBacktestDeps, runBacktest } from "./backtest/lane.js";
-import { mineBacktestBugs } from "./backtest/miner.js";
+import { rerunBank } from "./bank/rerun.js";
+import { mineBacktestBugs, type Mine } from "./backtest/miner.js";
+import { mineOnly } from "./backtest/mine-only.js";
 import { isEntryPoint } from "./entry.js";
+import { lockPathFor, releaseOnExit, takeLock, type LockDeps } from "./lock.js";
 import { DEMO_BASE_SHA, demoBugs, demoSteps } from "./demo.js";
 import { pullState, type GitHub } from "./github/api.js";
 import { gateLane } from "./lanes/gate.js";
@@ -20,6 +23,7 @@ import {
   type Ledger,
 } from "./ledger/index.js";
 import { formatLine, log, type Clock, type Writer } from "./log.js";
+import { DEFAULT_MEMORY_DIR, openCrewMemory } from "./memory/crew-memory.js";
 import { outsideError, withRetry } from "./net/retry.js";
 import { runNight } from "./night-runner.js";
 import { DEFAULT_JOURNAL_PATH } from "./omega/effects.js";
@@ -28,7 +32,7 @@ import { screenBugs, type HistoryDecision } from "./roles/history.js";
 import { realSteps } from "./roles/steps.js";
 import { openRunLog, type RunLogOptions } from "./run-log.js";
 import { ensureBaseline } from "./target/baseline.js";
-import { getTarget, type TargetConfig } from "./target/config.js";
+import { backtestOnlyMessage, getTarget, isLive, type TargetConfig } from "./target/config.js";
 import { ensureEnv } from "./target/env.js";
 import { baseCommit, ensureClone } from "./target/git.js";
 
@@ -37,6 +41,8 @@ export { isEntryPoint };
 export const EXIT_OK = 0;
 export const EXIT_FAILED = 1;
 export const EXIT_BAD_ARGS = 2;
+/** Another night holds the lock on this ledger's directory (D53). */
+export const EXIT_LOCKED = 3;
 
 /** Runs a real night for a known target. Replaced in tests. */
 export type RealNight = (args: NightArgs, config: TargetConfig, log: RunLogOptions) => Promise<void>;
@@ -58,6 +64,8 @@ export interface MainDeps {
   realBacktest?: RealNight;
   /** The default ledger, which `--fresh` must not run against once it has PRs. */
   ledgerPath?: string;
+  /** How the night lock looks at other processes; replaced in tests. */
+  lockDeps?: LockDeps;
 }
 
 /** How many past bugs a live night with a deadline mines to fill its spare time. */
@@ -75,25 +83,65 @@ export async function main(argv: readonly string[], deps: MainDeps = {}): Promis
     err(`${formatLine(`error: ${parsed.error}`, undefined, deps.now)}\n${USAGE}\n`);
     return EXIT_BAD_ARGS;
   }
-  if (parsed.args.demo !== undefined) {
-    await runDemo(parsed.args, parsed.args.demo, deps);
-    return EXIT_OK;
+  const { args } = parsed;
+  if (args.demo !== undefined) {
+    const demo = args.demo;
+    const dir = args.demoDir ?? deps.demoDir ?? DEMO_DIR;
+    return withNightLock(join(dir, "night.sqlite"), deps, async () => {
+      await runDemo(args, demo, dir, deps);
+      return EXIT_OK;
+    });
   }
   let config: TargetConfig;
   try {
-    config = getTarget(parsed.args.target);
+    config = getTarget(args.target);
   } catch (error) {
     err(`${formatLine(`error: ${(error as Error).message}`, undefined, deps.now)}\n${USAGE}\n`);
     return EXIT_BAD_ARGS;
   }
+  // A live night needs the fork's CI and a SonarQube project to judge its PRs (D57).
+  if (args.backtest !== true && !isLive(config)) {
+    err(`${formatLine(`error: ${backtestOnlyMessage(config)}`, undefined, deps.now)}\n`);
+    return EXIT_BAD_ARGS;
+  }
+  // Taken before anything opens the ledger, so a refused second night writes nothing.
+  return withNightLock(args.ledger ?? deps.ledgerPath ?? DEFAULT_LEDGER_PATH, deps, () => runKnownTarget(args, config, deps));
+}
+
+/**
+ * Runs `work` while holding the lock of the ledger's directory (D53). Returns `EXIT_LOCKED` without
+ * running it when a running night holds the lock; a stale lock is taken over and logged.
+ */
+export async function withNightLock(ledgerPath: string, deps: MainDeps, work: () => Promise<number>): Promise<number> {
+  const err = deps.err ?? stderr;
+  const taken = takeLock(lockPathFor(ledgerPath), deps.lockDeps);
+  if (!taken.ok) {
+    const { pid, startedAt } = taken.holder;
+    err(`${formatLine(`another night is already running on this ledger (pid ${pid}, since ${startedAt}); not starting a second one`, undefined, deps.now)}\n`);
+    return EXIT_LOCKED;
+  }
+  if (taken.tookOver !== undefined) {
+    const { pid, why } = taken.tookOver;
+    log(`took over a stale lock${pid === 0 ? "" : ` from pid ${pid}`} (${why})`, { now: deps.now, write: deps.out });
+  }
+  const release = releaseOnExit(taken.lock);
+  try {
+    return await work();
+  } finally {
+    release();
+  }
+}
+
+async function runKnownTarget(args: NightArgs, config: TargetConfig, deps: MainDeps): Promise<number> {
+  const err = deps.err ?? stderr;
   const options = { now: deps.now, write: deps.out };
-  const { args } = parsed;
-  const refusal = whyNotFresh(args, config.key, deps.ledgerPath);
+  // A backtest opens no PR, so `--fresh` cannot open a second one.
+  const refusal = args.backtest === true ? undefined : whyNotFresh(args, config.key, deps.ledgerPath);
   if (refusal !== undefined) {
     err(`${formatLine(`error: ${refusal}`, undefined, deps.now)}\n${USAGE}\n`);
     return EXIT_BAD_ARGS;
   }
-  const what = args.backtest === true ? "backtest" : "night";
+  const what = args.mineOnly === true ? "mine-only backtest" : args.backtest === true ? "backtest" : "night";
   const bugs = args.backtest === true ? `past bugs from ${config.upstream}, up to ${args.limit}` : `bugs from ${config.upstream}, up to ${args.limit}`;
   const window = args.until !== undefined ? `, until ${args.until}` : args.hours !== undefined ? `, for ${args.hours} h` : "";
   log(`${what} starting for ${config.key}: ${bugs}${window}`, options);
@@ -139,6 +187,14 @@ export function journalPathFor(ledgerPath: string | undefined, defaultPath = DEF
   return join(dirname(ledgerPath), `${basename(ledgerPath, extname(ledgerPath))}.journal.sqlite`);
 }
 
+/** The lesson stores that go with a ledger: the default ones, or `<name>.memory/` beside a scratch ledger. */
+export function memoryDirFor(ledgerPath: string | undefined, defaultPath = DEFAULT_LEDGER_PATH): string {
+  if (ledgerPath === undefined || isDefaultLedger(ledgerPath, defaultPath)) {
+    return DEFAULT_MEMORY_DIR;
+  }
+  return join(dirname(ledgerPath), `${basename(ledgerPath, extname(ledgerPath))}.memory`);
+}
+
 /** The tag a scratch ledger's nights carry in their ids (`scratch-<file name>`), so no branch or worktree is shared. */
 export function nightTagFor(ledgerPath: string | undefined, defaultPath = DEFAULT_LEDGER_PATH): string | undefined {
   if (ledgerPath === undefined || isDefaultLedger(ledgerPath, defaultPath)) {
@@ -180,7 +236,8 @@ export async function runRealNight(args: NightArgs, config: TargetConfig, logOpt
     transient: (error) => outsideError(error)?.transient === true,
   });
   const github = { repo: config.fork, token: tokens.github };
-  const mine = (limit: number) => mineBacktestBugs(config, { limit, token: tokens.github, log: say });
+  const mine: Mine = (limit, leftOut) => mineBacktestBugs(config, { limit, leftOut, token: tokens.github, log: say });
+  const memory = openCrewMemory(config.key, memoryDirFor(args.ledger));
   const summary = await runNight({
     target: config.key,
     baseSha: base,
@@ -189,8 +246,10 @@ export async function runRealNight(args: NightArgs, config: TargetConfig, logOpt
     ledgerPath,
     journalPath: journalPathFor(args.ledger),
     nightTag: nightTagFor(args.ledger),
-    steps: realSteps({ config, clone, env, baseline, github }),
-    gate: gateLane({ github, sonar: { projectKey: config.sonarProjectKey, token: tokens.sonar } }),
+    steps: realSteps({ config, clone, env, baseline, github, bank: true, skeptic: args.noSkeptic !== true, memory }),
+    purgeLessons: memory.purge,
+    bank: ({ ledger, nightId, log: say }) => rerunBank({ ledger, nightId, config, clone, python: env.python, log: say }),
+    gate: gateLane({ github, sonar: { projectKey: config.sonarProjectKey, token: tokens.sonar }, memory }),
     log: logOptions,
     deadline: deadlineFrom(args, now()),
     // Used only when the night has a deadline, from the flags or kept in the ledger.
@@ -272,9 +331,23 @@ export async function pickBugs(args: NightArgs, config: TargetConfig, deps: Pick
 export async function runRealBacktest(args: NightArgs, config: TargetConfig, logOptions: RunLogOptions): Promise<void> {
   const say = (message: string) => log(message, logOptions);
   const token = process.env.GITHUB_TOKEN?.trim() || undefined;
+  const mine: Mine = (limit, leftOut) => mineBacktestBugs(config, { limit, leftOut, token, log: say });
+  const ledgerPath = args.ledger ?? DEFAULT_LEDGER_PATH;
+  if (args.mineOnly === true) {
+    await mineOnly({ config, mine, limit: args.limit, fresh: args.fresh, ledgerPath, log: logOptions });
+    return;
+  }
   const clone = await ensureClone(config, undefined, { log: say });
-  const mine = (limit: number) => mineBacktestBugs(config, { limit, token, log: say });
-  const result = await runBacktest({ deps: realBacktestDeps({ config, clone, mine }), limit: args.limit, log: logOptions });
+  const result = await runBacktest({
+    deps: realBacktestDeps({ config, clone, mine }),
+    limit: args.limit,
+    ledgerPath,
+    journalPath: journalPathFor(args.ledger),
+    nightTag: nightTagFor(args.ledger),
+    fresh: args.fresh,
+    deadline: deadlineFrom(args, (logOptions.now ?? (() => new Date()))()),
+    log: logOptions,
+  });
   say(`scorecard: ${result.scorecard}${result.finished ? "" : " (some bugs are not scored yet; run again to go on)"}`);
 }
 
@@ -311,13 +384,12 @@ export function logOutcomes(nightId: string, logOptions: RunLogOptions, ledgerPa
   }
 }
 
-async function runDemo(args: NightArgs, n: number, deps: MainDeps): Promise<void> {
-  const dir = deps.demoDir ?? DEMO_DIR;
+async function runDemo(args: NightArgs, n: number, dir: string, deps: MainDeps): Promise<void> {
   await runNight({
     target: args.target,
     baseSha: DEMO_BASE_SHA,
     bugs: demoBugs(n),
-    steps: demoSteps(deps.demoStepMs ?? DEMO_STEP_MS),
+    steps: demoSteps(args.demoStepMs ?? deps.demoStepMs ?? DEMO_STEP_MS),
     ledgerPath: join(dir, "night.sqlite"),
     journalPath: join(dir, "journal.sqlite"),
     log: { runsDir: join(dir, "runs"), now: deps.now, write: deps.out },

@@ -15,6 +15,12 @@ Run one command before you leave. Overnight, a crew of AI agents works through t
 
 <sub>From a real morning report on [psf/black](https://github.com/psf/black). Every number in a report is counted from saved records, not written by a model.</sub>
 
+## Demo
+
+<!-- TODO(team): add the demo video link here once it is recorded and uploaded. -->
+- **See it survive a crash in 30 seconds:** `npm ci && npm run demo:plug` ([below](#try-the-pull-the-plug-test-yourself)). No tokens needed.
+- **Real output:** the [fork's pull requests](https://github.com/ayushks1ngh/black/pulls) and the run logs and morning reports in [`runs/`](runs/).
+
 ## What you get for each bug
 
 | | |
@@ -36,36 +42,74 @@ Run one command before you leave. Overnight, a crew of AI agents works through t
 
 ## How it works
 
+### Architecture
+
+```mermaid
+flowchart LR
+  subgraph GH[GitHub]
+    UP[(Upstream project<br/>open bug reports)]
+    FK[(Your fork)]
+    CI[GitHub Actions<br/>tests + coverage + scan]
+  end
+  SQ[SonarQube Cloud<br/>quality gate]
+  subgraph M[Your machine: npm run night]
+    D[Dispatcher] --> W
+    subgraph W[Omega workflow, one per bug]
+      T[Triage] --> R[Reproducer] --> V[Verifier] --> L[Locator<br/>git bisect] --> F[Fixer] --> K[Skeptic] --> P[Publisher]
+    end
+    G[Gatekeeper lane]
+    B[Backtest lane<br/>fills idle time]
+    J[(Omega journal + ledger<br/>.omega/*.sqlite)]
+    TI[[Tirion, headless<br/>sandboxed, no tokens]]
+    REP[Morning report]
+  end
+  UP -- read only --> D
+  R -. writes the test .-> TI
+  F -. writes the fix .-> TI
+  K -. tries to break the fix .-> TI
+  G -. reworks a failed gate .-> TI
+  P -- push + open PR, once --> FK
+  FK --> CI --> SQ
+  G -- polls --> CI
+  G -- polls --> SQ
+  W <--> J
+  G <--> J
+  J --> REP
 ```
- GitHub                                    your machine
-┌──────────────────────┐     ┌──────────────────────────────────────────────────────────────┐
-│ upstream project      │read │  Omega crew  (Node 22, TypeScript, one process: npm run night)│
-│ (open bug reports)    │────▶│                                                              │
-└──────────────────────┘     │  ┌──────────┐   ┌────────────────── WORK LANE ────────────┐  │
-                              │  │Dispatcher│──▶│ Triage → Reproducer → Verifier          │  │
-┌──────────────────────┐     │  └──────────┘   │        → Locator → Fixer → Publisher    │  │
-│ your fork             │◀────┼── push branch ─┤   (one bug at a time; Tirion does the   │  │
-│ default branch frozen │     │    open PR     │    writing, plain code does the checks) │  │
-│ for the night         │     │                └───────────────────┬─────────────────────┘  │
-└──────────┬───────────┘     │                                    │ PR waiting              │
-           │ PR opened        │                ┌───────────────────▼──── GATE LANE ──────┐  │
-           ▼                  │                │ Gatekeeper: polls CI + quality gate for │  │
-┌──────────────────────┐     │◀───── poll ─────│ every open PR; failed gate → findings   │  │
-│ GitHub Actions        │     │                │ go back to the work lane (≤ 3 rounds)   │  │
-│ tests + coverage +    │     │                └───────────────────┬─────────────────────┘  │
-│ SonarScanner          │     │                                    │                        │
-└──────────┬───────────┘     │   Reporter ◀── night ledger ◀──────┘   (backtest lane fills │
-           ▼                  │                                          idle time)          │
-┌──────────────────────┐     │  state: .omega/night.sqlite  (queue, checkpoints, journal)  │
-│ SonarQube Cloud Free  │     │  evidence: runs/<night-id>/  (log, events, morning report)  │
-│ PR quality gate       │     └──────────────────────────────────────────────────────────────┘
-└──────────────────────┘
+
+### One bug's night
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant O as Omega workflow
+  participant T as Tirion
+  participant C as Code checks
+  participant GH as Fork on GitHub
+  participant S as SonarQube
+  O->>T: Triage this report (as quoted data)
+  T-->>O: bug / not a bug / out of scope (JSON)
+  O->>T: Write a test that fails for the reported reason
+  C->>C: Run it: fails on the default branch, for that reason? Freeze it
+  C->>C: git bisect with the frozen test → culprit commit
+  O->>T: Fix it (src/ only, stable style unchanged)
+  C->>C: Frozen test passes, full suite = baseline, stable corpus unchanged
+  O->>GH: Push branch + open PR (journalled, runs once)
+  GH->>S: CI runs tests, coverage, scan
+  O->>S: Poll the quality gate
+  alt gate failed (up to 3 rounds)
+    O->>T: Here are the findings, fix them
+  else gate passed
+    O->>GH: Comment "ready for review" (a person merges)
+  end
 ```
+
 
 - **One durable workflow per bug.** Triage, Reproduce, Verify, Locate, Fix, Publish. A checkpoint is saved after every step.
 - **Safe to kill at any moment.** Pull the plug and run the same command again: it resumes each bug where it stopped, with no duplicate pull request and no repeated model call. Every outside action (push, open PR) goes through a journal with an idempotency key.
 - **Checks are code, not models.** Whether a test fails, what it fails with, test counts, bisect results and the quality gate are all decided by running code. The agent writes; plain code judges.
 - **A person merges.** The crew only opens pull requests, on your fork.
+- **One night at a time.** Each ledger has a lock: a second `npm run night` on it exits with code 3, and a lock left by a killed night is taken over on restart.
 - **Built to run unattended.** Outside calls retry with backoff. One bug's error never ends the night. If the model's usage limit is reached, the night pauses until it resets and then carries on. A deadline (`--until 07:00`) fills the night, and a heartbeat goes to the log every 10 minutes.
 
 ## Quick start
@@ -84,19 +128,47 @@ npm test
 npm run night -- --target octocat/hello-world --demo 3
 ```
 
+### Try the pull-the-plug test yourself
+
+One command, with no tokens, no Tirion and no network:
+
+```sh
+npm ci && npm run demo:plug
+```
+
+It starts a simulated night of 3 bugs in a fresh folder under `.omega/demo-plug/`, checks that a second start on the same ledger is refused, kills the night's whole process group with `SIGKILL` while bug 2 is mid-step, starts the same night again, and judges the result from the ledger and the journal, not from the log. It exits 0 only when every check holds. A real run:
+
+```text
+demo:plug: a demo night with 3 bugs, state in .omega/demo-plug/2026-12-21T23-57-52-233Z
+night started (pid 566543, in its own process group)
+lock check: a second start was refused with exit 3 ✓
+pulled the plug at 2026-12-21T23:58:02.841Z during demo-2 reproduce
+started the same night again: took over a stale lock from pid 566543 (not running)
+night finished (exit 0)
+
+bug     finished before the kill                              ran once  PRs  state
+demo-1  triage reproduce verify locate fix challenge publish  ✓         1 ✓  pr_open ✓
+demo-2  triage                                                ✓         1 ✓  pr_open ✓
+demo-3  (none)                                                ✓         1 ✓  pr_open ✓
+
+PASS: nothing that finished before the kill ran again, one PR per bug, every bug at pr_open
+```
+
 A real night:
 
 ```sh
 npm run preflight -- --target <your-fork>           # every check ✓ or ✗ with the reason
 npm run night -- --target <your-fork> --until 07:00  # live bugs first, then backtest batches
-npm run report -- --night <night-id>                 # rebuild a morning report from the ledger
+npm run report -- --night <night-id>                 # rebuild a morning report (Markdown and HTML) from the ledger
 ```
 
 | Command | What it does |
 |---|---|
 | `npm run night -- --target <fork> --limit 5` | One night on the 5 newest open bug reports. |
 | `npm run night -- --target <fork> --until 07:00` | Work until 07:00. Starts no new work in the last 20 minutes; the deadline survives a restart. |
-| `npm run night -- --target <fork> --backtest --limit 20` | Score the crew on 20 past bugs your maintainers fixed. Opens no PR. |
+| `npm run night -- --target <fork> --no-skeptic` | Skip the Skeptic, the agent that tries to break each fix. The PRs and the report say it was skipped. |
+| `npm run night -- --target <fork> --backtest --limit 20` | Score the crew on 20 past bugs your maintainers fixed. Opens no PR. Waits out the model quota; takes `--until` or `--hours` too. |
+| `npm run watch` | A live view of the night in a second terminal: time left, current step, queue, PRs waiting, last log events, cost. Only reads; Ctrl-C ends it. `--once` prints one frame, `--ledger <path>` and `--night <id>` choose what to show. |
 | `npm run scorecard -- --night <id>` | Rebuild a backtest scorecard from the ledger. |
 | `npm run preflight -- --target <fork>` | Checks Node, Tirion, the model login, token access, the fork's CI, SonarQube, the backtest miner and disk space. |
 
@@ -104,7 +176,12 @@ A new night leaves out bugs that earlier nights already settled: open PRs are ca
 
 ## Use it on your project
 
-Supported today: **Python projects on GitHub tested with pytest.** Adding a project is one entry in [`src/target/config.ts`](src/target/config.ts).
+Supported today: **Python projects on GitHub tested with pytest.** Adding a project is one entry in [`src/target/config.ts`](src/target/config.ts). Two examples are there:
+
+- **[psf/black](https://github.com/psf/black)** (`--target ayushks1ngh/black`): live nights and backtests. Its entry turns on black's own checks: the preview and stable-style rules, black's cache isolation in `hs-test`, and the `import black` check in bisect.
+- **[pypa/packaging](https://github.com/pypa/packaging)** (`--target ayushks1ngh/packaging`), the second example: **backtests only** for now (`live: false`). Its fork has no CI workflow and no SonarQube project yet, so `npm run night -- --target ayushks1ngh/packaging` exits 2 with `ayushks1ngh/packaging is set up for backtests only: add the fork's CI workflow and a SonarQube project first (see README)`; `--backtest` runs. To make it live, do steps 2 and 3 below for it and remove `live: false`.
+
+Before a first backtest on a new target, check the miner without any model call: `npm run night -- --target <fork> --backtest --mine-only --fresh --ledger /tmp/mine.sqlite` lists the past bugs it finds and their base commits, then exits.
 
 1. **Fork the project.** Bug reports are read from the original (read-only); fixes go only to your fork.
 2. **Add the CI workflow to your fork:** pytest with coverage, then the SonarQube scan. Copy [`hindsight-ci.yml`](https://github.com/ayushks1ngh/black/blob/main/.github/workflows/hindsight-ci.yml) from our black fork and adapt the paths. Create a project in [SonarQube Cloud](https://sonarcloud.io) and keep its default quality gate.
@@ -115,8 +192,9 @@ Supported today: **Python projects on GitHub tested with pytest.** Adding a proj
    - the Python version and install extras;
    - the source and test folders;
    - the SonarQube project key;
-   - optionally, the project's contribution rules in plain words.
-5. **Run `npm run preflight -- --target <your-fork>`,** then a backtest, before your first night.
+   - the project's contribution rules in plain words, and its own words in the prompts (what it is, what counts as a bug, how a test calls it);
+   - optionally: `importName` (the package bisect checks loads each commit's own code), `cacheEnv` (variables `hs-test` points at a fresh cache per run), `preview` (only for a project with a preview style, like black), and `live: false` until steps 2 and 3 are done.
+5. **Run `npm run preflight -- --target <your-fork>`,** then a backtest, before your first night. For a backtest-only target, pre-flight marks push access, SonarQube and the fork's workflows "not needed for backtests"; the backtest miner check must still pass.
 
 ## Track record
 
@@ -124,7 +202,9 @@ Measured on [psf/black](https://github.com/psf/black) (details and sources in [d
 
 - **Live bugs:** 4 pull requests on the fork ([#1](https://github.com/ayushks1ngh/black/pull/1), [#2](https://github.com/ayushks1ngh/black/pull/2), [#3](https://github.com/ayushks1ngh/black/pull/3), [#4](https://github.com/ayushks1ngh/black/pull/4)). Each has a failing test and a fix, and each passed CI and the SonarQube gate.
 - **Rechecked by hand,** outside the crew's code: every test fails before its fix and passes after it, the full suite still passes, and **0 bytes** of black's stable output changed across 247 real Python files.
-- **Backtest:** on 10 bugs black's maintainers had already fixed, 7 were fixed, and **4 of those 7 pass the maintainers' own hidden tests**. In 6 of 8 cases, our test also passes on the maintainers' real fix.
+- **Backtest:** on 10 bugs black's maintainers had already fixed, 7 were fixed, and **4 of those 7 pass the maintainers' own hidden tests** (3 of 6 if you count each maintainers' fix once, since two cases share one). In 6 of 8 cases, our test also passes on the maintainers' real fix. A second run on 12 other past bugs scored 3 of 6, with our test right in 8 of 9.
+- **A second codebase:** on 7 past bugs of [pypa/packaging](https://github.com/pypa/packaging), with only a target entry added, 3 were fixed. 2 of those 3 pass the maintainers' tests (1 of 2 counting each fix once), and our test passes on the real fix in 3 of 3.
+- **Left running overnight:** the official night ran from 21:30 to 06:41 unattended. It waited out a 4-hour model quota pause on its own and exited cleanly.
 - **Pulled the plug** with `kill -9` during a live fix: the night resumed with no repeated model call and exactly one pull request.
 - **About $0.10–$0.25 per report triaged** and **$0.70–$2 per bug fixed**, from the agent's own estimates.
 
@@ -141,11 +221,26 @@ Known limits: triage is strict and sometimes wrong, and a formatting fix can dif
 ## Built with
 
 - **Tirion**, Sonar's coding agent, is the coding agent. At night it triages, writes the reproduction tests and writes the fixes. It also built this codebase, task by task; every prompt is in [`docs/prompts/`](docs/prompts/).
-- **[Omega](https://www.npmjs.com/package/@future-agi/omega-core)** (`@future-agi/omega-core`) provides the durable workflows, checkpoints, the effect journal, and the sandboxed supervision of each agent run.
+- **[Omega](https://www.npmjs.com/package/@future-agi/omega-core)** (`@future-agi/omega-core`) provides the durable workflows, checkpoints, the effect journal, and the sandboxed supervision of each agent run. `@future-agi/omega-memory` keeps the lessons learned from rejected work for later nights.
 - **[SonarQube Cloud](https://sonarcloud.io)** is the quality gate on every fix the crew proposes, and on this repository.
 - **GitHub Actions** runs CI with tests and coverage. **Claude Code** was used for research, planning and review.
 
-Design notes: [PRD](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Decisions](docs/DECISIONS.md) · [Evaluation](docs/EVALUATION.md)
+Design notes: [PRD](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Decisions](docs/DECISIONS.md) · [Evaluation](docs/EVALUATION.md) · [How each tool is used](docs/SPONSOR_TECHNOLOGY.md) · [Test report](docs/TEST_REPORT.md)
+
+## Roadmap
+
+- Several bugs at once within a night.
+- A GitHub App with a scheduled nightly run.
+- Draft "needs more info" replies for reports that can't be reproduced, for a person to post.
+
+The full ranked list is in [docs/IMPROVEMENT_ROADMAP.md](docs/IMPROVEMENT_ROADMAP.md).
+
+## Authors
+
+<!-- TODO(team): add each person's GitHub handle and what they worked on. -->
+- Ayush Kr. Singh ([@ayushks1ngh](https://github.com/ayushks1ngh))
+- Khushwant Sanwalot
+- Harshil Makhija
 
 ## Licence
 

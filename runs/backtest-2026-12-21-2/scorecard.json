@@ -1,0 +1,59 @@
+{
+  "nightId": "2026-12-21-backtest-ayushks1ngh-black-2",
+  "target": "backtest:ayushks1ngh/black",
+  "startedAt": "2026-12-21T13:17:13.461Z",
+  "rows": [
+    {
+      "id": "bt-black-496",
+      "issue": 496,
+      "title": "empty lines at end of file trimmed even with fmt: off",
+      "url": "https://github.com/psf/black/issues/496",
+      "pr": 5634,
+      "base": "c61c1db94a712346dd7029d297f3fccfb9fa4dd9",
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "differs",
+      "detail": "with our fix, 2 of the maintainers' tests fail: tests.test_black.BlackTestCase::test_fmt_off_unclosed_formats_preceding_code_and_preserves_trailing, tests.test_black.BlackTestCase::test_fmt_off_unclosed_trailing_blank_lines",
+      "ourTestAgrees": "yes",
+      "costUsd": 1.10163,
+      "state": "fixed"
+    }
+  ],
+  "totals": {
+    "attempted": 1,
+    "triagedAsBug": {
+      "count": 1,
+      "of": 1,
+      "percent": 100
+    },
+    "reproduced": {
+      "count": 1,
+      "of": 1,
+      "percent": 100
+    },
+    "fixed": {
+      "count": 1,
+      "of": 1,
+      "percent": 100
+    },
+    "matches": {
+      "count": 0,
+      "of": 1,
+      "percent": 0
+    },
+    "verdicts": {
+      "matches maintainers": 0,
+      "differs": 1,
+      "cannot score": 0,
+      "invalid oracle": 0,
+      "no fix": 0
+    },
+    "ourTestAgrees": {
+      "count": 1,
+      "of": 1,
+      "percent": 100
+    },
+    "costUsd": 1.10163
+  }
+}

@@ -22,16 +22,17 @@ import { QuotaExhaustedError } from "../tirion/quota.js";
 import { EffectClaimedError, type Journal } from "./effects.js";
 
 /** The work lane's steps, in order. */
-export const STEP_NAMES = ["triage", "reproduce", "verify", "locate", "fix", "publish"] as const;
+export const STEP_NAMES = ["triage", "reproduce", "verify", "locate", "fix", "challenge", "publish"] as const;
 export type StepName = (typeof STEP_NAMES)[number];
 
-/** The state a bug reaches when each step succeeds. */
+/** The state a bug reaches when each step succeeds. The Skeptic's challenge keeps a fixed bug `fixed`. */
 export const STATE_AFTER: Readonly<Record<StepName, BugState>> = {
   triage: "triaged",
   reproduce: "reproduced",
   verify: "verified",
   locate: "located",
   fix: "fixed",
+  challenge: "fixed",
   publish: "pr_open",
 };
 
@@ -78,7 +79,7 @@ export interface QuotaBox {
 const WORKFLOW_ID = "hindsight-bug";
 const ANY_OBJECT = { type: "object", additionalProperties: true };
 
-/** Builds the Omega workflow for one bug: input, the six steps, output. */
+/** Builds the Omega workflow for one bug: input, the seven steps, output. */
 export function buildBugWorkflow(
   deps: BugRunDeps,
   bug: BugInput,

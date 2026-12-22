@@ -14,8 +14,10 @@
     "lint": "eslint . && tsc --noEmit -p tsconfig.test.json",
     "night": "tsx src/night.ts",
     "report": "tsx src/report/cli.ts",
+    "watch": "tsx --disable-warning=ExperimentalWarning src/watch/cli.ts",
     "scorecard": "tsx src/backtest/cli.ts",
-    "preflight": "tsx src/preflight.ts"
+    "preflight": "tsx src/preflight.ts",
+    "demo:plug": "tsx --disable-warning=ExperimentalWarning src/demo-plug.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -28,6 +30,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@future-agi/omega-core": "^1.5.0"
+    "@future-agi/omega-core": "^1.5.0",
+    "@future-agi/omega-memory": "1.9.0"
   }
 }

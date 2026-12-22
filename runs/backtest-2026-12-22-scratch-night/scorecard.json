@@ -1,0 +1,155 @@
+{
+  "nightId": "2026-12-22-scratch-night-backtest-ayushks1ngh-packaging",
+  "target": "backtest:ayushks1ngh/packaging",
+  "startedAt": "2026-12-22T01:32:56.508Z",
+  "rows": [
+    {
+      "id": "bt-packaging-577",
+      "issue": 577,
+      "title": "migrating from distlib.wheel: `packaging.utils.parse_wheel_filename` allows illegal platform tags",
+      "url": "https://github.com/pypa/packaging/issues/577",
+      "pr": 1351,
+      "base": "826426fc88773515fab149a5f6bde85761e57fbb",
+      "triage": "not_bug",
+      "reproduced": false,
+      "fixed": false,
+      "verdict": "no fix",
+      "detail": "our checks accepted no fix",
+      "ourTestAgrees": "n/a",
+      "costUsd": 0.241554,
+      "state": "stopped"
+    },
+    {
+      "id": "bt-packaging-831",
+      "issue": 831,
+      "title": "Unclear documentation and error messages around combining post releases and prefix matches",
+      "url": "https://github.com/pypa/packaging/issues/831",
+      "pr": 1299,
+      "base": "d2fa92384821919d48eab89bae087b950637d52a",
+      "triage": "not_bug",
+      "reproduced": false,
+      "fixed": false,
+      "verdict": "no fix",
+      "detail": "our checks accepted no fix",
+      "ourTestAgrees": "n/a",
+      "costUsd": 0.234409,
+      "state": "stopped"
+    },
+    {
+      "id": "bt-packaging-909",
+      "issue": 909,
+      "title": "Bug: `parse_wheel_filenames` accepts wheel filenames with unsorted compressed tag sets",
+      "url": "https://github.com/pypa/packaging/issues/909",
+      "pr": 1150,
+      "base": "af0026cff97a8f28d165d6ac4afb58b2cdc8ffc5",
+      "triage": "not_bug",
+      "reproduced": false,
+      "fixed": false,
+      "verdict": "no fix",
+      "detail": "our checks accepted no fix",
+      "ourTestAgrees": "n/a",
+      "costUsd": 0.230451,
+      "state": "stopped"
+    },
+    {
+      "id": "bt-packaging-504",
+      "issue": 504,
+      "title": "Document or rename `markers.format_full_version()`",
+      "url": "https://github.com/pypa/packaging/issues/504",
+      "pr": 1125,
+      "base": "f294d529e2634798a98fd9cee6708307a5c1792c",
+      "triage": "not_bug",
+      "reproduced": false,
+      "fixed": false,
+      "verdict": "cannot score",
+      "detail": "the maintainers' tests could not run at the base: pytest exited 2",
+      "ourTestAgrees": "n/a",
+      "costUsd": 0.073432,
+      "state": "stopped"
+    },
+    {
+      "id": "bt-packaging-766",
+      "issue": 766,
+      "title": "Arbitrary equality not matching when a prerelease? Even with `prereleases=True`",
+      "url": "https://github.com/pypa/packaging/issues/766",
+      "pr": 1124,
+      "base": "e9385363dcbdc4494cd1b2438e1f945b42a49422",
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "matches maintainers",
+      "detail": "with our fix, 24 maintainers' test(s) that failed at the base pass",
+      "ourTestAgrees": "yes",
+      "costUsd": 1.305773,
+      "state": "fixed"
+    },
+    {
+      "id": "bt-packaging-978",
+      "issue": 978,
+      "title": "arbitrary equality and version normalization",
+      "url": "https://github.com/pypa/packaging/issues/978",
+      "pr": 1124,
+      "base": "e9385363dcbdc4494cd1b2438e1f945b42a49422",
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "matches maintainers",
+      "detail": "with our fix, 24 maintainers' test(s) that failed at the base pass",
+      "ourTestAgrees": "yes",
+      "costUsd": 1.670617,
+      "state": "fixed"
+    },
+    {
+      "id": "bt-packaging-810",
+      "issue": 810,
+      "title": "`Specifier` Greater than comparison returns incorrect result for a version with dev+local parts",
+      "url": "https://github.com/pypa/packaging/issues/810",
+      "pr": 1097,
+      "base": "65ed5e92673aaabbfbeafa9b70463ba41bbae9db",
+      "triage": "bug",
+      "reproduced": true,
+      "fixed": true,
+      "verdict": "differs",
+      "detail": "with our fix, 1 of the maintainers' tests fail: tests.test_specifiers.TestSpecifier::test_specifiers[1.0+local->1.0.dev1-True]",
+      "ourTestAgrees": "yes",
+      "costUsd": 0.73489,
+      "state": "fixed"
+    }
+  ],
+  "totals": {
+    "attempted": 7,
+    "triagedAsBug": {
+      "count": 3,
+      "of": 7,
+      "percent": 43
+    },
+    "reproduced": {
+      "count": 3,
+      "of": 7,
+      "percent": 43
+    },
+    "fixed": {
+      "count": 3,
+      "of": 7,
+      "percent": 43
+    },
+    "matches": {
+      "count": 2,
+      "of": 3,
+      "percent": 67
+    },
+    "verdicts": {
+      "matches maintainers": 2,
+      "differs": 1,
+      "cannot score": 1,
+      "invalid oracle": 0,
+      "no fix": 3
+    },
+    "ourTestAgrees": {
+      "count": 3,
+      "of": 3,
+      "percent": 100
+    },
+    "costUsd": 4.491126
+  }
+}

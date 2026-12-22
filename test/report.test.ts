@@ -3,13 +3,19 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { BugState } from "../src/bug/states.js";
 import {
+  bankEntry,
+  bankTest,
   closeLedger,
   COST_NOTE,
+  keepBankHead,
+  recordBankFix,
+  recordBankResult,
   enqueueBugs,
   freezeTest,
   moveBug,
   openLedger,
   recordNightEvent,
+  recordOutsideError,
   recordTirionRun,
   setNote,
   setPrNumber,
@@ -17,7 +23,8 @@ import {
   type Ledger,
 } from "../src/ledger/index.js";
 import { reportMain } from "../src/report/cli.js";
-import { buildMorningReport, duration, needsInfoQuestion, writeMorningReport } from "../src/report/report.js";
+import { duration } from "../src/report/facts.js";
+import { buildMorningReport, needsInfoQuestion, writeMorningReport } from "../src/report/report.js";
 import { tempDir } from "./helpers.js";
 
 let temp: ReturnType<typeof tempDir>;
@@ -187,12 +194,96 @@ describe("buildMorningReport", () => {
     expect(cases).toMatch(/black-gatefail[\s\S]*Round 1: gate failed: CI failed: job tests ended failure/);
   });
 
+  it("lists banked bugs already fixed upstream with the fixing commit, counts the bank, and names what a fix also fixes, all as plain text", () => {
+    const before = buildMorningReport(ledger, nightId);
+    expect(section(before, "Already fixed upstream: candidates to close")).toContain("The bug bank was not rerun tonight.");
+    expect(section(before, "Bug bank")).toContain("0 banked test(s); not rerun tonight");
+
+    const head = "e".repeat(40);
+    keepBankHead(ledger, nightId, "ayushks1ngh/black", head);
+    const statuses = { "black-11": "fixed_upstream", "black-12": "fixed_upstream", "black-13": "still_broken", "black-14": "changed", "black-15": "cant_tell", "black-16": "fixed_upstream" } as const;
+    for (const [bugId, status] of Object.entries(statuses)) {
+      const n = Number(bugId.split("-")[1]);
+      bankTest(ledger, {
+        target: "ayushks1ngh/black",
+        bugId,
+        issue: n,
+        testPath: `tests/hindsight/test_${n}.py`,
+        testId: `tests/hindsight/test_${n}.py::test_bug`,
+        testText: "x",
+        sha256: "s",
+        expectedSymptom: "boom",
+        failureGist: "AssertionError: boom",
+        baseSha: "b".repeat(40),
+        nightId: "earlier",
+        needsPreview: false,
+        source: "verifier",
+      });
+      const bankId = bankEntry(ledger, "ayushks1ngh/black", bugId)?.id as number;
+      recordBankResult(ledger, "ayushks1ngh/black", { nightId, bugId, bankId, commitSha: head, status });
+    }
+    const id = (bugId: string) => bankEntry(ledger, "ayushks1ngh/black", bugId)?.id as number;
+    recordBankFix(ledger, "ayushks1ngh/black", { nightId, bugId: "black-11", bankId: id("black-11"), testSha: "s", headSha: head, found: true, sha: "f".repeat(40), subject: "Fix | the parser", date: "2026-12-01T10:00:00Z" });
+    recordBankFix(ledger, "ayushks1ngh/black", { nightId, bugId: "black-12", bankId: id("black-12"), testSha: "s", headSha: head, found: false, reason: "could not tell: the bisect timed out" });
+    setNote(ledger, nightId, "black-ready", "also_fixes", [{ bugId: "black-13", issue: 13 }]);
+
+    const report = buildMorningReport(ledger, nightId);
+    const fixed = section(report, "Already fixed upstream: candidates to close");
+    expect(fixed).toContain("Banked tests that now pass at upstream's `eeeeeeeeeeee`");
+    expect(fixed).toContain("| upstream issue 11 | `ffffffffffff` | Fix \\| the parser | 2026-12-01 |");
+    expect(fixed).toContain("| upstream issue 12 | not found | could not tell: the bisect timed out | |");
+    expect(fixed).toContain("| upstream issue 16 | not found | not bisected yet (out of time) | |");
+    expect(fixed).not.toMatch(/github\.com|#\d/);
+    const bank = section(report, "Bug bank");
+    expect(bank).toContain("6 of 6 checked tonight");
+    expect(bank).toContain("| Still broken | Fixed upstream | Changed | Can't tell |\n|---|---|---|---|\n| 1 | 3 | 1 | 1 |");
+    expect(section(report, "Case files")).toContain("- Also fixes: upstream issue 13 (their banked tests pass with this fix)");
+  });
+
+  it("shows what the Skeptic found per fix, and counts the fixes it sent back", () => {
+    const test = (name: string, outcome: "extra_proof" | "gap" | "regression") => ({ testId: `p::${name}`, intent: `probes ${name}`, outcome });
+    setNote(ledger, nightId, "black-ready", "skeptic", {
+      path: "tests/hindsight/skeptic_black_ready.py",
+      tests: [test("a", "extra_proof"), test("b", "gap"), test("c", "extra_proof")],
+      sentBack: true,
+      keptSha: "s",
+      done: true,
+    });
+    setNote(ledger, nightId, "black-notbug", "skeptic", { path: "p", tests: [], skipped: "--no-skeptic", done: true });
+    const report = buildMorningReport(ledger, nightId);
+    const cases = section(report, "Case files");
+    expect(cases).toContain(
+      "- Skeptic: 3 tests: 2 extra proof, 1 gap, 0 regressions; sent the fix back to the Fixer once\n" +
+        "  - Kept in the PR: `tests/hindsight/skeptic_black_ready.py`\n" +
+        "  - Open question (fails with and without the fix): probes b",
+    );
+    expect(cases).toContain("- Skeptic: did not run for this bug");
+    expect(section(report, "Night facts")).toContain("- Skeptic: 1 fix(es) challenged, 1 sent back to the Fixer, 0 stopped as a regression, 1 skipped");
+  });
+
+  it("says when no banked test passes at upstream's head", () => {
+    keepBankHead(ledger, nightId, "ayushks1ngh/black", "e".repeat(40));
+    expect(section(buildMorningReport(ledger, nightId), "Already fixed upstream: candidates to close")).toContain("None tonight");
+  });
+
   it("puts every other bug in the stopped table, with the step and the reason", () => {
     const stopped = section(buildMorningReport(ledger, nightId), "Stopped, with reasons");
     expect(stopped).toContain("| black-queued | Bug queued \\| with a pipe | not started | the night ended before this bug was reached |");
     expect(stopped).toContain("| black-notbug | Bug notbug \\| with a pipe | triage | triage: not_bug: a style \\| preference |");
     expect(stopped).toContain("| black-needsinfo |");
     expect(stopped.split("\n").filter((line) => line.startsWith("| black-"))).toHaveLength(3);
+  });
+
+  it("counts a baseline error as an outside error of its own kind, not as a stop of the bug's own", () => {
+    const reason = "error: the full suite could not run at the base d078e8eee282: no test report (exit 3)";
+    enqueueBugs(ledger, nightId, [{ id: "bt-black-1951", title: "Past bug" }]);
+    walk("bt-black-1951", [["stopped", reason]]);
+    recordOutsideError(ledger, nightId, "baseline", reason.slice("error: ".length), "bt-black-1951");
+    const report = buildMorningReport(ledger, nightId);
+    expect(section(report, "Stopped, with reasons")).toContain(`| bt-black-1951 | Past bug | setup: outside error (baseline) | ${reason} |`);
+    expect(section(report, "Night facts")).toContain(
+      "- Outside errors: 0 call(s) retried, 0 bug deferral(s), 0 bug(s) stopped, 0 mining failure(s), 0 gate check(s) failed, 1 baseline error(s)",
+    );
   });
 
   it("sums cost and wall time per bug, in total, and per bug ready for review", () => {
@@ -257,6 +348,7 @@ describe("npm run report", () => {
     const deps = { ledgerPath: join(temp.dir, "night.sqlite"), runsDir: join(temp.dir, "runs"), out: (t: string) => out.push(t), err: (t: string) => err.push(t) };
     expect(reportMain(["--night", nightId], deps)).toBe(0);
     expect(existsSync(join(temp.dir, "runs", nightId, "morning-report.md"))).toBe(true);
+    expect(existsSync(join(temp.dir, "runs", nightId, "morning-report.html"))).toBe(true);
     expect(out[0]).toContain(`morning report written to ${join(temp.dir, "runs", nightId, "morning-report.md")}`);
     expect(reportMain([], deps)).toBe(2);
     expect(reportMain(["--night", "--x"], deps)).toBe(2);

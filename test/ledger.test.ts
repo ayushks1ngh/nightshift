@@ -22,7 +22,8 @@ import {
 } from "../src/ledger/index.js";
 import { inTransaction } from "../src/ledger/db.js";
 import { DatabaseSync } from "node:sqlite";
-import { bugCostMicros, freezeTest, listTirionRuns, recordTirionRun } from "../src/ledger/index.js";
+import { bugCostMicros, freezeTest, listTirionRuns, outsideErrorCounts, recordOutsideError, recordTirionRun, type OutsideErrorKind } from "../src/ledger/index.js";
+import { widenOutsideErrorKinds } from "../src/ledger/outside-errors-migration.js";
 
 let dir: string;
 let ledger: Ledger;
@@ -305,6 +306,48 @@ describe("tirion runs", () => {
     expect(record("2", "s-2", { sessionCostUsdMicros: 600 })).toEqual({ costUsdMicros: 0, costBasis: "session_diff" });
     expect(record("2", "s-2", { costUsdMicros: 70, sessionCostUsdMicros: 670 })).toEqual({ costUsdMicros: 70, costBasis: "turn" });
     expect(record("2", "s-2", { sessionCostUsdMicros: 700 })).toEqual({ costUsdMicros: 30, costBasis: "session_diff" });
+  });
+
+  it("rebuilds an older ledger's outside errors once to allow the baseline kind, keeping every row and append-only", () => {
+    const path = join(dir, "before-d54.sqlite");
+    const old = new DatabaseSync(path);
+    old.exec(`CREATE TABLE nights (id TEXT PRIMARY KEY, target TEXT NOT NULL, base_sha TEXT NOT NULL, started_at TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('running', 'finished')));
+      INSERT INTO nights VALUES ('n', 'ayushks1ngh/black', 'abc', '2026-12-21T21:00:00.000Z', 'finished');
+      CREATE TABLE outside_errors (id INTEGER PRIMARY KEY AUTOINCREMENT, night_id TEXT NOT NULL REFERENCES nights (id), bug_id TEXT,
+        kind TEXT NOT NULL CHECK (kind IN ('retried', 'deferred', 'stopped', 'mining', 'gate')), message TEXT NOT NULL, at TEXT NOT NULL);
+      CREATE TRIGGER outside_errors_no_update BEFORE UPDATE ON outside_errors
+      BEGIN SELECT RAISE(ABORT, 'outside errors are append-only'); END;
+      CREATE TRIGGER outside_errors_no_delete BEFORE DELETE ON outside_errors
+      BEGIN SELECT RAISE(ABORT, 'outside errors are append-only'); END;
+      INSERT INTO outside_errors VALUES (3, 'n', '1', 'retried', 'fetch failed', '2026-12-21T21:01:00.000Z');
+      INSERT INTO outside_errors VALUES (7, 'n', NULL, 'mining', 'GitHub: 502', '2026-12-21T21:02:00.000Z');`);
+    expect(() => old.exec("INSERT INTO outside_errors (night_id, kind, message, at) VALUES ('n', 'baseline', 'm', 't')")).toThrow(/CHECK constraint failed/);
+    old.close();
+    const rows = (l: Ledger) => l.db.prepare("SELECT * FROM outside_errors ORDER BY id").all();
+    const kept = [
+      { id: 3, night_id: "n", bug_id: "1", kind: "retried", message: "fetch failed", at: "2026-12-21T21:01:00.000Z" },
+      { id: 7, night_id: "n", bug_id: null, kind: "mining", message: "GitHub: 502", at: "2026-12-21T21:02:00.000Z" },
+    ];
+    const first = openLedger(path, { now: () => clock });
+    try {
+      expect(rows(first)).toEqual(kept);
+      recordOutsideError(first, "n", "baseline", "the full suite could not run at the base abc: pytest exited 4", "bt-black-1");
+      expect(outsideErrorCounts(first, "n")).toEqual({ retried: 1, deferred: 0, stopped: 0, mining: 1, gate: 0, baseline: 1 });
+      expect(() => first.db.exec("UPDATE outside_errors SET message = 'x'")).toThrow("outside errors are append-only");
+      expect(() => first.db.exec("DELETE FROM outside_errors")).toThrow("outside errors are append-only");
+      expect(() => recordOutsideError(first, "n", "nope" as OutsideErrorKind, "m")).toThrow(/CHECK constraint failed/);
+    } finally {
+      closeLedger(first);
+    }
+    // A second open changes nothing; new rows go on after the old ids.
+    const again = new DatabaseSync(path);
+    try {
+      expect(widenOutsideErrorKinds(again)).toBe(false);
+      expect((again.prepare("SELECT id FROM outside_errors ORDER BY id").all() as { id: number }[]).map((r) => r.id)).toEqual([3, 7, 8]);
+    } finally {
+      again.close();
+    }
   });
 
   it("corrects the session totals an older ledger recorded as costs, once, keeping the totals", () => {

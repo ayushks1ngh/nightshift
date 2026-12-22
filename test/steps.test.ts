@@ -5,6 +5,7 @@ import {
   closeLedger,
   enqueueBugs,
   getBug,
+  listBank,
   listEvents,
   listTirionRuns,
   moveBug,
@@ -27,6 +28,7 @@ import { memoryApi } from "./fakes/api.js";
 const BASELINE = { passed: 10, failed: 0, skipped: 1, failingIds: [] };
 
 const BLACK = getTarget("ayushks1ngh/black");
+const PACKAGING = getTarget("ayushks1ngh/packaging");
 
 let temp: ReturnType<typeof tempDir>;
 let clone: Clone;
@@ -210,6 +212,39 @@ describe("real steps", () => {
     expect(log).toContain("est. $0.2500");
   });
 
+  it("banks each accepted reproduction, names what a fix also fixes in its PR, and rejects a fix that breaks a banked test", async () => {
+    const tirion = fakeTirion(() => ({ kind: "bug", reason: "crash", area: "crash", question: "" }));
+    const checked: string[] = [];
+    const { summary, api } = await night(tirion, {
+      bank: true,
+      crossFix: async (input) => {
+        checked.push(input.bugId);
+        return input.bugId === "black-1"
+          ? { alsoFixes: [], regressions: [{ bugId: "black-2", issue: 2, reason: "fails" }], unchecked: [] }
+          : { alsoFixes: [{ bugId: "black-77", issue: 77 }], regressions: [], unchecked: [] };
+      },
+    });
+    expect(summary.states).toEqual({ "black-1": "stopped", "black-2": "pr_open" });
+    expect(checked).toEqual(["black-1", "black-1", "black-1", "black-2"]);
+    expect(api.state.pulls[0]?.body).toContain("**Also fixes:** upstream issue 77.");
+    const ledger = openLedger(join(temp.dir, "night.sqlite"));
+    try {
+      expect(getBug(ledger, summary.nightId, "black-1")?.stopReason).toBe(
+        "fix: fix rejected after 3 tries: the fix breaks 1 banked test(s) that pass without it: upstream issue 2 (fails)",
+      );
+      const bank = listBank(ledger, BLACK.key);
+      expect(bank.map((e) => [e.bugId, e.source, e.baseSha, e.nightId])).toEqual([
+        ["black-1", "verifier", base, summary.nightId],
+        ["black-2", "verifier", base, summary.nightId],
+      ]);
+      expect(bank[1]?.testText).toBe(readFileSync(join(temp.dir, "worktrees", summary.nightId, "black-2", "tests/hindsight/test_black_2.py"), "utf8"));
+      expect(bank[1]?.sha256).toBe(getBug(ledger, summary.nightId, "black-2")?.frozenTestSha);
+      expect(bank[1]?.failureGist).toBe("x");
+    } finally {
+      closeLedger(ledger);
+    }
+  });
+
   it("holds a style bug's fix to the stable-output check, and tells the Reproducer the area", async () => {
     const tirion = fakeTirion(
       () => ({ kind: "bug", reason: "tuples are not wrapped", area: "style", question: "" }),
@@ -272,6 +307,30 @@ describe("real steps", () => {
     // Only a style bug's test must turn preview on; a regression's asserts the earlier stable output.
     expect(tirion.prompts.filter((p) => p.schema === "reproduce")).toHaveLength(reproduces);
     expect(fixChecks.map((c) => [c.stableStyle, c.regression])).toEqual([[stableStyle, regression]]);
+  });
+
+  it("runs none of black's checks on a packaging bug, even one triage calls a style bug", async () => {
+    const tirion = fakeTirion((bugId) =>
+      bugId === "black-2" ? { kind: "bug", reason: "r", area: "style", question: "" } : { kind: "not_bug", reason: "r", area: "", question: "" },
+    );
+    const fixChecks: FixCheckInput[] = [];
+    const { summary } = await night(tirion, {
+      config: PACKAGING,
+      checkFix: async (input) => {
+        fixChecks.push(input);
+        return { ok: true };
+      },
+    });
+    expect(summary.states["black-2"]).toBe("pr_open");
+    // No preview rule: the first test, without preview, is accepted, and the fix has no stable-output check.
+    expect(tirion.prompts.filter((p) => p.schema === "reproduce")).toHaveLength(1);
+    expect(fixChecks.map((c) => [c.stableStyle, c.regression])).toEqual([[undefined, false]]);
+    for (const { prompt } of tirion.prompts) {
+      expect(prompt).toContain("pypa/packaging, the Python library that implements PyPA's packaging specifications");
+      expect(prompt).not.toMatch(/formatter|preview|stable style|format_str/i);
+    }
+    const hsTest = readFileSync(join(temp.dir, "worktrees", summary.nightId, "black-2", "hs-test"), "utf8");
+    expect(hsTest).not.toMatch(/BLACK_CACHE_DIR|XDG_CACHE_HOME/);
   });
 
   it("sends a rejection back to the same session, and keeps the question for needs_info", async () => {

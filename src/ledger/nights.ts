@@ -12,11 +12,13 @@ export interface Night {
   deadline?: string;
 }
 
-export type NightEventKind = "start" | "resume" | "end";
+export type NightEventKind = "start" | "resume" | "end" | "stopped";
 
 export interface NightEvent {
   kind: NightEventKind;
   at: string;
+  /** For `stopped`: the signal that stopped the process. */
+  signal?: string;
 }
 
 export interface NightStart {
@@ -48,6 +50,22 @@ export function nightIdFor(target: string, startedAt: string): string {
   return `${startedAt.slice(0, 10)}-${target.replace(/[/:]/g, "-")}`;
 }
 
+/**
+ * What a night's id carries besides its date and target: a scratch ledger's `tag`, and the `-2`, `-3`
+ * of a second night on the same day (`""` for the first). The inverse of how `startOrResumeNight` names a night.
+ */
+export function nightIdParts(night: Pick<Night, "id" | "target" | "startedAt">): { tag?: string; suffix: string } {
+  const date = night.startedAt.slice(0, 10);
+  const name = nightIdFor(night.target, night.startedAt).slice(date.length);
+  const at = night.id.lastIndexOf(name);
+  const suffix = night.id.slice(at + name.length);
+  if (at < date.length || !/^(-\d+)?$/.test(suffix)) {
+    throw new Error(`night id ${night.id} does not name ${night.target} on ${date}`);
+  }
+  const tag = night.id.slice(date.length + 1, at);
+  return { ...(tag === "" ? {} : { tag }), suffix };
+}
+
 /** The unfinished night for `target`, if there is one. */
 export function currentNight(ledger: Ledger, target: string): Night | undefined {
   const row = ledger.db.prepare("SELECT * FROM nights WHERE target = ? AND status = 'running'").get(target);
@@ -57,6 +75,11 @@ export function currentNight(ledger: Ledger, target: string): Night | undefined 
 export function getNight(ledger: Ledger, nightId: string): Night | undefined {
   const row = ledger.db.prepare("SELECT * FROM nights WHERE id = ?").get(nightId);
   return row === undefined ? undefined : toNight(row as unknown as NightRow);
+}
+
+/** Every night in the ledger, oldest first. */
+export function listNights(ledger: Ledger): Night[] {
+  return (ledger.db.prepare("SELECT * FROM nights ORDER BY started_at, rowid").all() as unknown as NightRow[]).map(toNight);
 }
 
 /**
@@ -101,24 +124,32 @@ export function keepDeadline(ledger: Ledger, nightId: string, deadline: Date | u
   });
 }
 
-/** Records that a process started, resumed or cleanly ended the night. */
-export function recordNightEvent(ledger: Ledger, nightId: string, kind: NightEventKind): void {
-  ledger.db.prepare("INSERT INTO night_events (night_id, kind, at) VALUES (?, ?, ?)").run(nightId, kind, timestamp(ledger));
+/** Sets the night's deadline, or clears it, whatever it was: a new run of a night whose last run is over. */
+export function replaceDeadline(ledger: Ledger, nightId: string, deadline: Date | undefined): void {
+  ledger.db.prepare("UPDATE nights SET deadline = ? WHERE id = ?").run(deadline?.toISOString() ?? null, nightId);
 }
 
-/** The night's process events, oldest first. */
+/** Records that a process started, resumed or cleanly ended the night, or that `signal` stopped it. */
+export function recordNightEvent(ledger: Ledger, nightId: string, kind: "start" | "resume" | "end"): void;
+export function recordNightEvent(ledger: Ledger, nightId: string, kind: "stopped", signal: string): void;
+export function recordNightEvent(ledger: Ledger, nightId: string, kind: NightEventKind, signal?: string): void {
+  ledger.db.prepare("INSERT INTO night_events (night_id, kind, at, signal) VALUES (?, ?, ?, ?)").run(nightId, kind, timestamp(ledger), signal ?? null);
+}
+
+/** The night's process events, oldest first. Reads every column, as a read-only older ledger may lack `signal`. */
 export function listNightEvents(ledger: Ledger, nightId: string): NightEvent[] {
   return ledger.db
-    .prepare("SELECT kind, at FROM night_events WHERE night_id = ? ORDER BY id")
+    .prepare("SELECT * FROM night_events WHERE night_id = ? ORDER BY id")
     .all(nightId)
-    .map((row) => ({ kind: row.kind as NightEventKind, at: row.at as string }));
+    .map((row) => ({ kind: row.kind as NightEventKind, at: row.at as string, ...(typeof row.signal === "string" ? { signal: row.signal } : {}) }));
 }
 
-/** How many times the night was resumed after a process died: a `resume` with no `end` since the event before it. */
+/** How many times the night was resumed after a process died: a `resume` right after neither an `end` nor a `stopped`. */
 export function crashResumes(events: readonly NightEvent[]): number {
   let crashes = 0;
   events.forEach((event, i) => {
-    if (event.kind === "resume" && i > 0 && events[i - 1]?.kind !== "end") {
+    const before = events[i - 1]?.kind;
+    if (event.kind === "resume" && (before === "start" || before === "resume")) {
       crashes++;
     }
   });

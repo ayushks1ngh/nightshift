@@ -47,6 +47,9 @@ export interface ScoreInput {
   runTests?: typeof realRunTests;
 }
 
+/** How the scorer says the maintainers' tests could not run at the base (`cannot_run`). */
+export const ORACLE_CANNOT_RUN = "the maintainers' tests could not run at the base";
+
 /** The scorer's test runs may take as long as the full suite. */
 export const SCORE_MS = 15 * 60_000;
 
@@ -98,7 +101,7 @@ async function grade(input: ScoreInput, dir: string, exec: Exec, run: typeof rea
   const { kase, baseline } = input;
   const ws = await historyFreeWorkspace(input.clone, kase.baseSha, dir, { exec, fresh: true });
   await extractCommit(input.clone, kase.mergeSha, ws.dir, kase.testFiles, exec);
-  await writeHsTest(ws.dir, input.python, exec);
+  await writeHsTest(ws.dir, input.python, exec, input.clone.config.cacheEnv);
   const selector = testSelector(kase.testFiles, input.testDir);
 
   const before = await run(ws.dir, selector, SCORE_MS, exec);
@@ -106,7 +109,7 @@ async function grade(input: ScoreInput, dir: string, exec: Exec, run: typeof rea
   if (before.status === "cannot_run") {
     // A test that cannot even be collected at the base (it imports what the fix added) still fails there.
     if (!before.reason?.startsWith("collection error")) {
-      return { verdict: "cannot score", detail: `the maintainers' tests could not run at the base: ${before.reason ?? "unknown reason"}`, oracle };
+      return { verdict: "cannot score", detail: `${ORACLE_CANNOT_RUN}: ${before.reason ?? "unknown reason"}`, oracle };
     }
   } else {
     oracle = brokenIds(before, baseline);
@@ -161,7 +164,7 @@ async function agrees(input: ScoreInput, exec: Exec, run: typeof realRunTests): 
   const target = join(ws.dir, frozen.testPath);
   mkdirSync(dirname(target), { recursive: true });
   copyFileSync(join(agent.dir, frozen.testPath), target);
-  await writeHsTest(ws.dir, input.python, exec);
+  await writeHsTest(ws.dir, input.python, exec, input.clone.config.cacheEnv);
   const result = await run(ws.dir, frozen.testId, VERIFY_TEST_MS, exec);
   if (result.status === "pass") {
     return { ourTestAgrees: "yes", agreeDetail: "our frozen test passes on the real fix" };
