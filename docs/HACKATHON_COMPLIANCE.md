@@ -14,7 +14,7 @@ How Hindsight meets each official rule and submission requirement. The rules com
 | 8 | Gate not changed or weakened | We use the default gate; no NOSONAR, no accepted issues, no coverage exclusions added to pass | `sonar-project.properties`, git history | ✅ |
 | 9 | Unattended run of 6+ hours, with a log | Official night: started 21:30 IST, ran out of work at 21:35 (pytest crashed on old commits), restarted at 00:32 after the fix, then ran 6 h 9 min to 06:41 with no further restart, including a 4 h 16 min quota pause it resumed from on its own | [`runs/2026-12-21-ayushks1ngh-black-3/night-shift.log`](../runs/2026-12-21-ayushks1ngh-black-3/night-shift.log) | ✅ |
 | 10 | Pull-the-plug test | Live `kill -9` during a Tirion fix on 21 Dec, then a correct resume; `npm run demo:plug` lets anyone repeat it | EVALUATION.md §5 | ✅ live, and `demo:plug` PASS on a clean clone of `main` (23 Dec) |
-| 11 | Demo video, 3 minutes or less: Tirion building, agents running, pull-the-plug | Shot list in [DEMO_SCRIPT.md](DEMO_SCRIPT.md) | – | ⏳ Being recorded |
+| 11 | Demo video, 3 minutes or less: Tirion building, agents running, pull-the-plug | [Hindsight: One Night, One Bug](https://www.youtube.com/watch?v=ns2i5u7pQI0), 1 min 32 s | [YouTube](https://www.youtube.com/watch?v=ns2i5u7pQI0) | ✅ |
 | 12 | Feedback form filled in | – | – | ⏳ User |
 | 13 | No employer code, data or secrets | All code was written for this event; the target is public psf/black | git history from 17 Dec | ✅ |
 | 14 | No faked logs, staged demos or recycled projects | Logs are written by the crew and never edited by hand (rule 9); the repo was created on 17 Dec; every number in the docs traces back to `runs/` or a PR | `runs/`, EVALUATION.md | ✅ |
@@ -27,4 +27,4 @@ How Hindsight meets each official rule and submission requirement. The rules com
 - Run log: https://github.com/ayushks1ngh/nightshift/blob/main/runs/2026-12-21-ayushks1ngh-black-3/night-shift.log
 - Fork with the fix PRs: https://github.com/ayushks1ngh/black/pulls
 - Fork SonarQube project: https://sonarcloud.io/project/overview?id=ayushks1ngh_black
-- Demo video: *(add after recording)*
+- Demo video: https://www.youtube.com/watch?v=ns2i5u7pQI0
