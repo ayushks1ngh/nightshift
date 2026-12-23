@@ -14,11 +14,11 @@ Targets: [psf/black](https://github.com/psf/black) (read-only), with fixes going
 | Backtest against maintainers' hidden tests | Are the fixes *right*, judged by people who know black? | 10 past bugs: 7 fixed by our checks, **4 of 7 pass the maintainers' own tests** (3 of 6 counting each maintainers' fix once, since two cases share one). Our test passes on the maintainers' real fix in 6 of 8. A second run on 30 other past bugs (over two nights): 20 fixed, **9 of 18 distinct fixes match** (10 of 19 cases), and **our test agrees with the real fix in 21 of 23**. |
 | Coverage of the open backlog | Does it get through a real project's open bugs? | All 30 of psf/black's open `T: bug` issues have a decision: 4 fork PRs, 2 need information from the reporter, 13 out of scope, 11 not a bug. |
 | Second target (pypa/packaging) | Does it work beyond black? | 7 past bugs: 3 fixed, 2 of 3 match the maintainers' tests (1 of 2 counting each fix once), our test agrees with the real fix in 3 of 3. Triage turned away 2 real bugs (section 4b). |
-| Official unattended night | Does it run for hours with nobody watching? | 21 Dec 21:30 to 22 Dec 06:41 IST, exit 0, through one deliberate restart and a 4 h 16 m quota pause that it waited out on its own (section 5). |
+| Official unattended night | Does it run for hours with nobody watching? | Started 21 Dec 21:30 IST and ran out of work at 21:35 (pytest crashed on old commits). After the fix it was restarted at 00:32 and then ran **6 h 9 min to 06:41 with no further restart**, including a 4 h 16 min quota pause it resumed from on its own; exit 0 (section 5). |
 | Real pull-the-plug | Is it safe to kill at any moment? | `kill -9` during a fix, then a restart: only the interrupted step reran, **no new model call, one push, one PR**. |
 | Model quota | What happens when the plan's usage limit is hit mid-night? | The night paused itself at 03:17 and **resumed on its own at 07:02**; nothing failed. |
 | Safety audit | Did we touch upstream or leak secrets? | 0 references from us on any upstream issue; no upstream links in fork PRs or commits; 0 tokens in logs; 0 tags pushed to the fork. |
-| Engineering quality | Is the crew's own code sound? | 10 PRs, **every one through the SonarQube gate** (2 failed first and Tirion fixed them; one more passed with a finding that Tirion fixed anyway). `main`: gate OK, 488 tests, about 96% coverage, 0 bugs, 0 vulnerabilities, 0 code smells, all ratings A. |
+| Engineering quality | Is the crew's own code sound? | 15 PRs, **every one through CI and the SonarQube gate before merge**. Some needed a fix first: 2 failed the gate and Tirion fixed them, and on PR 14 one test failed only on GitHub's runner and one minor finding was fixed. `main`: gate OK, 763 tests, 94.9% coverage on SonarQube, 0 bugs, 0 vulnerabilities, 0 code smells, all ratings A. |
 
 ## 2. Live nights (open upstream bugs)
 
@@ -113,7 +113,7 @@ This run also found two bugs in the crew, both fixed the same morning (section 6
 
 **The official unattended night:** `2026-12-21-ayushks1ngh-black-3`, [log](../runs/2026-12-21-ayushks1ngh-black-3/night-shift.log), [report](../runs/2026-12-21-ayushks1ngh-black-3/morning-report.md).
 
-- **The run:** from 21:30 IST on 21 Dec to 06:41 IST on 22 Dec. It exited 0, starting no new work in the last 20 minutes as designed.
+- **The run:** it started at 21:30:33 IST on 21 Dec and ran out of work at 21:35:36. Every backtest case had stopped at once (see below), so it only kept a heartbeat until we stopped it at 00:31. It was restarted at 00:32:23 and then ran **6 h 9 min, to 06:41:33 on 22 Dec, with no further restart**. It exited 0, starting no new work in the last 20 minutes as designed.
 - **Live lane:** 8 open bugs read, all turned away with a stated reason. 7 were not a bug, out of scope or needed information; for 1581 it drafted a question for the reporter.
 - **Backtest lane:** worked through the rest of the night and scored 12 past bugs in [`backtest-2026-12-21-4`](../runs/backtest-2026-12-21-4/scorecard.md). Our test agreed with the real fix in 8 of 9.
 
@@ -127,7 +127,7 @@ This run also found two bugs in the crew, both fixed the same morning (section 6
   - our test agrees with the real fix in 21 of 23;
   - estimated cost $37.93.
 - **One deliberate restart, and why:** at 00:31 IST we stopped it with SIGINT to apply D54. Every backtest case had stopped at once, because pytest 9.2 crashed on old commits. It was restarted from a frozen copy of the fixed code and resumed the same night with the same deadline. The handover shows that gap; since D61, a SIGINT or SIGTERM is recorded as a stop, not a kill.
-- **The quota pause:** it ran out of model quota at 01:05 IST, waited 4 h 16 m on its own, and resumed at 05:22.
+- **The quota pause:** inside that 6 h 9 min it ran out of model quota at 01:05:31 IST, waited 4 h 16 min on its own, and resumed at 05:22:00.
 
 **Model quota:** night `2026-12-20-ayushks1ngh-black-5` hit the Claude plan's 5-hour limit on its first Tirion call at 03:17 IST.
 
