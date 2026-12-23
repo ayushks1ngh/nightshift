@@ -34,8 +34,8 @@ A maintainer's whole job in the morning is to review a few small PRs.
 ## Tirion
 
 **6. How central was Tirion to building this?**
-- Every feature began as a written Tirion task: 22 prompts in `docs/prompts/`.
-- Tirion ran headless and opened PRs; 24 sessions were recorded.
+- Every feature began as a written Tirion task: 33 prompts in `docs/prompts/` (tasks 01 to 22, with lettered follow-ups).
+- Tirion ran every task headless. 24 sessions for tasks 02 to 12 were recorded with full result files, and at least 16 more runs built tasks 12b to 22 and two CI fixes.
 - Claude Code wrote the prompts and reviewed the work, and is listed in the README as an other AI tool.
 
 **7. What does Tirion do at night?**
@@ -85,7 +85,7 @@ The second one exits with code 3 and says which pid holds the lock. A lock left 
 Work that code rejected becomes an expiring, deduplicated lesson for that target and role, recorded with `recordOperationalLesson`, and later Tirion prompts include it (decision D59). Lessons come from fixed templates, so a bug report's text can't get into one. It was added on 22 Dec; no real night has run with it yet, so we claim no effect on results.
 
 **16. How long was the unattended run?**
-Official night: 21 Dec 21:30 to 22 Dec 07:00 IST. The exact length is in its log: first to last timestamp, never rounded up.
+6 h 9 min with no restart. The official night started at 21:30 IST on 21 Dec and ran out of work at 21:35, because pytest crashed on old commits. We fixed that and restarted it at 00:32. It then ran to 06:41 on 22 Dec with no further restart, including a 4 h 16 min model quota pause it resumed from on its own. Every time is in [its log](../runs/2026-12-21-ayushks1ngh-black-3/night-shift.log).
 
 ## SonarQube
 
@@ -104,7 +104,7 @@ Not yet. All 4 fork PRs passed first time. The rework loop is covered by tests (
 **20. What does "nothing gets merged until SonarQube passes it" mean here?**
 - Hindsight merges nothing at all.
 - A PR is labelled ready for review only after CI and the gate are green.
-- In this repo, all 13 PRs went through the gate before a person merged them.
+- In this repo, all 15 PRs went through CI and the gate before they were merged.
 
 ## Quality and honesty
 

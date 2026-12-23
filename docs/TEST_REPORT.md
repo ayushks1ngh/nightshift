@@ -54,10 +54,13 @@ These are the final checks on branch `submission/final`, which is `main` plus ta
 
 | Test | Why not | Plan |
 |---|---|---|
-| Official 6-hour night | It starts at 21:30 IST tonight | Commit its log and report on 22 Dec |
 | A gate failure on a real night, sent back to Tirion | Every fork PR has passed the gate first time so far | It is covered by `test/gate.test.ts`. We won't stage one. |
 | A culprit commit found on a live bug | No live bug so far was a regression with a passing older release | Shown by tests only |
 | `demo:plug` on macOS | We have no Mac to test on | Linux and WSL tested; it uses only POSIX process groups |
+
+## Official night (done)
+
+Night `2026-12-21-ayushks1ngh-black-3`: 6 h 9 min with no restart, from 00:32 to 06:41 IST, including a 4 h 16 min quota pause it resumed from on its own; exit 0. Its log and report are committed in [`runs/`](../runs/2026-12-21-ayushks1ngh-black-3/). See EVALUATION.md §5.
 
 ## Checks added on 22 December
 
@@ -70,3 +73,4 @@ These are the final checks on branch `submission/final`, which is `main` plus ta
 | Second target, real backtest | `--target ayushks1ngh/packaging --backtest --limit 7` on its own ledger | 7 scored; the quota stopped it once, and after D62 it resumed bt-packaging-978 at the fix step |
 | Standalone backtest quota pause (D62) | unit test with a fake quota error, injected clock | pauses, resumes the same bug first, keeps its deadline |
 | Shared fixes counted once (D63) | rebuilt the packaging and black scorecards from ledger copies | packaging 1 of 2 distinct; black 20 Dec 3 of 6 distinct |
+| `demo:plug` on a clean clone | fresh `git clone` of `main` (`e903a8d`), `npm ci`, no tokens set | PASS (23 Dec) |

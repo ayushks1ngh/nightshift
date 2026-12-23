@@ -13,11 +13,12 @@ Tirion has two jobs here: it built Hindsight, and at night it is the only thing 
 
 ### 1a. Tirion built Hindsight
 
-- **Every feature started as a written task for Tirion.** All 22 prompts are in [`docs/prompts/`](prompts/), numbered in build order, from `01-skeleton-and-ci.md` to `12-single-instance-and-demo-plug.md`.
-- **Tirion ran each task headless** in a fresh git branch, then opened a pull request. All 13 PRs in this repo ([#1](https://github.com/ayushks1ngh/nightshift/pull/1) to [#13](https://github.com/ayushks1ngh/nightshift/pull/13)) passed CI and the SonarQube gate before merge.
+- **Every feature started as a written task for Tirion.** All 33 prompts are in [`docs/prompts/`](prompts/), numbered in build order, from `01-skeleton-and-ci.md` to `22-shared-fixes-in-scorecard.md`; lettered files such as `03b` are follow-up tasks.
+- **Tirion ran each task headless.** Tasks 01 to 11 each had their own branch and PR. Tasks 12 to 22 were built on one branch and merged as [#14](https://github.com/ayushks1ngh/nightshift/pull/14). [#11](https://github.com/ayushks1ngh/nightshift/pull/11), [#13](https://github.com/ayushks1ngh/nightshift/pull/13) and [#15](https://github.com/ayushks1ngh/nightshift/pull/15) are evidence and docs. All 15 PRs in this repo ([#1](https://github.com/ayushks1ngh/nightshift/pull/1) to [#15](https://github.com/ayushks1ngh/nightshift/pull/15)) passed CI and the SonarQube gate before merge.
 - **Tirion's session results were saved.** We kept the result file (`--result-file`) of 24 headless sessions, tasks 02 to 12. Together they show about 110 M input tokens (most of them cached), 1.1 M output tokens and an estimated US$74 at list price. The Claude plan covered that cost, so nothing was billed.
   - 21 sessions ended `completed`.
   - 3 ended `failed`, because they hit the plan's model quota. Each was resumed with `--resume-existing` and finished.
+- **Tasks 12b to 22, and two CI fixes, took at least 16 more headless runs.** Their estimates, read from each run's result file when it finished, total about US$53 (task 19, the second target, was the largest at about $9.70). Those result files were in a temporary folder that has since been cleared, so only two survive. These figures come from our notes taken at the time, not from files you can check.
 - **People reviewed and steered.** Claude Code (Anthropic) wrote the task prompts and the design docs, reviewed Tirion's diffs and ran the independent checks. It didn't write the crew's source code; Tirion did. That is the split the rules ask for: Tirion is the main tool, and other AI tools are listed in the README.
 
 ### 1b. Tirion is the crew's only code writer
@@ -109,4 +110,4 @@ Honest gap: no fork PR has failed the gate during a real night, so the rework lo
 > "Your Omega agents hand every code change to Tirion, and nothing gets merged until SonarQube passes it."
 
 - **Every code change goes through Tirion.** At night, the Reproducer, the Fixer and the gate rework are Tirion runs supervised by Omega. Plain code only reads, checks and calls git and GitHub; it never writes code in the target project.
-- **Nothing is merged until SonarQube passes it.** Hindsight merges nothing at all. A PR is marked ready for review only after fork CI and the SonarQube gate pass. In this repo, every one of the 13 PRs was merged only after its gate passed.
+- **Nothing is merged until SonarQube passes it.** Hindsight merges nothing at all. A PR is marked ready for review only after fork CI and the SonarQube gate pass. In this repo, every one of the 15 PRs was merged only after CI and its gate passed.

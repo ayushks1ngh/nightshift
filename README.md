@@ -205,7 +205,7 @@ Measured on [psf/black](https://github.com/psf/black) (details and sources in [d
 - **Backtest:** on 10 bugs black's maintainers had already fixed, 7 were fixed, and **4 of those 7 pass the maintainers' own hidden tests** (3 of 6 if you count each maintainers' fix once, since two cases share one). In 6 of 8 cases, our test also passes on the maintainers' real fix. A second, larger run on **30 other past bugs** fixed 20; **9 of 18** distinct maintainers' fixes match their hidden tests, and **our test is right in 21 of 23 (91%)**.
 - **Every open bug read:** psf/black has 30 open issues labelled as bugs, and after four nights every one has a decision: 4 fix pull requests, 2 questions back to the reporter, and 24 turned away with a stated reason (13 out of scope, 11 not a bug).
 - **A second codebase:** on 7 past bugs of [pypa/packaging](https://github.com/pypa/packaging), with only a target entry added, 3 were fixed. 2 of those 3 pass the maintainers' tests (1 of 2 counting each fix once), and our test passes on the real fix in 3 of 3.
-- **Left running overnight:** the official night ran from 21:30 to 06:41 unattended. It waited out a 4-hour model quota pause on its own and exited cleanly.
+- **Left running overnight:** the official night started at 21:30 IST and ran out of work at 21:35, when pytest crashed on old commits. We fixed that and restarted it at 00:32. From then it ran **6 h 9 min, to 06:41, with no further restart**, including a 4 h 16 min model quota pause it resumed from on its own, and exited cleanly ([log](runs/2026-12-21-ayushks1ngh-black-3/night-shift.log)).
 - **Pulled the plug** with `kill -9` during a live fix: the night resumed with no repeated model call and exactly one pull request.
 - **About $0.10–$0.25 per report triaged** and **$0.70–$2 per bug fixed**, from the agent's own estimates.
 
@@ -238,10 +238,11 @@ The full ranked list is in [docs/IMPROVEMENT_ROADMAP.md](docs/IMPROVEMENT_ROADMA
 
 ## Authors
 
-<!-- TODO(team): add each person's GitHub handle and what they worked on. -->
-- Ayush Kr. Singh ([@ayushks1ngh](https://github.com/ayushks1ngh))
-- Khushwant Sanwalot
-- Harshil Makhija
+Team Hexel Studio:
+
+- Ayush Kr. Singh ([@ayushks1ngh](https://github.com/ayushks1ngh)): design and build; drove Tirion and ran the nights
+- Khushwant Sanwalot: team member
+- Harshil Makhija: team member
 
 ## Licence
 
