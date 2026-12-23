@@ -9,7 +9,7 @@
 - [x] No secrets committed. Check again just before submitting: `git grep -nE "github_pat_[A-Za-z0-9]|ghp_[A-Za-z0-9]{20}|sq[pua]_[a-f0-9]{20}"` must return nothing.
 - [x] Branch `submission/final` reviewed, pushed and merged as PR #14 after CI and SonarQube were green; night 2's results followed in PR #15.
 - [x] Official night evidence committed: `runs/2026-12-21-ayushks1ngh-black-3/` (`night-shift.log`, `morning-report.md`).
-- [ ] README: demo video link (team section filled in).
+- [x] README: demo video link and team section filled in.
 - [x] EVALUATION.md: the official night and fork PR #4 added, with real numbers only.
 
 ## Evidence
@@ -30,7 +30,7 @@
 
 - [ ] Repo URL: https://github.com/ayushks1ngh/nightshift
 - [ ] SonarQube project: https://sonarcloud.io/project/overview?id=ayushks1ngh_nightshift
-- [ ] Demo video URL.
+- [x] Demo video URL: https://www.youtube.com/watch?v=ns2i5u7pQI0 (1 min 32 s, opens without signing in).
 - [ ] Feedback form submitted.
 - [ ] Optional: X or LinkedIn post links (best social post prize).
 - [ ] Team members added: Ayush Kr. Singh, Khushwant Sanwalot, Harshil Makhija.

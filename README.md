@@ -17,7 +17,7 @@ Run one command before you leave. Overnight, a crew of AI agents works through t
 
 ## Demo
 
-<!-- TODO(team): add the demo video link here once it is recorded and uploaded. -->
+- **Watch the demo (1 min 32 s):** [Hindsight: One Night, One Bug](https://www.youtube.com/watch?v=ns2i5u7pQI0)
 - **See it survive a crash in 30 seconds:** `npm ci && npm run demo:plug` ([below](#try-the-pull-the-plug-test-yourself)). No tokens needed.
 - **Real output:** the [fork's pull requests](https://github.com/ayushks1ngh/black/pulls) and the run logs and morning reports in [`runs/`](runs/).
 
